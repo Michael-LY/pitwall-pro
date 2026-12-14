@@ -75,3 +75,35 @@ PitWall Pro stores telemetry and workbench state in the platform application dat
 - **Windows:**
   - SQLite Database: `%APPDATA%\com.pitwallpro.app\pitwall_telemetry.db`
   - Workbench State: `%APPDATA%\com.pitwallpro.app\workbench_state.json`
+
+---
+
+## Release Automation
+
+PitWall Pro supports both local one-command releases and automated GitHub Actions release builds:
+
+### Local Release (`scripts/release.ps1`)
+
+```bash
+# Run a release (defaults to the version in package.json)
+npm run release
+
+# Pass flags directly to scripts/release.ps1
+npm run release -- -Version 0.2.0 -DryRun
+```
+
+Available flags for `scripts/release.ps1` (compatible with both Windows PowerShell 5.1 and PowerShell 7):
+
+- `-Version <semver>`: Target version (`0.1.0` or `v0.1.0`; defaults to `package.json` `version`). Automatically syncs `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, refreshes `Cargo.lock`, and commits `chore(release): bump version to v<version>` when changed.
+- `-NotesFile <path>`: Optional Markdown file for custom release notes (defaults to GitHub auto-generated notes plus asset summary).
+- `-SkipBuild`: Reuse existing binaries under `src-tauri/target/release/`.
+- `-SkipTests`: Skip preflight `cargo test` and `npx tsc --noEmit`.
+- `-Draft`: Create the GitHub Release as a draft.
+- `-Prerelease`: Mark the GitHub Release as a prerelease.
+- `-DryRun`: Validate prerequisites, manifest versions, and asset paths without mutating git, files, tags, or GitHub Releases.
+
+Each release publishes `PitWall Pro_<version>_x64-setup.exe`, `PitWall Pro_<version>_x64_en-US.msi`, `PitWall-Pro_<version>_x64-portable.exe`, and `SHA256SUMS.txt`.
+
+### CI Release Workflow (`.github/workflows/release.yml`)
+
+Pushing any version tag matching `v*.*.*` (or triggering **Actions -> Release -> Run workflow**) automatically runs `npx tsc --noEmit`, `cargo test`, `npm run tauri build` on `windows-latest`, generates `SHA256SUMS.txt`, and publishes all Windows x64 assets to GitHub Releases.
