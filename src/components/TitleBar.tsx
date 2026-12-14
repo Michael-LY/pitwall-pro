@@ -1,0 +1,355 @@
+import React, { useEffect, useMemo, useRef, useState } from "react";
+import { getCurrentWindow } from "@tauri-apps/api/window";
+import {
+  Check,
+  ChevronDown,
+  ClipboardCopy,
+  FileBarChart2,
+  Gauge,
+  Minus,
+  Plus,
+  Settings2,
+  Square,
+  X,
+} from "lucide-react";
+import type { TyrePreset } from "../types/telemetry";
+
+export interface TitleBarProps {
+  presets: TyrePreset[];
+  activePresetId: string;
+  atmPressureBar: number;
+  onSelectPreset: (presetId: string) => void;
+  onChangeAtmPressure: (atmBar: number) => void;
+  onOpenPresetManager: () => void;
+  onOpenRecordModal: () => void;
+  onOpenReportModal: () => void;
+  onCopySetupSheet: () => void;
+}
+
+const ALTITUDE_PRESETS = [
+  { label: "海平面 (0 m)", bar: 1.013 },
+  { label: "中低海拔 (1000 m)", bar: 0.899 },
+  { label: "高原赛道 (2000 m)", bar: 0.795 },
+];
+
+export const TitleBar: React.FC<TitleBarProps> = ({
+  presets,
+  activePresetId,
+  atmPressureBar,
+  onSelectPreset,
+  onChangeAtmPressure,
+  onOpenPresetManager,
+  onOpenRecordModal,
+  onOpenReportModal,
+  onCopySetupSheet,
+}) => {
+  const [atmOpen, setAtmOpen] = useState(false);
+  const [atmDraft, setAtmDraft] = useState<string>(atmPressureBar.toFixed(3));
+  const [copied, setCopied] = useState(false);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    setAtmDraft(atmPressureBar.toFixed(3));
+  }, [atmPressureBar]);
+
+  useEffect(() => {
+    if (!atmOpen) return;
+    const onMouseDown = (e: MouseEvent) => {
+      if (
+        popoverRef.current &&
+        !popoverRef.current.contains(e.target as Node)
+      ) {
+        setAtmOpen(false);
+      }
+    };
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setAtmOpen(false);
+    };
+    window.addEventListener("mousedown", onMouseDown);
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      window.removeEventListener("mousedown", onMouseDown);
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [atmOpen]);
+
+  const groupedPresets = useMemo(() => {
+    const groups = new Map<string, TyrePreset[]>();
+    for (const p of presets) {
+      const cat = p.category || "Other";
+      const list = groups.get(cat) ?? [];
+      list.push(p);
+      groups.set(cat, list);
+    }
+    return Array.from(groups.entries());
+  }, [presets]);
+
+  const clampAtm = (val: number): number => {
+    if (!Number.isFinite(val)) return 1.013;
+    return Math.min(1.2, Math.max(0.5, Number(val.toFixed(3))));
+  };
+
+  const applyAtm = (val: number) => {
+    const clamped = clampAtm(val);
+    setAtmDraft(clamped.toFixed(3));
+    onChangeAtmPressure(clamped);
+  };
+
+  const handleStepAtm = (delta: number) => {
+    applyAtm(atmPressureBar + delta);
+  };
+
+  const handleDraftBlurOrCommit = () => {
+    const parsed = parseFloat(atmDraft);
+    if (Number.isFinite(parsed)) {
+      applyAtm(parsed);
+    } else {
+      setAtmDraft(atmPressureBar.toFixed(3));
+    }
+  };
+
+  const handleCopyClick = () => {
+    onCopySetupSheet();
+    setCopied(true);
+    window.setTimeout(() => setCopied(false), 1600);
+  };
+
+  const handleMinimize = async () => {
+    try {
+      await getCurrentWindow().minimize();
+    } catch {
+      // Ignore in non-Tauri browser preview
+    }
+  };
+
+  const handleToggleMaximize = async () => {
+    try {
+      await getCurrentWindow().toggleMaximize();
+    } catch {
+      // Ignore in non-Tauri browser preview
+    }
+  };
+
+  const handleClose = async () => {
+    try {
+      await getCurrentWindow().close();
+    } catch {
+      // Ignore in non-Tauri browser preview
+    }
+  };
+
+  return (
+    <header
+      data-tauri-drag-region
+      className="h-12 bg-[#0B0F15] border-b border-[#1F2937] flex items-center justify-between px-3 gap-2 select-none shrink-0 z-40"
+    >
+      {/* Left: Brand Badge + Preset Selector + Manage Presets */}
+      <div className="flex items-center gap-2 min-w-0">
+        <div
+          data-tauri-drag-region
+          className="flex items-center gap-2 pr-2 border-r border-[#1F2937] shrink-0"
+        >
+          <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]" />
+          <span
+            data-tauri-drag-region
+            className="font-mono text-xs font-bold tracking-wider text-slate-100"
+          >
+            PITWALL PRO <span className="text-amber-500">// BAR</span>
+          </span>
+        </div>
+
+        <div className="relative flex items-center">
+          <select
+            value={activePresetId}
+            onChange={(e) => onSelectPreset(e.target.value)}
+            title="选择轮胎配方预设"
+            className="appearance-none bg-[#121721] hover:bg-[#161D2A] border border-[#1F2937] focus:border-amber-500/70 rounded px-2.5 pr-7 py-1 text-xs text-slate-100 max-w-[235px] truncate outline-none transition-colors cursor-pointer"
+          >
+            {groupedPresets.map(([category, items]) => (
+              <optgroup key={category} label={category} className="bg-[#0E131A]">
+                {items.map((preset) => (
+                  <option key={preset.id} value={preset.id}>
+                    {preset.name}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
+          <ChevronDown className="w-3.5 h-3.5 text-slate-400 pointer-events-none absolute right-2" />
+        </div>
+
+        <button
+          type="button"
+          onClick={onOpenPresetManager}
+          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-300 hover:text-slate-100 border border-[#1F2937] transition-colors shrink-0"
+          title="管理与自定义轮胎配方预设"
+        >
+          <Settings2 className="w-3.5 h-3.5 text-cyan-400" />
+          <span>管理预设</span>
+        </button>
+      </div>
+
+      {/* Center: Global P_atm Altitude Popover */}
+      <div className="relative flex items-center" ref={popoverRef}>
+        <button
+          type="button"
+          onClick={() => setAtmOpen((prev) => !prev)}
+          className={`flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs transition-colors shrink-0 ${
+            atmOpen
+              ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
+              : "bg-[#121721] hover:bg-[#18202D] border-[#1F2937] text-slate-200"
+          }`}
+          title="点击调整当地大气压 P_atm (海平面 / 海拔补偿)"
+        >
+          <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+          <span className="text-slate-400">P_atm</span>
+          <span className="font-mono tabular-nums font-semibold text-cyan-400">
+            {atmPressureBar.toFixed(3)} bar
+          </span>
+          <ChevronDown className="w-3 h-3 text-slate-400" />
+        </button>
+
+        {atmOpen && (
+          <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50">
+            <div className="flex items-center justify-between mb-2">
+              <span className="text-xs font-semibold text-slate-200">
+                全局大气压设定 (P_atm)
+              </span>
+              <span className="font-mono text-[11px] text-cyan-400 tabular-nums">
+                {atmPressureBar.toFixed(3)} bar
+              </span>
+            </div>
+
+            <div className="space-y-1 mb-3">
+              {ALTITUDE_PRESETS.map((alt) => {
+                const isActive = Math.abs(atmPressureBar - alt.bar) < 0.0006;
+                return (
+                  <button
+                    key={alt.label}
+                    type="button"
+                    onClick={() => {
+                      applyAtm(alt.bar);
+                      setAtmOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-xs border transition-colors ${
+                      isActive
+                        ? "bg-cyan-500/15 border-cyan-500/50 text-cyan-200"
+                        : "bg-[#090C10] hover:bg-[#161D28] border-[#1F2937] text-slate-300"
+                    }`}
+                  >
+                    <span>{alt.label}</span>
+                    <span className="font-mono tabular-nums font-semibold">
+                      {alt.bar.toFixed(3)} bar
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="pt-2 border-t border-[#1F2937]">
+              <label className="block text-[11px] text-slate-400 mb-1.5">
+                自定义实测大气压 (±0.001 bar)
+              </label>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() => handleStepAtm(-0.001)}
+                  className="px-2 py-1 rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 font-mono text-xs"
+                >
+                  -0.001
+                </button>
+                <input
+                  type="number"
+                  step="0.001"
+                  min="0.500"
+                  max="1.200"
+                  value={atmDraft}
+                  onChange={(e) => setAtmDraft(e.target.value)}
+                  onBlur={handleDraftBlurOrCommit}
+                  onKeyDown={(e) => {
+                    if (e.key === "Enter") {
+                      handleDraftBlurOrCommit();
+                      setAtmOpen(false);
+                    }
+                  }}
+                  className="flex-1 min-w-0 bg-[#090C10] border border-[#1F2937] focus:border-cyan-500 rounded px-2 py-1 text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => handleStepAtm(0.001)}
+                  className="px-2 py-1 rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 font-mono text-xs"
+                >
+                  +0.001
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+      </div>
+
+      {/* Right: Quick Actions + Window Controls */}
+      <div className="flex items-center gap-1.5 shrink-0">
+        <button
+          type="button"
+          onClick={onOpenRecordModal}
+          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-[#090C10] shadow-sm transition-colors"
+        >
+          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+          <span>记录测量</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={onOpenReportModal}
+          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors"
+        >
+          <FileBarChart2 className="w-3.5 h-3.5 text-amber-400" />
+          <span>生成赛后报告</span>
+        </button>
+
+        <button
+          type="button"
+          onClick={handleCopyClick}
+          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors"
+          title="复制当前四轮 bar / °C 调校单至剪贴板"
+        >
+          {copied ? (
+            <Check className="w-3.5 h-3.5 text-emerald-400" />
+          ) : (
+            <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
+          )}
+          <span>{copied ? "已复制" : "复制调校单"}</span>
+        </button>
+
+        <div className="flex items-center pl-1.5 ml-1 border-l border-[#1F2937] gap-0.5">
+          <button
+            type="button"
+            onClick={handleMinimize}
+            aria-label="最小化"
+            className="w-7 h-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-100 hover:bg-[#1A2230] transition-colors"
+          >
+            <Minus className="w-3.5 h-3.5" />
+          </button>
+          <button
+            type="button"
+            onClick={handleToggleMaximize}
+            aria-label="最大化/还原"
+            className="w-7 h-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-100 hover:bg-[#1A2230] transition-colors"
+          >
+            <Square className="w-3 h-3" />
+          </button>
+          <button
+            type="button"
+            onClick={handleClose}
+            aria-label="关闭"
+            className="w-7 h-7 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-red-600/80 transition-colors"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+    </header>
+  );
+};
+
+export default TitleBar;

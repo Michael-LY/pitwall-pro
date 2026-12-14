@@ -1,0 +1,161 @@
+use std::fs;
+use std::path::Path;
+
+use serde::{Deserialize, Serialize};
+use tauri::State;
+
+use crate::physics::{CalcDirection, FourWheelValues, WheelId};
+use crate::AppState;
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WheelWorkbenchState {
+    pub cold_bar: f64,
+    pub hot_target_bar: f64,
+    pub hot_predicted_bar: f64,
+    pub hot_actual_bar: f64,
+    pub temp_i: f64,
+    pub temp_m: f64,
+    pub temp_o: f64,
+}
+
+impl Default for WheelWorkbenchState {
+    fn default() -> Self {
+        Self {
+            cold_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_predicted_bar: 1.85,
+            hot_actual_bar: 1.85,
+            temp_i: 92.0,
+            temp_m: 86.0,
+            temp_o: 82.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct WorkbenchState {
+    pub preset_id: String,
+    pub atm_pressure_bar: f64,
+    pub track_name: String,
+    pub tyre_set_code: String,
+    pub calc_direction: CalcDirection,
+    pub ambient_temp_c: f64,
+    pub track_temp_c: f64,
+    pub base_ambient_temp_c: f64,
+    pub target_ambient_temp_c: f64,
+    pub temp_comp_k_factor: f64,
+    pub cold_temp_c: f64,
+    pub hot_temp_c: f64,
+    pub selected_wheel: WheelId,
+    pub wheels: FourWheelValues<WheelWorkbenchState>,
+}
+
+impl Default for WorkbenchState {
+    fn default() -> Self {
+        Self {
+            preset_id: "pirelli_gt3_dhf".to_string(),
+            atm_pressure_bar: 1.013,
+            track_name: "上海国际赛车场".to_string(),
+            tyre_set_code: "Set #01".to_string(),
+            calc_direction: CalcDirection::HotToCold,
+            ambient_temp_c: 24.0,
+            track_temp_c: 34.0,
+            base_ambient_temp_c: 20.0,
+            target_ambient_temp_c: 28.0,
+            temp_comp_k_factor: 0.0065,
+            cold_temp_c: 22.0,
+            hot_temp_c: 85.0,
+            selected_wheel: WheelId::Fl,
+            wheels: FourWheelValues {
+                fl: WheelWorkbenchState::default(),
+                fr: WheelWorkbenchState::default(),
+                rl: WheelWorkbenchState::default(),
+                rr: WheelWorkbenchState::default(),
+            },
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct DbInfo {
+    pub db_path: String,
+    pub state_path: String,
+}
+
+pub fn load_state_from_path(path: &Path) -> WorkbenchState {
+    match fs::read_to_string(path) {
+        Ok(contents) => serde_json::from_str::<WorkbenchState>(&contents).unwrap_or_default(),
+        Err(_) => WorkbenchState::default(),
+    }
+}
+
+pub fn save_state_to_path(path: &Path, state: &WorkbenchState) -> Result<(), String> {
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent).map_err(|e| format!("创建状态目录失败: {e}"))?;
+    }
+    let json =
+        serde_json::to_string_pretty(state).map_err(|e| format!("序列化工作台状态失败: {e}"))?;
+    fs::write(path, json).map_err(|e| format!("写入工作台状态文件失败: {e}"))
+}
+
+#[tauri::command]
+pub fn load_workbench_state(app_state: State<'_, AppState>) -> Result<WorkbenchState, String> {
+    Ok(load_state_from_path(&app_state.state_path))
+}
+
+#[tauri::command]
+pub fn save_workbench_state(
+    app_state: State<'_, AppState>,
+    state: WorkbenchState,
+) -> Result<(), String> {
+    save_state_to_path(&app_state.state_path, &state)
+}
+
+#[tauri::command]
+pub fn get_db_info(app_state: State<'_, AppState>) -> Result<DbInfo, String> {
+    Ok(DbInfo {
+        db_path: app_state.db_path.to_string_lossy().into_owned(),
+        state_path: app_state.state_path.to_string_lossy().into_owned(),
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_missing_file_returns_default_and_roundtrip_persists() {
+        let temp_dir =
+            std::env::temp_dir().join(format!("pitwall_storage_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        let state_file = temp_dir.join("workbench_state.json");
+
+        let fallback = load_state_from_path(&state_file);
+        assert_eq!(fallback, WorkbenchState::default());
+        assert_eq!(fallback.preset_id, "pirelli_gt3_dhf");
+        assert!((fallback.atm_pressure_bar - 1.013).abs() < 1e-6);
+
+        let custom = WorkbenchState {
+            track_name: "宁波国际赛道".to_string(),
+            atm_pressure_bar: 0.998,
+            selected_wheel: WheelId::Rr,
+            wheels: FourWheelValues {
+                fl: WheelWorkbenchState {
+                    cold_bar: 1.48,
+                    ..WheelWorkbenchState::default()
+                },
+                ..WorkbenchState::default().wheels
+            },
+            ..WorkbenchState::default()
+        };
+
+        save_state_to_path(&state_file, &custom).expect("save state");
+        let loaded = load_state_from_path(&state_file);
+        assert_eq!(loaded, custom);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+}

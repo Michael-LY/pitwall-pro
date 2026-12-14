@@ -1,0 +1,510 @@
+import React, { useEffect, useMemo, useState } from "react";
+import {
+  ArrowRight,
+  Check,
+  Minus,
+  Plus,
+  RotateCcw,
+  Sun,
+  ThermometerSnowflake,
+  TrendingDown,
+  TrendingUp,
+} from "lucide-react";
+import { calcTempCompensation } from "../api/tauri";
+import type {
+  FourWheelValues,
+  TempCompInput,
+  TempCompOutput,
+  TyrePreset,
+  WheelId,
+  WorkbenchState,
+} from "../types/telemetry";
+
+export interface TempCompTabProps {
+  workbench: WorkbenchState;
+  activePreset: TyrePreset;
+  onUpdateWorkbench: (updater: (prev: WorkbenchState) => WorkbenchState) => void;
+  onApplyTempCompToWorkbench: (
+    adjustedColdBars: FourWheelValues<number>,
+    targetAmbientTempC: number
+  ) => void;
+}
+
+const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
+
+const WHEEL_LABELS: Record<WheelId, { code: string; cn: string }> = {
+  fl: { code: "FL", cn: "左前" },
+  fr: { code: "FR", cn: "右前" },
+  rl: { code: "RL", cn: "左后" },
+  rr: { code: "RR", cn: "右后" },
+};
+
+function round2(n: number): number {
+  return Math.round(n * 100) / 100;
+}
+
+function round4(n: number): number {
+  return Math.round(n * 10000) / 10000;
+}
+
+function localFallbackTempComp(input: TempCompInput): TempCompOutput {
+  const deltaColdBar = -input.kFactor * (input.newTempC - input.baseTempC);
+  return {
+    deltaColdBar,
+    coldAdjustedBar: input.coldBaseBar + deltaColdBar,
+  };
+}
+
+export const TempCompTab: React.FC<TempCompTabProps> = ({
+  workbench,
+  activePreset,
+  onUpdateWorkbench,
+  onApplyTempCompToWorkbench,
+}) => {
+  const inputs = useMemo<FourWheelValues<TempCompInput>>(() => {
+    const build = (w: WheelId): TempCompInput => ({
+      coldBaseBar: workbench.wheels[w].coldBar,
+      baseTempC: workbench.baseAmbientTempC,
+      newTempC: workbench.targetAmbientTempC,
+      kFactor: workbench.tempCompKFactor,
+    });
+    return {
+      fl: build("fl"),
+      fr: build("fr"),
+      rl: build("rl"),
+      rr: build("rr"),
+    };
+  }, [
+    workbench.wheels,
+    workbench.baseAmbientTempC,
+    workbench.targetAmbientTempC,
+    workbench.tempCompKFactor,
+  ]);
+
+  const [outputs, setOutputs] = useState<FourWheelValues<TempCompOutput>>(
+    () => ({
+      fl: localFallbackTempComp(inputs.fl),
+      fr: localFallbackTempComp(inputs.fr),
+      rl: localFallbackTempComp(inputs.rl),
+      rr: localFallbackTempComp(inputs.rr),
+    })
+  );
+
+  useEffect(() => {
+    let cancelled = false;
+    const run = async () => {
+      const entries = await Promise.all(
+        WHEEL_IDS.map(async (w) => {
+          try {
+            const res = await calcTempCompensation(inputs[w]);
+            return [w, res] as const;
+          } catch {
+            return [w, localFallbackTempComp(inputs[w])] as const;
+          }
+        })
+      );
+      if (cancelled) return;
+      setOutputs({
+        fl: entries[0][1],
+        fr: entries[1][1],
+        rl: entries[2][1],
+        rr: entries[3][1],
+      });
+    };
+    run();
+    return () => {
+      cancelled = true;
+    };
+  }, [inputs]);
+
+  const deltaAmbientC =
+    workbench.targetAmbientTempC - workbench.baseAmbientTempC;
+
+  const setKFactor = (val: number) => {
+    const clamped = round4(Math.min(0.012, Math.max(0.003, val)));
+    onUpdateWorkbench((prev) => ({ ...prev, tempCompKFactor: clamped }));
+  };
+
+  const handleResetDefaultK = () => {
+    setKFactor(activePreset.kFactor);
+  };
+
+  const handleApplyToWorkbench = () => {
+    onApplyTempCompToWorkbench(
+      {
+        fl: round2(outputs.fl.coldAdjustedBar),
+        fr: round2(outputs.fr.coldAdjustedBar),
+        rl: round2(outputs.rl.coldAdjustedBar),
+        rr: round2(outputs.rr.coldAdjustedBar),
+      },
+      workbench.targetAmbientTempC
+    );
+  };
+
+  // Visual bar positioning for base -> target temp across [-5, 55] °C
+  const minScale = -5;
+  const maxScale = 55;
+  const toPct = (temp: number) =>
+    Math.min(100, Math.max(0, ((temp - minScale) / (maxScale - minScale)) * 100));
+  const basePct = toPct(workbench.baseAmbientTempC);
+  const targetPct = toPct(workbench.targetAmbientTempC);
+  const shiftLeft = Math.min(basePct, targetPct);
+  const shiftWidth = Math.abs(targetPct - basePct);
+
+  return (
+    <div className="space-y-4">
+      {/* Header */}
+      <div className="telemetry-card rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+        <div>
+          <h2 className="text-base font-bold text-slate-100">
+            气温变化冷胎压补偿 (Ambient Temperature Compensation)
+          </h2>
+          <p className="text-xs text-slate-400 mt-1">
+            当日间或跨节次环境气温变化时，依据配方经验系数{" "}
+            <span className="font-mono text-amber-400">k (bar/°C)</span>{" "}
+            动态修正冷胎压：<span className="font-mono text-slate-300">ΔP_cold = -k × (T_target - T_base)</span>
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={handleApplyToWorkbench}
+          className="flex items-center gap-1.5 px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
+        >
+          <Check className="w-4 h-4 stroke-[2.5]" />
+          <span>一键回写至主工作台</span>
+        </button>
+      </div>
+
+      {/* Controls Grid: Ambient Shift + k Coefficient */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        {/* Base -> Target Ambient Temp + Visual Thermal Shift Bar */}
+        <div className="telemetry-card rounded-lg p-4 space-y-4">
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+              环境气温偏移设定 (°C)
+            </span>
+            <span
+              className={`font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+                deltaAmbientC > 0
+                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                  : deltaAmbientC < 0
+                    ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
+                    : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+              }`}
+            >
+              {deltaAmbientC > 0 ? (
+                <TrendingUp className="w-3.5 h-3.5" />
+              ) : deltaAmbientC < 0 ? (
+                <TrendingDown className="w-3.5 h-3.5" />
+              ) : null}
+              <span>
+                ΔT {deltaAmbientC >= 0 ? "+" : ""}
+                {deltaAmbientC.toFixed(1)} °C
+              </span>
+            </span>
+          </div>
+
+          <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
+            {/* Base Ambient Temp */}
+            <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
+              <div className="flex items-center gap-1.5 text-[11px] text-cyan-400 mb-2">
+                <ThermometerSnowflake className="w-3.5 h-3.5" />
+                <span>基准气温 Base (°C)</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      baseAmbientTempC: Math.max(-10, prev.baseAmbientTempC - 1),
+                    }))
+                  }
+                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={workbench.baseAmbientTempC}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v)) {
+                      onUpdateWorkbench((prev) => ({
+                        ...prev,
+                        baseAmbientTempC: v,
+                      }));
+                    }
+                  }}
+                  className="w-full min-w-0 h-8 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-sm font-bold text-slate-100 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      baseAmbientTempC: Math.min(60, prev.baseAmbientTempC + 1),
+                    }))
+                  }
+                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+
+            <ArrowRight className="w-5 h-5 text-slate-500" />
+
+            {/* Target Ambient Temp */}
+            <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
+              <div className="flex items-center gap-1.5 text-[11px] text-amber-400 mb-2">
+                <Sun className="w-3.5 h-3.5" />
+                <span>目标气温 Target (°C)</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      targetAmbientTempC: Math.max(
+                        -10,
+                        prev.targetAmbientTempC - 1
+                      ),
+                    }))
+                  }
+                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                >
+                  <Minus className="w-3.5 h-3.5" />
+                </button>
+                <input
+                  type="number"
+                  step="0.5"
+                  value={workbench.targetAmbientTempC}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v)) {
+                      onUpdateWorkbench((prev) => ({
+                        ...prev,
+                        targetAmbientTempC: v,
+                      }));
+                    }
+                  }}
+                  className="w-full min-w-0 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      targetAmbientTempC: Math.min(
+                        60,
+                        prev.targetAmbientTempC + 1
+                      ),
+                    }))
+                  }
+                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          </div>
+
+          {/* Visual Thermal Shift Bar */}
+          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
+            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+              <span>热偏移可视化标尺 (-5 °C ~ 55 °C)</span>
+              <span className="font-mono tabular-nums text-slate-300">
+                {workbench.baseAmbientTempC.toFixed(1)}°C →{" "}
+                {workbench.targetAmbientTempC.toFixed(1)}°C
+              </span>
+            </div>
+            <div className="relative h-3 rounded-full bg-gradient-to-r from-cyan-900/50 via-emerald-900/40 to-amber-900/60 border border-[#1F2937]">
+              {/* Shift highlight range */}
+              <div
+                className={`absolute top-0 bottom-0 rounded-full transition-all duration-200 ${
+                  deltaAmbientC >= 0 ? "bg-amber-500/55" : "bg-cyan-400/55"
+                }`}
+                style={{ left: `${shiftLeft}%`, width: `${shiftWidth}%` }}
+              />
+              {/* Base marker */}
+              <div
+                className="absolute -top-1 w-2.5 h-5 rounded-sm bg-cyan-400 border border-[#090C10] -translate-x-1/2"
+                style={{ left: `${basePct}%` }}
+                title={`基准气温: ${workbench.baseAmbientTempC} °C`}
+              />
+              {/* Target marker */}
+              <div
+                className="absolute -top-1 w-2.5 h-5 rounded-sm bg-amber-400 border border-[#090C10] -translate-x-1/2 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
+                style={{ left: `${targetPct}%` }}
+                title={`目标气温: ${workbench.targetAmbientTempC} °C`}
+              />
+            </div>
+            <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
+              <span>-5°C</span>
+              <span>15°C</span>
+              <span>35°C</span>
+              <span>55°C</span>
+            </div>
+          </div>
+        </div>
+
+        {/* k Factor Slider & Stepper */}
+        <div className="telemetry-card rounded-lg p-4 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between">
+            <div>
+              <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+                配方经验温压系数 k (bar/°C)
+              </h3>
+              <p className="text-[11px] text-slate-400 mt-0.5">
+                当前预设 ({activePreset.name}) 默认值:{" "}
+                <span className="font-mono tabular-nums text-cyan-400">
+                  {activePreset.kFactor.toFixed(4)} bar/°C
+                </span>
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={handleResetDefaultK}
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] text-xs text-slate-200 transition-colors"
+            >
+              <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
+              <span>恢复预设默认 k</span>
+            </button>
+          </div>
+
+          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3.5 space-y-3">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => setKFactor(workbench.tempCompKFactor - 0.0005)}
+                  className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
+                >
+                  -0.0005
+                </button>
+                <input
+                  type="number"
+                  step="0.0005"
+                  min="0.0030"
+                  max="0.0120"
+                  value={workbench.tempCompKFactor.toFixed(4)}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v)) setKFactor(v);
+                  }}
+                  className="w-24 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() => setKFactor(workbench.tempCompKFactor + 0.0005)}
+                  className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
+                >
+                  +0.0005
+                </button>
+              </div>
+
+              <span className="font-mono tabular-nums text-xs text-slate-400">
+                每 +10°C 补偿{" "}
+                <strong className="text-slate-200">
+                  {(-workbench.tempCompKFactor * 10).toFixed(2)} bar
+                </strong>
+              </span>
+            </div>
+
+            <div>
+              <input
+                type="range"
+                min="0.0030"
+                max="0.0120"
+                step="0.0005"
+                value={workbench.tempCompKFactor}
+                onChange={(e) => setKFactor(parseFloat(e.target.value))}
+                className="w-full telemetry-slider"
+              />
+              <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
+                <span>0.0030 (卡丁/低压)</span>
+                <span>0.0065 (GT3 Slick)</span>
+                <span>0.0080 (街胎/半热熔)</span>
+                <span>0.0120</span>
+              </div>
+            </div>
+          </div>
+
+          <div className="text-[11px] text-slate-400 bg-[#090C10]/70 border border-[#1F2937] rounded px-3 py-2 leading-relaxed">
+            提示：当环境气温升高（ΔT &gt; 0）时，轮胎在赛道上热态压升更大，因此需
+            <span className="text-amber-400 font-semibold">降低初始冷胎压</span>
+            以防热压溢出上限；降温时则反向补高冷胎压。
+          </div>
+        </div>
+      </div>
+
+      {/* 4-Wheel Adjusted Cold Pressure Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+        {WHEEL_IDS.map((w) => {
+          const baseCold = workbench.wheels[w].coldBar;
+          const out = outputs[w];
+          const delta = out.deltaColdBar;
+          const adjusted = out.coldAdjustedBar;
+
+          return (
+            <div
+              key={w}
+              className="telemetry-card rounded-lg p-4 flex flex-col gap-3"
+            >
+              <div className="flex items-center justify-between">
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] font-mono text-xs font-bold text-slate-200">
+                    {WHEEL_LABELS[w].code}
+                  </span>
+                  <span className="text-xs font-medium text-slate-300">
+                    {WHEEL_LABELS[w].cn}
+                  </span>
+                </div>
+                <span
+                  className={`font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded ${
+                    Math.abs(delta) < 0.004
+                      ? "bg-emerald-500/15 text-emerald-400"
+                      : delta < 0
+                        ? "bg-amber-500/15 text-amber-400"
+                        : "bg-cyan-500/15 text-cyan-300"
+                  }`}
+                >
+                  {delta >= 0 ? "+" : ""}
+                  {delta.toFixed(2)} bar
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5">
+                  <div className="text-[10px] text-slate-400 mb-0.5">
+                    原基准冷压
+                  </div>
+                  <div className="font-mono tabular-nums text-sm font-semibold text-slate-300">
+                    {baseCold.toFixed(2)} bar
+                  </div>
+                </div>
+                <div className="bg-[#090C10] border border-amber-500/30 rounded p-2.5">
+                  <div className="text-[10px] text-amber-400 mb-0.5">
+                    补偿后新冷压
+                  </div>
+                  <div className="font-mono tabular-nums text-lg font-bold text-amber-400 leading-tight">
+                    {adjusted.toFixed(2)}
+                    <span className="text-[10px] font-normal text-slate-400 ml-1">
+                      bar
+                    </span>
+                  </div>
+                </div>
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+export default TempCompTab;
