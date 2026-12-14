@@ -33,9 +33,15 @@ impl Default for WheelWorkbenchState {
     }
 }
 
+fn default_locale() -> String {
+    "zh-CN".to_string()
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WorkbenchState {
+    #[serde(default = "default_locale")]
+    pub locale: String,
     pub preset_id: String,
     pub atm_pressure_bar: f64,
     pub track_name: String,
@@ -55,6 +61,7 @@ pub struct WorkbenchState {
 impl Default for WorkbenchState {
     fn default() -> Self {
         Self {
+            locale: default_locale(),
             preset_id: "pirelli_gt3_dhf".to_string(),
             atm_pressure_bar: 1.013,
             track_name: "上海国际赛车场".to_string(),
@@ -155,6 +162,42 @@ mod tests {
         save_state_to_path(&state_file, &custom).expect("save state");
         let loaded = load_state_from_path(&state_file);
         assert_eq!(loaded, custom);
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_legacy_state_defaults_locale_and_roundtrips_all_locales() {
+        let temp_dir = std::env::temp_dir()
+            .join(format!("pitwall_storage_locale_test_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+        let state_file = temp_dir.join("workbench_state.json");
+
+        // Legacy JSON missing the "locale" key
+        let mut legacy_val =
+            serde_json::to_value(WorkbenchState::default()).expect("serialize default");
+        legacy_val
+            .as_object_mut()
+            .expect("json object")
+            .remove("locale");
+        let legacy_json = serde_json::to_string_pretty(&legacy_val).expect("legacy json");
+        assert!(!legacy_json.contains("\"locale\""));
+        fs::write(&state_file, legacy_json).expect("write legacy state");
+
+        let loaded_legacy = load_state_from_path(&state_file);
+        assert_eq!(loaded_legacy.locale, "zh-CN");
+        assert_eq!(loaded_legacy, WorkbenchState::default());
+
+        for locale in ["en-US", "ja-JP", "de-DE"] {
+            let state = WorkbenchState {
+                locale: locale.to_string(),
+                ..WorkbenchState::default()
+            };
+            save_state_to_path(&state_file, &state).expect("save localized state");
+            let loaded = load_state_from_path(&state_file);
+            assert_eq!(loaded.locale, locale);
+        }
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

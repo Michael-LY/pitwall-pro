@@ -11,6 +11,7 @@ import {
   Thermometer,
 } from "lucide-react";
 import { calcFourWheelIdealGas, calcIdealGas } from "../api/tauri";
+import { useI18n } from "../i18n";
 import type {
   CalcDirection,
   FourWheelValues,
@@ -31,14 +32,11 @@ export interface IdealGasTabProps {
   onNotify: (type: "success" | "error" | "info", message: string) => void;
 }
 
-const WHEEL_META: Record<
-  WheelId,
-  { code: string; cn: string; axleMate: WheelId; mateCn: string }
-> = {
-  fl: { code: "FL", cn: "左前", axleMate: "fr", mateCn: "右前" },
-  fr: { code: "FR", cn: "右前", axleMate: "fl", mateCn: "左前" },
-  rl: { code: "RL", cn: "左后", axleMate: "rr", mateCn: "右后" },
-  rr: { code: "RR", cn: "右后", axleMate: "rl", mateCn: "左后" },
+const AXLE_MATES: Record<WheelId, WheelId> = {
+  fl: "fr",
+  fr: "fl",
+  rl: "rr",
+  rr: "rl",
 };
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
@@ -84,17 +82,6 @@ function localFallbackIdealGas(input: IdealGasInput): IdealGasOutput {
   };
 }
 
-function warningLabel(w: PressureWarning): string {
-  switch (w) {
-    case "TempInversion":
-      return "温度倒挂 (热胎温 ≤ 冷胎温)";
-    case "LowPressureRisk":
-      return "低压风险 (< 0.40 bar)";
-    case "HighPressureRisk":
-      return "高压风险 (> 3.50 bar)";
-  }
-}
-
 export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   workbench,
   activePreset,
@@ -102,6 +89,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   onImportToTrial,
   onNotify,
 }) => {
+  const { dict, fmt, presetName, categoryLabel } = useI18n();
   const [results, setResults] = useState<FourWheelValues<IdealGasOutput>>(() => ({
     fl: localFallbackIdealGas({
       direction: workbench.calcDirection,
@@ -332,6 +320,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
 
   const handleSyncAllWheels = () => {
     const src = workbench.wheels[selectedWheel];
+    const wheelLabel = dict.common.wheels[selectedWheel];
     onUpdateWorkbench((prev) => ({
       ...prev,
       wheels: {
@@ -363,13 +352,17 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     }));
     onNotify(
       "success",
-      `已将 ${WHEEL_META[selectedWheel].code} (${WHEEL_META[selectedWheel].cn}) 压力设定同步至四轮`
+      fmt(dict.toasts.syncedAllWheels, {
+        code: wheelLabel.code,
+        wheel: wheelLabel.short,
+      })
     );
   };
 
   const handleMirrorAxle = () => {
-    const meta = WHEEL_META[selectedWheel];
-    const mate = meta.axleMate;
+    const mate = AXLE_MATES[selectedWheel];
+    const fromLabel = dict.common.wheels[selectedWheel];
+    const toLabel = dict.common.wheels[mate];
     const src = workbench.wheels[selectedWheel];
     onUpdateWorkbench((prev) => ({
       ...prev,
@@ -385,12 +378,17 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     }));
     onNotify(
       "success",
-      `已将 ${meta.code} (${meta.cn}) 压力对称复制至 ${WHEEL_META[mate].code} (${meta.mateCn})`
+      fmt(dict.toasts.mirroredAxle, {
+        fromCode: fromLabel.code,
+        fromWheel: fromLabel.short,
+        toCode: toLabel.code,
+        toWheel: toLabel.short,
+      })
     );
   };
 
   const renderCornerCard = (w: WheelId) => {
-    const meta = WHEEL_META[w];
+    const meta = dict.common.wheels[w];
     const out = results[w];
     const isSelected = selectedWheel === w;
     const hasWarning = out.warnings.length > 0;
@@ -424,24 +422,26 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             >
               {meta.code}
             </span>
-            <span className="text-xs font-medium text-slate-300">{meta.cn}</span>
+            <span className="text-xs font-medium text-slate-300">
+              {meta.short}
+            </span>
           </div>
 
           <div className="flex items-center gap-1.5">
             {hasWarning ? (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-400 text-[10px] font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
-                风险告警
+                {dict.idealGas.statusRisk}
               </span>
             ) : inWindow ? (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
-                窗口内
+                {dict.idealGas.statusInWindow}
               </span>
             ) : (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
-                偏离窗口
+                {dict.idealGas.statusOutOfWindow}
               </span>
             )}
           </div>
@@ -451,12 +451,12 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="bg-[#090C10] border border-[#1F2937] rounded px-2.5 py-2">
             <div className="flex items-center gap-1 text-[10px] text-cyan-400 mb-0.5">
               <Snowflake className="w-3 h-3" />
-              <span>冷胎压 (COLD)</span>
+              <span>{dict.idealGas.coldPressureLabel}</span>
             </div>
             <div className="font-mono tabular-nums text-xl font-bold text-slate-100 leading-tight">
               {out.coldPressureBar.toFixed(2)}
               <span className="text-[11px] font-normal text-slate-400 ml-1">
-                bar
+                {dict.common.units.bar}
               </span>
             </div>
           </div>
@@ -464,12 +464,12 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="bg-[#090C10] border border-[#1F2937] rounded px-2.5 py-2">
             <div className="flex items-center gap-1 text-[10px] text-amber-400 mb-0.5">
               <Flame className="w-3 h-3" />
-              <span>热胎压 (HOT)</span>
+              <span>{dict.idealGas.hotPressureLabel}</span>
             </div>
             <div className="font-mono tabular-nums text-xl font-bold text-amber-400 leading-tight">
               {out.hotPressureBar.toFixed(2)}
               <span className="text-[11px] font-normal text-slate-400 ml-1">
-                bar
+                {dict.common.units.bar}
               </span>
             </div>
           </div>
@@ -478,14 +478,14 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         {/* Delta P Meter */}
         <div className="space-y-1">
           <div className="flex items-center justify-between text-[11px]">
-            <span className="text-slate-400">热态压升 ΔP</span>
+            <span className="text-slate-400">{dict.idealGas.deltaPLabel}</span>
             <span
               className={`font-mono tabular-nums font-semibold ${
                 out.deltaPBar < 0 ? "text-red-400" : "text-cyan-400"
               }`}
             >
               {out.deltaPBar >= 0 ? "+" : ""}
-              {out.deltaPBar.toFixed(2)} bar
+              {out.deltaPBar.toFixed(2)} {dict.common.units.bar}
             </span>
           </div>
           <div className="h-1.5 w-full rounded-full bg-[#090C10] border border-[#1F2937] overflow-hidden">
@@ -511,7 +511,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                 className="flex items-center gap-1.5 text-[11px] text-red-400"
               >
                 <AlertTriangle className="w-3 h-3 shrink-0" />
-                <span>{warningLabel(warn)}</span>
+                <span>{dict.common.warnings[warn]}</span>
               </div>
             ))}
           </div>
@@ -524,6 +524,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     workbench.calcDirection === "HotToCold"
       ? selectedState.hotTargetBar
       : selectedState.coldBar;
+  const selectedWheelMeta = dict.common.wheels[selectedWheel];
 
   return (
     <div className="h-full flex flex-col lg:flex-row gap-4">
@@ -533,23 +534,27 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         <div className="telemetry-card rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
             <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-400 font-mono text-[11px] font-semibold">
-              {activePreset.category}
+              {categoryLabel(activePreset.category)}
             </span>
             <span className="text-sm font-semibold text-slate-100 truncate">
-              {activePreset.name}
+              {presetName(activePreset)}
             </span>
           </div>
           <div className="flex items-center gap-4 text-xs">
             <div className="flex items-center gap-1.5">
-              <span className="text-slate-400">热压目标窗口:</span>
+              <span className="text-slate-400">
+                {dict.idealGas.hotTargetWindow}
+              </span>
               <span className="font-mono tabular-nums text-emerald-400 font-semibold">
-                {activePreset.hotMinBar.toFixed(2)} ~ {activePreset.hotMaxBar.toFixed(2)} bar
+                {activePreset.hotMinBar.toFixed(2)} ~{" "}
+                {activePreset.hotMaxBar.toFixed(2)} {dict.common.units.bar}
               </span>
             </div>
             <div className="flex items-center gap-1.5">
-              <span className="text-slate-400">胎温窗口:</span>
+              <span className="text-slate-400">{dict.idealGas.tempWindow}</span>
               <span className="font-mono tabular-nums text-cyan-400 font-semibold">
-                {activePreset.tempMinC} ~ {activePreset.tempMaxC} °C
+                {activePreset.tempMinC} ~ {activePreset.tempMaxC}{" "}
+                {dict.common.units.celsius}
               </span>
             </div>
           </div>
@@ -571,7 +576,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               wheels={chassisWheels}
             />
             <div className="mt-2 text-[11px] text-slate-400 text-center">
-              点击车轮或卡片切换微调角位
+              {dict.chassis.hint}
             </div>
           </div>
 
@@ -586,23 +591,27 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
       {/* Right: Precision Tuning Panel */}
       <aside className="w-full lg:w-[340px] shrink-0 telemetry-card rounded-lg p-4 flex flex-col gap-4 overflow-y-auto">
         <div className="flex items-center justify-between pb-2.5 border-b border-[#1F2937]">
-          <div className="flex items-center gap-2">
-            <span className="px-2 py-0.5 rounded bg-amber-500 text-[#090C10] font-mono text-xs font-bold">
-              {WHEEL_META[selectedWheel].code}
+          <div className="flex items-center gap-2 min-w-0">
+            <span className="px-2 py-0.5 rounded bg-amber-500 text-[#090C10] font-mono text-xs font-bold shrink-0">
+              {selectedWheelMeta.code}
             </span>
-            <h2 className="text-sm font-semibold text-slate-100">
-              {WHEEL_META[selectedWheel].cn} 精确调校面板
+            <h2 className="text-sm font-semibold text-slate-100 truncate">
+              {fmt(dict.idealGas.tuningPanelTitle, {
+                code: selectedWheelMeta.code,
+                wheel: selectedWheelMeta.short,
+              })}
             </h2>
           </div>
-          <span className="font-mono text-[11px] text-cyan-400 tabular-nums">
-            P_atm {workbench.atmPressureBar.toFixed(3)} bar
+          <span className="font-mono text-[11px] text-cyan-400 tabular-nums shrink-0">
+            {dict.titleBar.atmLabel} {workbench.atmPressureBar.toFixed(3)}{" "}
+            {dict.common.units.bar}
           </span>
         </div>
 
         {/* Calc Direction Toggle */}
         <div>
           <label className="block text-[11px] text-slate-400 mb-1.5">
-            理想气体换算方向 (Ideal Gas)
+            {dict.idealGas.calcDirectionLabel}
           </label>
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#090C10] border border-[#1F2937]">
             <button
@@ -614,7 +623,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              热压 → 算冷压
+              {dict.idealGas.dirHotToCold}
             </button>
             <button
               type="button"
@@ -625,7 +634,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              冷压 → 预测热压
+              {dict.idealGas.dirColdToHot}
             </button>
           </div>
         </div>
@@ -635,11 +644,11 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="flex items-center justify-between mb-2">
             <span className="text-xs font-medium text-slate-300">
               {workbench.calcDirection === "HotToCold"
-                ? "目标热胎压 (Hot Target)"
-                : "设定冷胎压 (Cold Set)"}
+                ? dict.idealGas.hotTargetInputLabel
+                : dict.idealGas.coldSetInputLabel}
             </span>
             <span className="font-mono text-[11px] text-slate-400">
-              ±0.01 bar
+              {dict.idealGas.stepPrecision}
             </span>
           </div>
 
@@ -650,7 +659,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                 handleSelectedPressureChange(activeInputPressure - 0.01)
               }
               className="w-10 h-9 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-200 transition-colors"
-              title="-0.01 bar"
+              title={`-0.01 ${dict.common.units.bar}`}
             >
               <Minus className="w-4 h-4" />
             </button>
@@ -670,7 +679,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                 className="w-full h-9 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded px-3 pr-10 text-center font-mono tabular-nums text-base font-bold text-amber-400 outline-none"
               />
               <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400">
-                bar
+                {dict.common.units.bar}
               </span>
             </div>
             <button
@@ -679,7 +688,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                 handleSelectedPressureChange(activeInputPressure + 0.01)
               }
               className="w-10 h-9 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-200 transition-colors"
-              title="+0.01 bar"
+              title={`+0.01 ${dict.common.units.bar}`}
             >
               <Plus className="w-4 h-4" />
             </button>
@@ -689,13 +698,13 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="mt-2.5 pt-2.5 border-t border-[#1F2937] flex items-center justify-between text-xs">
             <span className="text-slate-400">
               {workbench.calcDirection === "HotToCold"
-                ? "推荐冷胎压设定:"
-                : "热态预测胎压:"}
+                ? dict.idealGas.recommendedColdLabel
+                : dict.idealGas.predictedHotLabel}
             </span>
             <span className="font-mono tabular-nums font-bold text-sm text-emerald-400">
               {workbench.calcDirection === "HotToCold"
-                ? `${selectedResult.coldPressureBar.toFixed(2)} bar`
-                : `${selectedResult.hotPressureBar.toFixed(2)} bar`}
+                ? `${selectedResult.coldPressureBar.toFixed(2)} ${dict.common.units.bar}`
+                : `${selectedResult.hotPressureBar.toFixed(2)} ${dict.common.units.bar}`}
             </span>
           </div>
         </div>
@@ -705,7 +714,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5">
             <div className="flex items-center gap-1 text-[11px] text-cyan-400 mb-1.5">
               <Thermometer className="w-3 h-3" />
-              <span>冷胎温 (°C)</span>
+              <span>{dict.idealGas.coldTempLabel}</span>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -750,7 +759,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5">
             <div className="flex items-center gap-1 text-[11px] text-amber-400 mb-1.5">
               <Thermometer className="w-3 h-3" />
-              <span>热胎内气 (°C)</span>
+              <span>{dict.idealGas.hotTempLabel}</span>
             </div>
             <div className="flex items-center gap-1">
               <button
@@ -797,7 +806,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         <div className="grid grid-cols-2 gap-2.5">
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">
-              当前赛道 (Track)
+              {dict.idealGas.trackLabel}
             </label>
             <input
               type="text"
@@ -808,13 +817,13 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                   trackName: e.target.value,
                 }))
               }
-              placeholder="例如: 上海国际赛车场"
+              placeholder={dict.idealGas.trackPlaceholder}
               className="w-full h-8 bg-[#090C10] border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 text-xs text-slate-100 outline-none"
             />
           </div>
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">
-              胎套编号 (Tyre Set)
+              {dict.idealGas.tyreSetLabel}
             </label>
             <input
               type="text"
@@ -825,7 +834,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                   tyreSetCode: e.target.value,
                 }))
               }
-              placeholder="例如: SET-01"
+              placeholder={dict.idealGas.tyreSetPlaceholder}
               className="w-full h-8 bg-[#090C10] border border-[#1F2937] focus:border-amber-500 rounded px-2.5 font-mono text-xs text-slate-100 outline-none"
             />
           </div>
@@ -840,7 +849,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/50 text-xs font-medium text-slate-200 transition-colors"
             >
               <Layers className="w-3.5 h-3.5 text-cyan-400" />
-              <span>四轮同步</span>
+              <span>{dict.idealGas.syncAllWheels}</span>
             </button>
             <button
               type="button"
@@ -848,7 +857,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-amber-500/50 text-xs font-medium text-slate-200 transition-colors"
             >
               <Copy className="w-3.5 h-3.5 text-amber-400" />
-              <span>同轴对称复制</span>
+              <span>{dict.idealGas.mirrorAxle}</span>
             </button>
           </div>
 
@@ -857,7 +866,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             onClick={onImportToTrial}
             className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
           >
-            <span>一键导入试跑修正</span>
+            <span>{dict.idealGas.importToTrial}</span>
             <ArrowRight className="w-4 h-4" />
           </button>
         </div>

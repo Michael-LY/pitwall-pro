@@ -6,12 +6,14 @@ import {
   ClipboardCopy,
   FileBarChart2,
   Gauge,
+  Globe,
   Minus,
   Plus,
   Settings2,
   Square,
   X,
 } from "lucide-react";
+import { useI18n } from "../i18n";
 import type { TyrePreset } from "../types/telemetry";
 
 export interface TitleBarProps {
@@ -27,9 +29,9 @@ export interface TitleBarProps {
 }
 
 const ALTITUDE_PRESETS = [
-  { label: "海平面 (0 m)", bar: 1.013 },
-  { label: "中低海拔 (1000 m)", bar: 0.899 },
-  { label: "高原赛道 (2000 m)", bar: 0.795 },
+  { key: "seaLevel" as const, bar: 1.013 },
+  { key: "midLow" as const, bar: 0.899 },
+  { key: "highland" as const, bar: 0.795 },
 ];
 
 export const TitleBar: React.FC<TitleBarProps> = ({
@@ -43,27 +45,47 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   onOpenReportModal,
   onCopySetupSheet,
 }) => {
+  const { locale, setLocale, dict, locales, presetName, categoryLabel } =
+    useI18n();
   const [atmOpen, setAtmOpen] = useState(false);
+  const [langOpen, setLangOpen] = useState(false);
   const [atmDraft, setAtmDraft] = useState<string>(atmPressureBar.toFixed(3));
   const [copied, setCopied] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
+  const langPopoverRef = useRef<HTMLDivElement | null>(null);
+
+  const currentLocaleMeta = useMemo(
+    () => locales.find((l) => l.code === locale) ?? locales[0],
+    [locales, locale]
+  );
 
   useEffect(() => {
     setAtmDraft(atmPressureBar.toFixed(3));
   }, [atmPressureBar]);
 
   useEffect(() => {
-    if (!atmOpen) return;
+    if (!atmOpen && !langOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       if (
+        atmOpen &&
         popoverRef.current &&
         !popoverRef.current.contains(e.target as Node)
       ) {
         setAtmOpen(false);
       }
+      if (
+        langOpen &&
+        langPopoverRef.current &&
+        !langPopoverRef.current.contains(e.target as Node)
+      ) {
+        setLangOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setAtmOpen(false);
+      if (e.key === "Escape") {
+        setAtmOpen(false);
+        setLangOpen(false);
+      }
     };
     window.addEventListener("mousedown", onMouseDown);
     window.addEventListener("keydown", onKeyDown);
@@ -71,7 +93,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [atmOpen]);
+  }, [atmOpen, langOpen]);
 
   const groupedPresets = useMemo(() => {
     const groups = new Map<string, TyrePreset[]>();
@@ -154,7 +176,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             data-tauri-drag-region
             className="font-mono text-xs font-bold tracking-wider text-slate-100"
           >
-            PITWALL PRO <span className="text-amber-500">// BAR</span>
+            {dict.titleBar.brand}{" "}
+            <span className="text-amber-500">{dict.titleBar.brandUnit}</span>
           </span>
         </div>
 
@@ -162,14 +185,19 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <select
             value={activePresetId}
             onChange={(e) => onSelectPreset(e.target.value)}
-            title="选择轮胎配方预设"
+            title={dict.titleBar.presetSelectTitle}
+            aria-label={dict.titleBar.presetSelectTitle}
             className="appearance-none bg-[#121721] hover:bg-[#161D2A] border border-[#1F2937] focus:border-amber-500/70 rounded px-2.5 pr-7 py-1 text-xs text-slate-100 max-w-[235px] truncate outline-none transition-colors cursor-pointer"
           >
             {groupedPresets.map(([category, items]) => (
-              <optgroup key={category} label={category} className="bg-[#0E131A]">
+              <optgroup
+                key={category}
+                label={categoryLabel(category)}
+                className="bg-[#0E131A]"
+              >
                 {items.map((preset) => (
                   <option key={preset.id} value={preset.id}>
-                    {preset.name}
+                    {presetName(preset)}
                   </option>
                 ))}
               </optgroup>
@@ -182,10 +210,10 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           type="button"
           onClick={onOpenPresetManager}
           className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-300 hover:text-slate-100 border border-[#1F2937] transition-colors shrink-0"
-          title="管理与自定义轮胎配方预设"
+          title={dict.titleBar.managePresetsTitle}
         >
           <Settings2 className="w-3.5 h-3.5 text-cyan-400" />
-          <span>管理预设</span>
+          <span>{dict.titleBar.managePresets}</span>
         </button>
       </div>
 
@@ -199,12 +227,12 @@ export const TitleBar: React.FC<TitleBarProps> = ({
               ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
               : "bg-[#121721] hover:bg-[#18202D] border-[#1F2937] text-slate-200"
           }`}
-          title="点击调整当地大气压 P_atm (海平面 / 海拔补偿)"
+          title={dict.titleBar.atmButtonTitle}
         >
           <Gauge className="w-3.5 h-3.5 text-cyan-400" />
-          <span className="text-slate-400">P_atm</span>
+          <span className="text-slate-400">{dict.titleBar.atmLabel}</span>
           <span className="font-mono tabular-nums font-semibold text-cyan-400">
-            {atmPressureBar.toFixed(3)} bar
+            {atmPressureBar.toFixed(3)} {dict.common.units.bar}
           </span>
           <ChevronDown className="w-3 h-3 text-slate-400" />
         </button>
@@ -213,19 +241,20 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50">
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-200">
-                全局大气压设定 (P_atm)
+                {dict.titleBar.atmPopoverTitle}
               </span>
               <span className="font-mono text-[11px] text-cyan-400 tabular-nums">
-                {atmPressureBar.toFixed(3)} bar
+                {atmPressureBar.toFixed(3)} {dict.common.units.bar}
               </span>
             </div>
 
             <div className="space-y-1 mb-3">
               {ALTITUDE_PRESETS.map((alt) => {
                 const isActive = Math.abs(atmPressureBar - alt.bar) < 0.0006;
+                const altLabel = dict.titleBar.altitudePresets[alt.key];
                 return (
                   <button
-                    key={alt.label}
+                    key={alt.key}
                     type="button"
                     onClick={() => {
                       applyAtm(alt.bar);
@@ -237,9 +266,9 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                         : "bg-[#090C10] hover:bg-[#161D28] border-[#1F2937] text-slate-300"
                     }`}
                   >
-                    <span>{alt.label}</span>
+                    <span>{altLabel}</span>
                     <span className="font-mono tabular-nums font-semibold">
-                      {alt.bar.toFixed(3)} bar
+                      {alt.bar.toFixed(3)} {dict.common.units.bar}
                     </span>
                   </button>
                 );
@@ -248,7 +277,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
             <div className="pt-2 border-t border-[#1F2937]">
               <label className="block text-[11px] text-slate-400 mb-1.5">
-                自定义实测大气压 (±0.001 bar)
+                {dict.titleBar.customAtmLabel}
               </label>
               <div className="flex items-center gap-1">
                 <button
@@ -287,7 +316,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         )}
       </div>
 
-      {/* Right: Quick Actions + Window Controls */}
+      {/* Right: Quick Actions + Language Switcher + Window Controls */}
       <div className="flex items-center gap-1.5 shrink-0">
         <button
           type="button"
@@ -295,7 +324,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-[#090C10] shadow-sm transition-colors"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
-          <span>记录测量</span>
+          <span>{dict.titleBar.recordMeasurement}</span>
         </button>
 
         <button
@@ -304,28 +333,85 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors"
         >
           <FileBarChart2 className="w-3.5 h-3.5 text-amber-400" />
-          <span>生成赛后报告</span>
+          <span>{dict.titleBar.generateReport}</span>
         </button>
 
         <button
           type="button"
           onClick={handleCopyClick}
           className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors"
-          title="复制当前四轮 bar / °C 调校单至剪贴板"
+          title={dict.titleBar.copySetupSheetTitle}
         >
           {copied ? (
             <Check className="w-3.5 h-3.5 text-emerald-400" />
           ) : (
             <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
           )}
-          <span>{copied ? "已复制" : "复制调校单"}</span>
+          <span>
+            {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
+          </span>
         </button>
+
+        {/* Language Switcher */}
+        <div className="relative flex items-center" ref={langPopoverRef}>
+          <button
+            type="button"
+            onClick={() => setLangOpen((prev) => !prev)}
+            aria-label={dict.titleBar.languageSelectTitle}
+            aria-expanded={langOpen}
+            title={dict.titleBar.languageSelectTitle}
+            className={`flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors ${
+              langOpen
+                ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
+                : "bg-[#121721] hover:bg-[#1A2230] border-[#1F2937] text-slate-200"
+            }`}
+          >
+            <Globe className="w-3.5 h-3.5 text-cyan-400" />
+            <span className="font-mono text-[11px]">
+              {currentLocaleMeta.shortLabel}
+            </span>
+            <ChevronDown className="w-3 h-3 text-slate-400" />
+          </button>
+
+          {langOpen && (
+            <div className="absolute right-0 top-full mt-2 w-48 rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50">
+              {locales.map((opt) => {
+                const isActive = opt.code === locale;
+                return (
+                  <button
+                    key={opt.code}
+                    type="button"
+                    onClick={() => {
+                      setLocale(opt.code);
+                      setLangOpen(false);
+                    }}
+                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-xs transition-colors ${
+                      isActive
+                        ? "bg-amber-500/15 text-amber-300 font-semibold"
+                        : "text-slate-300 hover:bg-[#1A2230] hover:text-slate-100"
+                    }`}
+                  >
+                    <span className="flex items-center gap-2 min-w-0">
+                      <span className="truncate">{opt.nativeLabel}</span>
+                      <span className="font-mono text-[10px] text-slate-500">
+                        {opt.shortLabel}
+                      </span>
+                    </span>
+                    {isActive && (
+                      <Check className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+        </div>
 
         <div className="flex items-center pl-1.5 ml-1 border-l border-[#1F2937] gap-0.5">
           <button
             type="button"
             onClick={handleMinimize}
-            aria-label="最小化"
+            aria-label={dict.titleBar.minimizeAria}
             className="w-7 h-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-100 hover:bg-[#1A2230] transition-colors"
           >
             <Minus className="w-3.5 h-3.5" />
@@ -333,7 +419,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <button
             type="button"
             onClick={handleToggleMaximize}
-            aria-label="最大化/还原"
+            aria-label={dict.titleBar.maximizeAria}
             className="w-7 h-7 flex items-center justify-center rounded text-slate-400 hover:text-slate-100 hover:bg-[#1A2230] transition-colors"
           >
             <Square className="w-3 h-3" />
@@ -341,7 +427,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           <button
             type="button"
             onClick={handleClose}
-            aria-label="关闭"
+            aria-label={dict.titleBar.closeAria}
             className="w-7 h-7 flex items-center justify-center rounded text-slate-400 hover:text-white hover:bg-red-600/80 transition-colors"
           >
             <X className="w-3.5 h-3.5" />

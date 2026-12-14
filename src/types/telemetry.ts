@@ -1,3 +1,5 @@
+export type LocaleCode = "zh-CN" | "en-US" | "ja-JP" | "de-DE";
+
 export type WheelId = "fl" | "fr" | "rl" | "rr";
 
 export interface FourWheelValues<T> {
@@ -113,6 +115,7 @@ export interface WheelWorkbenchState {
 }
 
 export interface WorkbenchState {
+  locale?: LocaleCode;
   presetId: string;
   atmPressureBar: number;
   trackName: string;
@@ -163,6 +166,7 @@ export interface MeasurementLog extends NewMeasurementLog {
 }
 
 export interface LogQueryFilter {
+  locale?: LocaleCode | null;
   sessionName?: string | null;
   tyreSetCode?: string | null;
   trackName?: string | null;
@@ -219,6 +223,7 @@ export interface TyreSetTrendReport {
 }
 
 export interface ReportFilter {
+  locale?: LocaleCode | null;
   eventTitle: string;
   startDate: string | null;
   endDate: string | null;

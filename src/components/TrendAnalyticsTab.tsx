@@ -25,6 +25,7 @@ import {
   getTyreSetsSummary,
   seedDemoTrendLogs,
 } from "../api/tauri";
+import { useI18n } from "../i18n";
 import type {
   TrendNode,
   TyrePreset,
@@ -44,15 +45,6 @@ export interface TrendAnalyticsTabProps {
 
 type WheelViewMode = "avg" | "fl" | "fr" | "rl" | "rr" | "four";
 type XAxisMode = "session" | "trackTemp";
-
-const WHEEL_VIEW_OPTIONS: { id: WheelViewMode; label: string }[] = [
-  { id: "avg", label: "AVG 四轮均值" },
-  { id: "fl", label: "FL 左前" },
-  { id: "fr", label: "FR 右前" },
-  { id: "rl", label: "RL 左后" },
-  { id: "rr", label: "RR 右后" },
-  { id: "four", label: "4-Wheel 同图对比" },
-];
 
 const WHEEL_COLORS = {
   fl: "#F59E0B",
@@ -125,6 +117,7 @@ export function TrendAnalyticsTab({
   onDataChanged,
   onNotify,
 }: TrendAnalyticsTabProps) {
+  const { dict, fmt, presetName } = useI18n();
   const [tyreSets, setTyreSets] = useState<TyreSetSummary[]>([]);
   const [selectedSetCode, setSelectedSetCode] = useState<string>(
     activeSetCode || "SET-01"
@@ -172,11 +165,11 @@ export function TrendAnalyticsTab({
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      onNotify("error", `加载趋势分析数据失败: ${msg}`);
+      onNotify("error", fmt(dict.toasts.loadTrendFailed, { err: msg }));
     } finally {
       setLoading(false);
     }
-  }, [selectedSetCode, activeSetCode, selectedTrack, activeTrackName, onNotify]);
+  }, [selectedSetCode, activeSetCode, selectedTrack, activeTrackName, onNotify, dict, fmt]);
 
   useEffect(() => {
     void loadTrendData();
@@ -195,13 +188,13 @@ export function TrendAnalyticsTab({
       const inserted = await seedDemoTrendLogs(targetSet);
       onNotify(
         "success",
-        `已为胎套 ${targetSet} 生成 ${inserted} 条模拟 Session 遥测数据`
+        fmt(dict.toasts.seededDemoData, { setCode: targetSet, count: inserted })
       );
       onDataChanged();
       await loadTrendData();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      onNotify("error", `生成模拟数据失败: ${msg}`);
+      onNotify("error", fmt(dict.toasts.seedDemoFailed, { err: msg }));
     } finally {
       setSeeding(false);
     }
@@ -227,14 +220,27 @@ export function TrendAnalyticsTab({
 
   const hasEnoughNodes = (report?.nodes.length ?? 0) >= 2;
 
+  const wheelViewOptions: { id: WheelViewMode; label: string }[] = [
+    { id: "avg", label: dict.trend.wheelViews.avg },
+    { id: "fl", label: dict.trend.wheelViews.fl },
+    { id: "fr", label: dict.trend.wheelViews.fr },
+    { id: "rl", label: dict.trend.wheelViews.rl },
+    { id: "rr", label: dict.trend.wheelViews.rr },
+    { id: "four", label: dict.trend.wheelViews.four },
+  ];
+
   const formatPressureTooltip = (value: unknown, name: unknown): [string, string] => {
     const label = String(name ?? "");
     const num = Number(value);
     if (Number.isNaN(num)) return [String(value ?? ""), label];
-    if (label.includes("温度") || label.includes("气温")) {
-      return [`${num.toFixed(1)} °C`, label];
+    if (
+      label === dict.trend.legendTrackTemp ||
+      label === dict.trend.legendAmbientTemp ||
+      label.includes(dict.common.units.celsius)
+    ) {
+      return [`${num.toFixed(1)} ${dict.common.units.celsius}`, label];
     }
-    return [`${num.toFixed(2)} bar`, label];
+    return [`${num.toFixed(2)} ${dict.common.units.bar}`, label];
   };
 
   return (
@@ -245,7 +251,7 @@ export function TrendAnalyticsTab({
           {/* Tyre Set Selector */}
           <div>
             <label className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-              胎套选择 / TYRE SET
+              {dict.trend.tyreSetLabel}
             </label>
             <select
               value={selectedSetCode}
@@ -257,7 +263,7 @@ export function TrendAnalyticsTab({
                 return (
                   <option key={code} value={code}>
                     {code}
-                    {matched ? ` (${matched.heatCycles} HC)` : ""}
+                    {matched ? ` (${matched.heatCycles} ${dict.common.units.hc})` : ""}
                   </option>
                 );
               })}
@@ -267,14 +273,14 @@ export function TrendAnalyticsTab({
           {/* Track Selector */}
           <div>
             <label className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-              赛道过滤 / TRACK
+              {dict.trend.trackFilterLabel}
             </label>
             <select
               value={selectedTrack}
               onChange={(e) => setSelectedTrack(e.target.value)}
               className="bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-200 outline-none min-w-[150px]"
             >
-              <option value="">全部赛道</option>
+              <option value="">{dict.trend.allTracksOption}</option>
               {knownTracks.map((trk) => (
                 <option key={trk} value={trk}>
                   {trk}
@@ -286,10 +292,10 @@ export function TrendAnalyticsTab({
           {/* Wheel View Toggle */}
           <div>
             <label className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-              轮位视图 / CORNER VIEW
+              {dict.trend.cornerViewLabel}
             </label>
             <div className="inline-flex flex-wrap rounded bg-carbon-900 border border-[#1F2937] p-0.5 gap-0.5">
-              {WHEEL_VIEW_OPTIONS.map((opt) => (
+              {wheelViewOptions.map((opt) => (
                 <button
                   key={opt.id}
                   type="button"
@@ -310,7 +316,7 @@ export function TrendAnalyticsTab({
         {/* X-Axis Mode Toggle */}
         <div>
           <label className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-            X 轴排列模式
+            {dict.trend.xAxisModeLabel}
           </label>
           <div className="inline-flex rounded bg-carbon-900 border border-[#1F2937] p-0.5 gap-0.5">
             <button
@@ -322,7 +328,7 @@ export function TrendAnalyticsTab({
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              Session 序列
+              {dict.trend.xAxisSession}
             </button>
             <button
               type="button"
@@ -333,7 +339,7 @@ export function TrendAnalyticsTab({
                   : "text-slate-400 hover:text-slate-200"
               }`}
             >
-              赛道温度升序
+              {dict.trend.xAxisTrackTemp}
             </button>
           </div>
         </div>
@@ -343,35 +349,39 @@ export function TrendAnalyticsTab({
       <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-            <span>累计热循环 / HEAT CYCLES</span>
+            <span>{dict.trend.kpiHeatCycles}</span>
             <Flame className="w-4 h-4 text-amber-400" />
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
             {report?.totalHeatCycles ?? 0}
-            <span className="text-xs font-normal text-slate-400 ml-1.5">HC</span>
+            <span className="text-xs font-normal text-slate-400 ml-1.5">
+              {dict.common.units.hc}
+            </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 truncate">
-            {report?.tyreCompound || activePreset.name}
+            {report?.tyreCompound || presetName(activePreset)}
           </div>
         </div>
 
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-            <span>平均热态压升 / AVG ΔP</span>
+            <span>{dict.trend.kpiAvgDeltaP}</span>
             <Gauge className="w-4 h-4 text-cyan-400" />
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-cyan-300">
             +{(report?.avgDeltaPBar ?? 0).toFixed(2)}
-            <span className="text-xs font-normal text-slate-400 ml-1.5">bar</span>
+            <span className="text-xs font-normal text-slate-400 ml-1.5">
+              {dict.common.units.bar}
+            </span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            有效节点: {report?.nodes.length ?? 0} 节
+            {fmt(dict.trend.validNodes, { count: report?.nodes.length ?? 0 })}
           </div>
         </div>
 
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-            <span>目标窗口命中率</span>
+            <span>{dict.trend.kpiHitRate}</span>
             <Target className="w-4 h-4 text-emerald-400" />
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-emerald-400">
@@ -379,35 +389,40 @@ export function TrendAnalyticsTab({
             <span className="text-xs font-normal text-slate-400 ml-1">%</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            参考窗口: {activePreset.hotMinBar.toFixed(2)} –{" "}
-            {activePreset.hotMaxBar.toFixed(2)} bar
+            {fmt(dict.trend.refWindow, {
+              min: activePreset.hotMinBar.toFixed(2),
+              max: activePreset.hotMaxBar.toFixed(2),
+            })}
           </div>
         </div>
 
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
-            <span>实测温压回归斜率</span>
+            <span>{dict.trend.kpiSlope}</span>
             <TrendingUp className="w-4 h-4 text-amber-400" />
           </div>
           {report?.slopePer10CBar !== null &&
           report?.slopePer10CBar !== undefined ? (
             <>
               <div className="text-base font-bold font-mono tabular-nums text-amber-300 leading-snug">
-                每 +10°C 压升{" "}
-                {report.slopePer10CBar >= 0 ? "+" : ""}
-                {report.slopePer10CBar.toFixed(2)} bar
+                {fmt(dict.trend.slopePer10C, {
+                  sign: report.slopePer10CBar >= 0 ? "+" : "",
+                  val: report.slopePer10CBar.toFixed(2),
+                })}
               </div>
               <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-                斜率: {report.slopeBarPerC?.toFixed(4) ?? "0.0000"} bar/°C
+                {fmt(dict.trend.slopeRaw, {
+                  val: report.slopeBarPerC?.toFixed(4) ?? "0.0000",
+                })}
               </div>
             </>
           ) : (
             <>
               <div className="text-sm font-semibold text-slate-300">
-                样本温差不足
+                {dict.trend.insufficientTempDiff}
               </div>
               <div className="text-[11px] text-slate-500 mt-1">
-                需至少 2 组不同赛道/气温样本拟合斜率
+                {dict.trend.insufficientTempDiffHint}
               </div>
             </>
           )}
@@ -421,18 +436,14 @@ export function TrendAnalyticsTab({
             <Activity className="w-6 h-6 text-amber-400" />
           </div>
           <h3 className="text-base font-semibold text-slate-100 mb-2">
-            胎套 {selectedSetCode} 尚无足够的热态趋势节点（当前{" "}
+            {fmt(dict.trend.emptyTitlePrefix, { code: selectedSetCode })}{" "}
             <span className="font-mono tabular-nums text-amber-400">
               {report?.nodes.length ?? 0}
             </span>{" "}
-            / 至少需 2 组）
+            {dict.trend.emptyTitleSuffix}
           </h3>
           <p className="text-xs text-slate-400 max-w-xl leading-relaxed mb-5">
-            趋势分析引擎会自动将每次{" "}
-            <span className="font-mono text-cyan-300">COLD_SET</span>（冷态设定）与随后的{" "}
-            <span className="font-mono text-amber-300">HOT_PIT_IN</span>（进站热测）配对为完整 Heat Cycle，
-            追踪冷/热胎压收敛情况、四轮负载压升 ΔP 差异及赛道温度回归斜率（全部严格采用{" "}
-            <span className="font-mono text-slate-200">bar / °C</span>）。
+            {dict.trend.emptyDesc}
           </p>
           <button
             type="button"
@@ -441,9 +452,7 @@ export function TrendAnalyticsTab({
             className="inline-flex items-center gap-2 px-5 py-2.5 rounded-lg bg-amber-500 hover:bg-amber-400 text-carbon-950 font-semibold text-sm shadow-lg shadow-amber-500/20 disabled:opacity-50 transition-colors"
           >
             <Sparkles className="w-4 h-4" />
-            {seeding
-              ? "正在写入 6 组模拟 Session..."
-              : "生成 6 组模拟 Session 数据体验图表"}
+            {seeding ? dict.trend.seedingDemoBtn : dict.trend.seedDemoBtn}
           </button>
         </section>
       ) : (
@@ -453,15 +462,17 @@ export function TrendAnalyticsTab({
             <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  冷/热胎压演进与赛道温度关联曲线
+                  {dict.trend.chart1Title}
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
-                  绿色阴影区为当前预设热态窗口 ({activePreset.hotMinBar.toFixed(2)} –{" "}
-                  {activePreset.hotMaxBar.toFixed(2)} bar)
+                  {fmt(dict.trend.chart1Subtitle, {
+                    min: activePreset.hotMinBar.toFixed(2),
+                    max: activePreset.hotMaxBar.toFixed(2),
+                  })}
                 </p>
               </div>
               <span className="text-[11px] font-mono text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-1 rounded">
-                单位: bar / °C
+                {dict.trend.chart1UnitBadge}
               </span>
             </div>
 
@@ -484,7 +495,7 @@ export function TrendAnalyticsTab({
                     tick={{ fill: "#94A3B8", fontSize: 11 }}
                     tickFormatter={(v) => `${Number(v).toFixed(2)}`}
                     label={{
-                      value: "压力 (bar)",
+                      value: dict.trend.yAxisPressure,
                       angle: -90,
                       position: "insideLeft",
                       fill: "#94A3B8",
@@ -499,7 +510,7 @@ export function TrendAnalyticsTab({
                     tick={{ fill: "#94A3B8", fontSize: 11 }}
                     tickFormatter={(v) => `${Number(v).toFixed(0)}°C`}
                     label={{
-                      value: "温度 (°C)",
+                      value: dict.trend.yAxisTemp,
                       angle: 90,
                       position: "insideRight",
                       fill: "#94A3B8",
@@ -526,6 +537,15 @@ export function TrendAnalyticsTab({
                     stroke="#10B981"
                     strokeOpacity={0.35}
                     strokeDasharray="3 3"
+                    label={{
+                      value: fmt(dict.trend.refWindow, {
+                        min: activePreset.hotMinBar.toFixed(2),
+                        max: activePreset.hotMaxBar.toFixed(2),
+                      }),
+                      position: "insideTopRight",
+                      fill: "#10B981",
+                      fontSize: 10,
+                    }}
                   />
 
                   {wheelView === "four" ? (
@@ -534,7 +554,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="flHot"
-                        name="FL 左前热态 (bar)"
+                        name={dict.trend.legendFlHot}
                         stroke={WHEEL_COLORS.fl}
                         strokeWidth={2.5}
                         dot={{ r: 4 }}
@@ -543,7 +563,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="frHot"
-                        name="FR 右前热态 (bar)"
+                        name={dict.trend.legendFrHot}
                         stroke={WHEEL_COLORS.fr}
                         strokeWidth={2.5}
                         dot={{ r: 4 }}
@@ -552,7 +572,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="rlHot"
-                        name="RL 左后热态 (bar)"
+                        name={dict.trend.legendRlHot}
                         stroke={WHEEL_COLORS.rl}
                         strokeWidth={2.5}
                         dot={{ r: 4 }}
@@ -561,7 +581,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="rrHot"
-                        name="RR 右后热态 (bar)"
+                        name={dict.trend.legendRrHot}
                         stroke={WHEEL_COLORS.rr}
                         strokeWidth={2.5}
                         dot={{ r: 4 }}
@@ -573,7 +593,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="coldBar"
-                        name="冷态胎压 (bar)"
+                        name={dict.trend.legendCold}
                         stroke="#06B6D4"
                         strokeWidth={2}
                         dot={{ r: 3.5 }}
@@ -582,7 +602,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="hotActualBar"
-                        name="实测热胎压 (bar)"
+                        name={dict.trend.legendHotActual}
                         stroke="#F59E0B"
                         strokeWidth={2.5}
                         dot={{ r: 4.5 }}
@@ -591,7 +611,7 @@ export function TrendAnalyticsTab({
                         yAxisId="pressure"
                         type="monotone"
                         dataKey="hotTargetBar"
-                        name="目标热胎压 (bar)"
+                        name={dict.trend.legendHotTarget}
                         stroke="#10B981"
                         strokeDasharray="5 4"
                         strokeWidth={1.75}
@@ -604,7 +624,7 @@ export function TrendAnalyticsTab({
                     yAxisId="temp"
                     type="monotone"
                     dataKey="trackTempC"
-                    name="赛道温度 (°C)"
+                    name={dict.trend.legendTrackTemp}
                     stroke="#FB7185"
                     strokeDasharray="4 3"
                     strokeWidth={1.75}
@@ -614,7 +634,7 @@ export function TrendAnalyticsTab({
                     yAxisId="temp"
                     type="monotone"
                     dataKey="ambientTempC"
-                    name="环境气温 (°C)"
+                    name={dict.trend.legendAmbientTemp}
                     stroke="#94A3B8"
                     strokeDasharray="2 3"
                     strokeWidth={1.5}
@@ -630,14 +650,19 @@ export function TrendAnalyticsTab({
             <div className="flex items-center justify-between mb-3">
               <div>
                 <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  各节热态压升 ΔP 对比 ({wheelView === "four" ? "四轮独立对比" : wheelView.toUpperCase()})
+                  {fmt(dict.trend.chart2Title, {
+                    mode:
+                      wheelView === "four"
+                        ? dict.trend.chart2FourMode
+                        : wheelView.toUpperCase(),
+                  })}
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  ΔP = 热态实测胎压 - 冷态设定胎压 (bar)，反映弯道负荷与温升幅值
+                  {dict.trend.chart2Subtitle}
                 </p>
               </div>
               <span className="text-[11px] font-mono text-cyan-300">
-                单位: bar
+                {dict.trend.chart2UnitBadge}
               </span>
             </div>
 
@@ -667,7 +692,7 @@ export function TrendAnalyticsTab({
                       color: "#E2E8F0",
                     }}
                     formatter={(val: unknown, name: unknown) => [
-                      `+${Number(val).toFixed(2)} bar`,
+                      `+${Number(val).toFixed(2)} ${dict.common.units.bar}`,
                       String(name ?? ""),
                     ]}
                   />
@@ -677,25 +702,25 @@ export function TrendAnalyticsTab({
                     <>
                       <Bar
                         dataKey="flDeltaP"
-                        name="FL 左前 ΔP (bar)"
+                        name={dict.trend.legendFlDeltaP}
                         fill={WHEEL_COLORS.fl}
                         radius={[3, 3, 0, 0]}
                       />
                       <Bar
                         dataKey="frDeltaP"
-                        name="FR 右前 ΔP (bar)"
+                        name={dict.trend.legendFrDeltaP}
                         fill={WHEEL_COLORS.fr}
                         radius={[3, 3, 0, 0]}
                       />
                       <Bar
                         dataKey="rlDeltaP"
-                        name="RL 左后 ΔP (bar)"
+                        name={dict.trend.legendRlDeltaP}
                         fill={WHEEL_COLORS.rl}
                         radius={[3, 3, 0, 0]}
                       />
                       <Bar
                         dataKey="rrDeltaP"
-                        name="RR 右后 ΔP (bar)"
+                        name={dict.trend.legendRrDeltaP}
                         fill={WHEEL_COLORS.rr}
                         radius={[3, 3, 0, 0]}
                       />
@@ -703,7 +728,7 @@ export function TrendAnalyticsTab({
                   ) : (
                     <Bar
                       dataKey="deltaPBar"
-                      name="热态压升 ΔP (bar)"
+                      name={dict.trend.legendDeltaP}
                       fill="#F59E0B"
                       radius={[4, 4, 0, 0]}
                     />

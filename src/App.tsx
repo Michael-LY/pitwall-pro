@@ -28,10 +28,19 @@ import { TempCompTab } from "./components/TempCompTab";
 import { TitleBar } from "./components/TitleBar";
 import { TrendAnalyticsTab } from "./components/TrendAnalyticsTab";
 import { TrialCorrectionTab } from "./components/TrialCorrectionTab";
+import {
+  detectInitialLocale,
+  formatMessage,
+  I18nProvider,
+  normalizeLocale,
+  TRANSLATIONS,
+  useI18n,
+} from "./i18n";
 import type {
   FourWheelValues,
   IdealGasInput,
   IdealGasOutput,
+  LocaleCode,
   MeasurementLog,
   MeasurementStage,
   TyrePreset,
@@ -50,10 +59,21 @@ interface ToastItem {
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
+const VALID_LOCALES: ReadonlyArray<LocaleCode> = [
+  "zh-CN",
+  "en-US",
+  "ja-JP",
+  "de-DE",
+];
+
+function isValidLocale(raw?: string | null): raw is LocaleCode {
+  return !!raw && (VALID_LOCALES as ReadonlyArray<string>).includes(raw);
+}
+
 const FALLBACK_PRESETS: TyrePreset[] = [
   {
     id: "pirelli_gt3_dhf",
-    name: "Pirelli P Zero DHF (GT3 光头胎)",
+    name: "Pirelli P Zero DHF",
     category: "Slick",
     hotTargetBar: 1.85,
     hotMinBar: 1.8,
@@ -63,7 +83,7 @@ const FALLBACK_PRESETS: TyrePreset[] = [
     tempMaxC: 100,
     kFactor: 0.0065,
     isBuiltin: true,
-    notes: "GT3 FIA/SRO 标准赛用光头胎，工作窗口窄，需精确控制热胎压在 1.80–1.88 bar。",
+    notes: "GT3 FIA/SRO standard slick; narrow hot window 1.80-1.88 bar.",
   },
   {
     id: "michelin_cup2_r",
@@ -77,7 +97,7 @@ const FALLBACK_PRESETS: TyrePreset[] = [
     tempMaxC: 95,
     kFactor: 0.0075,
     isBuiltin: true,
-    notes: "高抓地力赛道日及单圈冲刺半热熔胎。",
+    notes: "High-grip track day and time-attack semi-slick.",
   },
 ];
 
@@ -96,11 +116,15 @@ function createDefaultWheel(
   };
 }
 
-function createDefaultWorkbench(preset: TyrePreset): WorkbenchState {
+function createDefaultWorkbench(
+  preset: TyrePreset,
+  locale: LocaleCode
+): WorkbenchState {
   return {
+    locale,
     presetId: preset.id,
     atmPressureBar: 1.013,
-    trackName: "上海国际赛车场",
+    trackName: TRANSLATIONS[locale].common.defaultTrackName,
     tyreSetCode: "SET-01",
     calcDirection: "HotToCold",
     ambientTempC: 25,
@@ -147,52 +171,33 @@ function localIdealGasFallback(input: IdealGasInput): IdealGasOutput {
 
 const NAV_ITEMS: Array<{
   id: TabId;
-  label: string;
-  shortDesc: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
-  {
-    id: "ideal",
-    label: "四轮遥测换算",
-    shortDesc: "Ideal Gas",
-    icon: Gauge,
-  },
-  {
-    id: "trial",
-    label: "试跑迭代修正",
-    shortDesc: "Trial Run",
-    icon: Sliders,
-  },
-  {
-    id: "temp",
-    label: "气温变化补偿",
-    shortDesc: "Temp Comp",
-    icon: ThermometerSun,
-  },
-  {
-    id: "omi",
-    label: "O-M-I 胎温诊断",
-    shortDesc: "Pyrometer",
-    icon: Flame,
-  },
-  {
-    id: "history",
-    label: "遥测历史数据库",
-    shortDesc: "Telemetry DB",
-    icon: History,
-  },
-  {
-    id: "trend",
-    label: "趋势分析图表",
-    shortDesc: "Analytics",
-    icon: Activity,
-  },
+  { id: "ideal", icon: Gauge },
+  { id: "trial", icon: Sliders },
+  { id: "temp", icon: ThermometerSun },
+  { id: "omi", icon: Flame },
+  { id: "history", icon: History },
+  { id: "trend", icon: Activity },
 ];
 
-export function App() {
+interface PitWallShellProps {
+  userSwitchedLocaleRef: React.MutableRefObject<boolean>;
+  localeRef: React.MutableRefObject<LocaleCode>;
+  onSyncLocaleFromBackend: (backendLocale?: string | null) => void;
+  registerLocaleChangeHandler: (fn: (next: LocaleCode) => void) => void;
+}
+
+function PitWallShell({
+  userSwitchedLocaleRef,
+  localeRef,
+  onSyncLocaleFromBackend,
+  registerLocaleChangeHandler,
+}: PitWallShellProps) {
+  const { locale, dict, locales, fmt, presetName } = useI18n();
   const [presets, setPresets] = useState<TyrePreset[]>(FALLBACK_PRESETS);
   const [workbench, setWorkbench] = useState<WorkbenchState>(() =>
-    createDefaultWorkbench(FALLBACK_PRESETS[0])
+    createDefaultWorkbench(FALLBACK_PRESETS[0], locale)
   );
   const [activeTab, setActiveTab] = useState<TabId>("ideal");
   const [hydrated, setHydrated] = useState(false);
@@ -219,6 +224,21 @@ export function App() {
     },
     []
   );
+
+  useEffect(() => {
+    registerLocaleChangeHandler((next: LocaleCode) => {
+      setWorkbench((prev) =>
+        prev.locale === next ? prev : { ...prev, locale: next }
+      );
+      const meta = locales.find((l) => l.code === next);
+      notify(
+        "info",
+        formatMessage(TRANSLATIONS[next].toasts.localeSwitched, {
+          label: meta?.nativeLabel ?? next,
+        })
+      );
+    });
+  }, [registerLocaleChangeHandler, locales, notify]);
 
   const activePreset = useMemo<TyrePreset>(() => {
     return (
@@ -317,13 +337,23 @@ export function App() {
           : FALLBACK_PRESETS;
       setPresets(loadedPresets);
 
-      const initialState =
-        stateRes.status === "fulfilled"
-          ? stateRes.value
-          : createDefaultWorkbench(loadedPresets[0]);
+      let initialState: WorkbenchState;
+      if (stateRes.status === "fulfilled") {
+        initialState = stateRes.value;
+        if (!userSwitchedLocaleRef.current && isValidLocale(initialState.locale)) {
+          onSyncLocaleFromBackend(initialState.locale);
+        } else {
+          initialState = { ...initialState, locale: localeRef.current };
+        }
+      } else {
+        initialState = createDefaultWorkbench(loadedPresets[0], localeRef.current);
+      }
 
       const synced = await recalculateIdealState(initialState);
       if (cancelled) return;
+      if (userSwitchedLocaleRef.current) {
+        synced.locale = localeRef.current;
+      }
       setWorkbench(synced);
       setHydrated(true);
     };
@@ -331,7 +361,12 @@ export function App() {
     return () => {
       cancelled = true;
     };
-  }, [recalculateIdealState]);
+  }, [
+    recalculateIdealState,
+    userSwitchedLocaleRef,
+    localeRef,
+    onSyncLocaleFromBackend,
+  ]);
 
   // Debounced auto-save workbench state (~400ms)
   useEffect(() => {
@@ -365,10 +400,13 @@ export function App() {
       setWorkbench(synced);
       notify(
         "info",
-        `已切换配方至 ${found.name}（目标热压 ${found.hotTargetBar.toFixed(2)} bar）`
+        fmt(dict.toasts.presetSwitched, {
+          name: presetName(found),
+          target: found.hotTargetBar.toFixed(2),
+        })
       );
     },
-    [presets, workbench, recalculateIdealState, notify]
+    [presets, workbench, recalculateIdealState, notify, fmt, dict, presetName]
   );
 
   const handleChangeAtmPressure = useCallback(
@@ -382,23 +420,43 @@ export function App() {
 
   const handleCopySetupSheet = useCallback(async () => {
     const lines = [
-      `[PITWALL PRO 调校单]`,
-      `赛道: ${workbench.trackName || "-"} | 胎套: ${workbench.tyreSetCode || "-"} | 配方: ${activePreset.name}`,
-      `大气压 P_atm: ${workbench.atmPressureBar.toFixed(3)} bar | 环境: ${workbench.ambientTempC.toFixed(1)} °C | 赛道: ${workbench.trackTempC.toFixed(1)} °C`,
-      `冷态基准温: ${workbench.coldTempC.toFixed(0)} °C | 预计热态内气温: ${workbench.hotTempC.toFixed(0)} °C`,
+      dict.setupSheet.header,
+      fmt(dict.setupSheet.metaLine, {
+        track: workbench.trackName || "-",
+        setCode: workbench.tyreSetCode || "-",
+        preset: presetName(activePreset),
+      }),
+      fmt(dict.setupSheet.envLine, {
+        atm: workbench.atmPressureBar.toFixed(3),
+        ambient: workbench.ambientTempC.toFixed(1),
+        trackTemp: workbench.trackTempC.toFixed(1),
+      }),
+      fmt(dict.setupSheet.gasTempLine, {
+        coldTemp: workbench.coldTempC.toFixed(0),
+        hotTemp: workbench.hotTempC.toFixed(0),
+      }),
       `------------------------------------------------------------`,
       ...WHEEL_IDS.map((w) => {
         const st = workbench.wheels[w];
-        return `${w.toUpperCase()} | 冷: ${st.coldBar.toFixed(2)} bar | 目标热: ${st.hotTargetBar.toFixed(2)} bar | 预测热: ${st.hotPredictedBar.toFixed(2)} bar | 实测热: ${st.hotActualBar.toFixed(2)} bar | O/M/I: ${st.tempO.toFixed(0)}/${st.tempM.toFixed(0)}/${st.tempI.toFixed(0)} °C`;
+        return fmt(dict.setupSheet.wheelLine, {
+          code: dict.common.wheels[w].code,
+          cold: st.coldBar.toFixed(2),
+          hotTarget: st.hotTargetBar.toFixed(2),
+          hotPredicted: st.hotPredictedBar.toFixed(2),
+          hotActual: st.hotActualBar.toFixed(2),
+          tempO: st.tempO.toFixed(0),
+          tempM: st.tempM.toFixed(0),
+          tempI: st.tempI.toFixed(0),
+        });
       }),
     ];
     try {
       await navigator.clipboard.writeText(lines.join("\n"));
-      notify("success", "已复制四轮 bar / °C 调校单到剪贴板");
+      notify("success", dict.toasts.setupSheetCopied);
     } catch {
-      notify("error", "剪贴板写入失败，请检查系统权限");
+      notify("error", dict.toasts.clipboardFailed);
     }
-  }, [workbench, activePreset.name, notify]);
+  }, [workbench, activePreset, notify, dict, fmt, presetName]);
 
   const handleImportToTrial = useCallback(() => {
     setWorkbench((prev) => ({
@@ -411,8 +469,8 @@ export function App() {
       },
     }));
     setActiveTab("trial");
-    notify("info", "已导入当前冷压与目标热压至试跑迭代修正");
-  }, [notify]);
+    notify("info", dict.toasts.importedToTrial);
+  }, [notify, dict]);
 
   const handleApplyProportionalCold = useCallback(
     async (newColdBars: FourWheelValues<number>) => {
@@ -427,9 +485,9 @@ export function App() {
       };
       const synced = await recalculateIdealState(updated);
       setWorkbench(synced);
-      notify("success", "已将精确比例新冷胎压应用至主工作台");
+      notify("success", dict.toasts.appliedProportionalCold);
     },
-    [workbench, recalculateIdealState, notify]
+    [workbench, recalculateIdealState, notify, dict]
   );
 
   const handleApplyTempCompToWorkbench = useCallback(
@@ -451,10 +509,12 @@ export function App() {
       setWorkbench(synced);
       notify(
         "success",
-        `已按 ${targetAmbientTempC.toFixed(1)} °C 补偿后冷胎压回写至主工作台`
+        fmt(dict.toasts.appliedTempComp, {
+          temp: targetAmbientTempC.toFixed(1),
+        })
       );
     },
-    [workbench, recalculateIdealState, notify]
+    [workbench, recalculateIdealState, notify, fmt, dict]
   );
 
   const handleBackfillLog = useCallback(
@@ -511,10 +571,14 @@ export function App() {
       setActiveTab("ideal");
       notify(
         "success",
-        `已回填 ${log.sessionName} (${log.logDate} ${log.logTime}) 遥测记录至工作台`
+        fmt(dict.toasts.backfilledLog, {
+          session: log.sessionName,
+          date: log.logDate,
+          time: log.logTime,
+        })
       );
     },
-    [workbench, recalculateIdealState, notify]
+    [workbench, recalculateIdealState, notify, fmt, dict]
   );
 
   const handlePresetsUpdated = useCallback(
@@ -593,6 +657,7 @@ export function App() {
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
+              const tabCopy = dict.nav.tabs[item.id];
               return (
                 <button
                   key={item.id}
@@ -611,10 +676,10 @@ export function App() {
                   />
                   <div className="min-w-0">
                     <div className="text-xs font-semibold truncate">
-                      {item.label}
+                      {tabCopy.label}
                     </div>
                     <div className="font-mono text-[10px] text-slate-500 truncate">
-                      {item.shortDesc}
+                      {tabCopy.shortDesc}
                     </div>
                   </div>
                 </button>
@@ -627,33 +692,43 @@ export function App() {
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 uppercase">
               <span className="flex items-center gap-1">
                 <Database className="w-3 h-3 text-cyan-400" />
-                SESSION
+                {dict.nav.sessionCard.sessionLabel}
               </span>
-              <span className="text-emerald-400">LIVE</span>
+              <span className="text-emerald-400">
+                {dict.nav.sessionCard.liveBadge}
+              </span>
             </div>
 
             <div className="space-y-1 text-[11px]">
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">胎套</span>
+                <span className="text-slate-500">
+                  {dict.nav.sessionCard.tyreSet}
+                </span>
                 <span className="font-mono font-semibold text-amber-400 truncate">
                   {workbench.tyreSetCode || "-"}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">赛道</span>
+                <span className="text-slate-500">
+                  {dict.nav.sessionCard.track}
+                </span>
                 <span className="text-slate-200 truncate max-w-[110px]">
                   {workbench.trackName || "-"}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">气温/路温</span>
+                <span className="text-slate-500">
+                  {dict.nav.sessionCard.ambTrackTemp}
+                </span>
                 <span className="font-mono tabular-nums text-cyan-300">
                   {workbench.ambientTempC.toFixed(0)}° /{" "}
                   {workbench.trackTempC.toFixed(0)}°C
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">目标窗口</span>
+                <span className="text-slate-500">
+                  {dict.nav.sessionCard.targetWindow}
+                </span>
                 <span className="font-mono tabular-nums text-emerald-400">
                   {activePreset.hotMinBar.toFixed(2)}–
                   {activePreset.hotMaxBar.toFixed(2)}
@@ -784,6 +859,7 @@ export function App() {
               <span className="flex-1 leading-snug">{toast.message}</span>
               <button
                 type="button"
+                aria-label={dict.common.actions.close}
                 onClick={() =>
                   setToasts((prev) => prev.filter((t) => t.id !== toast.id))
                 }
@@ -796,6 +872,53 @@ export function App() {
         </div>
       )}
     </div>
+  );
+}
+
+export function App() {
+  const [locale, setLocale] = useState<LocaleCode>(() => detectInitialLocale());
+  const userSwitchedLocaleRef = useRef(false);
+  const localeRef = useRef<LocaleCode>(locale);
+  const localeChangeHandlerRef = useRef<((next: LocaleCode) => void) | null>(
+    null
+  );
+
+  useEffect(() => {
+    localeRef.current = locale;
+  }, [locale]);
+
+  const handleLocaleChange = useCallback((next: LocaleCode) => {
+    const normalized = normalizeLocale(next);
+    userSwitchedLocaleRef.current = true;
+    localeRef.current = normalized;
+    setLocale(normalized);
+    localeChangeHandlerRef.current?.(normalized);
+  }, []);
+
+  const syncLocaleFromBackend = useCallback((backendLocale?: string | null) => {
+    if (userSwitchedLocaleRef.current || !isValidLocale(backendLocale)) {
+      return;
+    }
+    localeRef.current = backendLocale;
+    setLocale(backendLocale);
+  }, []);
+
+  const registerLocaleChangeHandler = useCallback(
+    (fn: (next: LocaleCode) => void) => {
+      localeChangeHandlerRef.current = fn;
+    },
+    []
+  );
+
+  return (
+    <I18nProvider locale={locale} onLocaleChange={handleLocaleChange}>
+      <PitWallShell
+        userSwitchedLocaleRef={userSwitchedLocaleRef}
+        localeRef={localeRef}
+        onSyncLocaleFromBackend={syncLocaleFromBackend}
+        registerLocaleChangeHandler={registerLocaleChangeHandler}
+      />
+    </I18nProvider>
   );
 }
 

@@ -11,6 +11,7 @@ import {
   TrendingUp,
 } from "lucide-react";
 import { calcTempCompensation } from "../api/tauri";
+import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
   TempCompInput,
@@ -31,13 +32,6 @@ export interface TempCompTabProps {
 }
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
-
-const WHEEL_LABELS: Record<WheelId, { code: string; cn: string }> = {
-  fl: { code: "FL", cn: "左前" },
-  fr: { code: "FR", cn: "右前" },
-  rl: { code: "RL", cn: "左后" },
-  rr: { code: "RR", cn: "右后" },
-};
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -61,6 +55,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
   onUpdateWorkbench,
   onApplyTempCompToWorkbench,
 }) => {
+  const { dict, fmt, presetName } = useI18n();
   const inputs = useMemo<FourWheelValues<TempCompInput>>(() => {
     const build = (w: WheelId): TempCompInput => ({
       coldBaseBar: workbench.wheels[w].coldBar,
@@ -157,12 +152,17 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
       <div className="telemetry-card rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
           <h2 className="text-base font-bold text-slate-100">
-            气温变化冷胎压补偿 (Ambient Temperature Compensation)
+            {dict.tempComp.title}
           </h2>
           <p className="text-xs text-slate-400 mt-1">
-            当日间或跨节次环境气温变化时，依据配方经验系数{" "}
-            <span className="font-mono text-amber-400">k (bar/°C)</span>{" "}
-            动态修正冷胎压：<span className="font-mono text-slate-300">ΔP_cold = -k × (T_target - T_base)</span>
+            {dict.tempComp.subtitlePrefix}{" "}
+            <span className="font-mono text-amber-400">
+              k ({dict.common.units.barPerC})
+            </span>{" "}
+            {dict.tempComp.subtitleMid}{" "}
+            <span className="font-mono text-slate-300">
+              ΔP_cold = -k × (T_target - T_base)
+            </span>
           </p>
         </div>
 
@@ -172,7 +172,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           className="flex items-center gap-1.5 px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
         >
           <Check className="w-4 h-4 stroke-[2.5]" />
-          <span>一键回写至主工作台</span>
+          <span>{dict.tempComp.applyToWorkbench}</span>
         </button>
       </div>
 
@@ -182,7 +182,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
         <div className="telemetry-card rounded-lg p-4 space-y-4">
           <div className="flex items-center justify-between">
             <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-              环境气温偏移设定 (°C)
+              {dict.tempComp.ambientShiftTitle}
             </span>
             <span
               className={`font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
@@ -200,7 +200,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               ) : null}
               <span>
                 ΔT {deltaAmbientC >= 0 ? "+" : ""}
-                {deltaAmbientC.toFixed(1)} °C
+                {deltaAmbientC.toFixed(1)} {dict.common.units.celsius}
               </span>
             </span>
           </div>
@@ -210,7 +210,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
             <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
               <div className="flex items-center gap-1.5 text-[11px] text-cyan-400 mb-2">
                 <ThermometerSnowflake className="w-3.5 h-3.5" />
-                <span>基准气温 Base (°C)</span>
+                <span>{dict.tempComp.baseTempLabel}</span>
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -261,7 +261,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
             <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
               <div className="flex items-center gap-1.5 text-[11px] text-amber-400 mb-2">
                 <Sun className="w-3.5 h-3.5" />
-                <span>目标气温 Target (°C)</span>
+                <span>{dict.tempComp.targetTempLabel}</span>
               </div>
               <div className="flex items-center gap-1">
                 <button
@@ -316,7 +316,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           {/* Visual Thermal Shift Bar */}
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
             <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
-              <span>热偏移可视化标尺 (-5 °C ~ 55 °C)</span>
+              <span>{dict.tempComp.visualScaleLabel}</span>
               <span className="font-mono tabular-nums text-slate-300">
                 {workbench.baseAmbientTempC.toFixed(1)}°C →{" "}
                 {workbench.targetAmbientTempC.toFixed(1)}°C
@@ -334,13 +334,17 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <div
                 className="absolute -top-1 w-2.5 h-5 rounded-sm bg-cyan-400 border border-[#090C10] -translate-x-1/2"
                 style={{ left: `${basePct}%` }}
-                title={`基准气温: ${workbench.baseAmbientTempC} °C`}
+                title={fmt(dict.tempComp.baseMarkerTitle, {
+                  temp: workbench.baseAmbientTempC,
+                })}
               />
               {/* Target marker */}
               <div
                 className="absolute -top-1 w-2.5 h-5 rounded-sm bg-amber-400 border border-[#090C10] -translate-x-1/2 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
                 style={{ left: `${targetPct}%` }}
-                title={`目标气温: ${workbench.targetAmbientTempC} °C`}
+                title={fmt(dict.tempComp.targetMarkerTitle, {
+                  temp: workbench.targetAmbientTempC,
+                })}
               />
             </div>
             <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
@@ -354,25 +358,27 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
         {/* k Factor Slider & Stepper */}
         <div className="telemetry-card rounded-lg p-4 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between">
+          <div className="flex items-center justify-between gap-2">
             <div>
               <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-                配方经验温压系数 k (bar/°C)
+                {dict.tempComp.kFactorTitle}
               </h3>
               <p className="text-[11px] text-slate-400 mt-0.5">
-                当前预设 ({activePreset.name}) 默认值:{" "}
+                {fmt(dict.tempComp.presetDefaultK, {
+                  name: presetName(activePreset),
+                })}{" "}
                 <span className="font-mono tabular-nums text-cyan-400">
-                  {activePreset.kFactor.toFixed(4)} bar/°C
+                  {activePreset.kFactor.toFixed(4)} {dict.common.units.barPerC}
                 </span>
               </p>
             </div>
             <button
               type="button"
               onClick={handleResetDefaultK}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] text-xs text-slate-200 transition-colors"
+              className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] text-xs text-slate-200 transition-colors shrink-0"
             >
               <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>恢复预设默认 k</span>
+              <span>{dict.tempComp.resetDefaultK}</span>
             </button>
           </div>
 
@@ -408,9 +414,10 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               </div>
 
               <span className="font-mono tabular-nums text-xs text-slate-400">
-                每 +10°C 补偿{" "}
+                {dict.tempComp.per10CLabel}{" "}
                 <strong className="text-slate-200">
-                  {(-workbench.tempCompKFactor * 10).toFixed(2)} bar
+                  {(-workbench.tempCompKFactor * 10).toFixed(2)}{" "}
+                  {dict.common.units.bar}
                 </strong>
               </span>
             </div>
@@ -426,18 +433,20 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 className="w-full telemetry-slider"
               />
               <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
-                <span>0.0030 (卡丁/低压)</span>
-                <span>0.0065 (GT3 Slick)</span>
-                <span>0.0080 (街胎/半热熔)</span>
+                <span>{dict.tempComp.scaleKart}</span>
+                <span>{dict.tempComp.scaleGt3}</span>
+                <span>{dict.tempComp.scaleStreet}</span>
                 <span>0.0120</span>
               </div>
             </div>
           </div>
 
           <div className="text-[11px] text-slate-400 bg-[#090C10]/70 border border-[#1F2937] rounded px-3 py-2 leading-relaxed">
-            提示：当环境气温升高（ΔT &gt; 0）时，轮胎在赛道上热态压升更大，因此需
-            <span className="text-amber-400 font-semibold">降低初始冷胎压</span>
-            以防热压溢出上限；降温时则反向补高冷胎压。
+            {dict.tempComp.tipPrefix}{" "}
+            <span className="text-amber-400 font-semibold">
+              {dict.tempComp.tipHighlight}
+            </span>{" "}
+            {dict.tempComp.tipSuffix}
           </div>
         </div>
       </div>
@@ -445,6 +454,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
       {/* 4-Wheel Adjusted Cold Pressure Cards */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
         {WHEEL_IDS.map((w) => {
+          const wheelMeta = dict.common.wheels[w];
           const baseCold = workbench.wheels[w].coldBar;
           const out = outputs[w];
           const delta = out.deltaColdBar;
@@ -458,10 +468,10 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] font-mono text-xs font-bold text-slate-200">
-                    {WHEEL_LABELS[w].code}
+                    {wheelMeta.code}
                   </span>
                   <span className="text-xs font-medium text-slate-300">
-                    {WHEEL_LABELS[w].cn}
+                    {wheelMeta.short}
                   </span>
                 </div>
                 <span
@@ -474,27 +484,27 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                   }`}
                 >
                   {delta >= 0 ? "+" : ""}
-                  {delta.toFixed(2)} bar
+                  {delta.toFixed(2)} {dict.common.units.bar}
                 </span>
               </div>
 
               <div className="grid grid-cols-2 gap-2">
                 <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5">
                   <div className="text-[10px] text-slate-400 mb-0.5">
-                    原基准冷压
+                    {dict.tempComp.baseColdCardLabel}
                   </div>
                   <div className="font-mono tabular-nums text-sm font-semibold text-slate-300">
-                    {baseCold.toFixed(2)} bar
+                    {baseCold.toFixed(2)} {dict.common.units.bar}
                   </div>
                 </div>
                 <div className="bg-[#090C10] border border-amber-500/30 rounded p-2.5">
                   <div className="text-[10px] text-amber-400 mb-0.5">
-                    补偿后新冷压
+                    {dict.tempComp.adjustedColdCardLabel}
                   </div>
                   <div className="font-mono tabular-nums text-lg font-bold text-amber-400 leading-tight">
                     {adjusted.toFixed(2)}
                     <span className="text-[10px] font-normal text-slate-400 ml-1">
-                      bar
+                      {dict.common.units.bar}
                     </span>
                   </div>
                 </div>

@@ -16,6 +16,69 @@ use crate::physics::{
 use crate::presets::{list_presets_db, TyrePreset};
 use crate::AppState;
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReportLocale {
+    ZhCn,
+    EnUs,
+    JaJp,
+    DeDe,
+}
+
+impl ReportLocale {
+    pub fn from_opt(locale: Option<&str>) -> Self {
+        let lower = locale.unwrap_or("").trim().to_ascii_lowercase();
+        if lower.starts_with("en") {
+            Self::EnUs
+        } else if lower.starts_with("ja") {
+            Self::JaJp
+        } else if lower.starts_with("de") {
+            Self::DeDe
+        } else {
+            Self::ZhCn
+        }
+    }
+
+    fn html_lang(self) -> &'static str {
+        match self {
+            Self::ZhCn => "zh-CN",
+            Self::EnUs => "en-US",
+            Self::JaJp => "ja-JP",
+            Self::DeDe => "de-DE",
+        }
+    }
+
+    fn wheel_label(self, wheel: WheelId) -> &'static str {
+        match (self, wheel) {
+            (Self::ZhCn, WheelId::Fl) => "FL (左前)",
+            (Self::ZhCn, WheelId::Fr) => "FR (右前)",
+            (Self::ZhCn, WheelId::Rl) => "RL (左后)",
+            (Self::ZhCn, WheelId::Rr) => "RR (右后)",
+            (Self::EnUs, WheelId::Fl) => "FL (Front Left)",
+            (Self::EnUs, WheelId::Fr) => "FR (Front Right)",
+            (Self::EnUs, WheelId::Rl) => "RL (Rear Left)",
+            (Self::EnUs, WheelId::Rr) => "RR (Rear Right)",
+            (Self::JaJp, WheelId::Fl) => "FL (左フロント)",
+            (Self::JaJp, WheelId::Fr) => "FR (右フロント)",
+            (Self::JaJp, WheelId::Rl) => "RL (左リア)",
+            (Self::JaJp, WheelId::Rr) => "RR (右リア)",
+            (Self::DeDe, WheelId::Fl) => "FL (Vorne Links)",
+            (Self::DeDe, WheelId::Fr) => "FR (Vorne Rechts)",
+            (Self::DeDe, WheelId::Rl) => "RL (Hinten Links)",
+            (Self::DeDe, WheelId::Rr) => "RR (Hinten Rechts)",
+        }
+    }
+
+    fn diag_wheel_label(self, wheel: WheelId) -> &'static str {
+        match (self, wheel) {
+            (Self::ZhCn, WheelId::Fl) => "FL 左前",
+            (Self::ZhCn, WheelId::Fr) => "FR 右前",
+            (Self::ZhCn, WheelId::Rl) => "RL 左后",
+            (Self::ZhCn, WheelId::Rr) => "RR 右后",
+            _ => self.wheel_label(wheel),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ReportFilter {
@@ -26,6 +89,8 @@ pub struct ReportFilter {
     pub tyre_set_code: String,
     pub ref_ambient_temp_c: f64,
     pub engineer_summary: String,
+    #[serde(default)]
+    pub locale: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -258,11 +323,27 @@ fn compute_wheel_stats(
     }
 }
 
-fn build_diagnostics(wheels: &[WheelReportStats], nodes: &[TrendNode]) -> Vec<String> {
+fn build_diagnostics(
+    wheels: &[WheelReportStats],
+    nodes: &[TrendNode],
+    locale: ReportLocale,
+) -> Vec<String> {
     if nodes.is_empty() {
-        return vec![
-            "当前筛选条件下暂无完整的热循环（HOT_PIT_IN）测量数据，无法生成热压及外倾角诊断。".to_string(),
-        ];
+        return vec![match locale {
+            ReportLocale::ZhCn => {
+                "当前筛选条件下暂无完整的热循环（HOT_PIT_IN）测量数据，无法生成热压及外倾角诊断。"
+            }
+            ReportLocale::EnUs => {
+                "No complete heat cycle (HOT_PIT_IN) measurements match the current filter; hot pressure and camber diagnostics cannot be generated."
+            }
+            ReportLocale::JaJp => {
+                "現在のフィルター条件に一致する完了済みヒートサイクル（HOT_PIT_IN）データがないため、温間内圧およびキャンバー診断を生成できません。"
+            }
+            ReportLocale::DeDe => {
+                "Für den aktuellen Filter liegen keine vollständigen Heat-Cycle-Messdaten (HOT_PIT_IN) vor; Heißdruck- und Sturzdiagnose können nicht erstellt werden."
+            }
+        }
+        .to_string()];
     }
 
     let mut diags = Vec::new();
@@ -274,79 +355,215 @@ fn build_diagnostics(wheels: &[WheelReportStats], nodes: &[TrendNode]) -> Vec<St
     let front_diff = fl.avg_delta_p_bar - fr.avg_delta_p_bar;
     if front_diff.abs() > 0.03 {
         let (heavy, light, diff) = if front_diff > 0.0 {
-            ("FL 左前", "FR 右前", front_diff)
+            (
+                locale.diag_wheel_label(WheelId::Fl),
+                locale.diag_wheel_label(WheelId::Fr),
+                front_diff,
+            )
         } else {
-            ("FR 右前", "FL 左前", -front_diff)
+            (
+                locale.diag_wheel_label(WheelId::Fr),
+                locale.diag_wheel_label(WheelId::Fl),
+                -front_diff,
+            )
         };
-        diags.push(format!(
-            "前轴左右压升不对称：{heavy} 平均 ΔP 比 {light} 高 +{diff:.3} bar（热负荷显著偏高）。建议下节冷态采用非对称设定：FL {:.2} bar / FR {:.2} bar。",
-            fl.recommended_next_cold_bar, fr.recommended_next_cold_bar
-        ));
+        let msg = match locale {
+            ReportLocale::ZhCn => format!(
+                "前轴左右压升不对称：{heavy} 平均 ΔP 比 {light} 高 +{diff:.3} bar（热负荷显著偏高）。建议下节冷态采用非对称设定：FL {:.2} bar / FR {:.2} bar。",
+                fl.recommended_next_cold_bar, fr.recommended_next_cold_bar
+            ),
+            ReportLocale::EnUs => format!(
+                "Front axle pressure-gain asymmetry: {heavy} avg ΔP is +{diff:.3} bar higher than {light} (significantly higher thermal load). Recommend asymmetric cold setup next session: FL {:.2} bar / FR {:.2} bar.",
+                fl.recommended_next_cold_bar, fr.recommended_next_cold_bar
+            ),
+            ReportLocale::JaJp => format!(
+                "フロントアクスル左右の昇圧非対称：{heavy} の平均 ΔP が {light} より +{diff:.3} bar 高く（熱負荷が顕著に高い状態）、次セッションは左右非対称の冷間設定を推奨：FL {:.2} bar / FR {:.2} bar。",
+                fl.recommended_next_cold_bar, fr.recommended_next_cold_bar
+            ),
+            ReportLocale::DeDe => format!(
+                "Asymmetrie beim Druckaufbau der Vorderachse: {heavy} liegt im Mittel um +{diff:.3} bar über {light} (deutlich höhere thermische Belastung). Empfohlenes asymmetrisches Kalt-Setup für die nächste Session: FL {:.2} bar / FR {:.2} bar.",
+                fl.recommended_next_cold_bar, fr.recommended_next_cold_bar
+            ),
+        };
+        diags.push(msg);
     }
 
     let rear_diff = rl.avg_delta_p_bar - rr.avg_delta_p_bar;
     if rear_diff.abs() > 0.03 {
         let (heavy, light, diff) = if rear_diff > 0.0 {
-            ("RL 左后", "RR 右后", rear_diff)
+            (
+                locale.diag_wheel_label(WheelId::Rl),
+                locale.diag_wheel_label(WheelId::Rr),
+                rear_diff,
+            )
         } else {
-            ("RR 右后", "RL 左后", -rear_diff)
+            (
+                locale.diag_wheel_label(WheelId::Rr),
+                locale.diag_wheel_label(WheelId::Rl),
+                -rear_diff,
+            )
         };
-        diags.push(format!(
-            "后轴左右压升不对称：{heavy} 平均 ΔP 比 {light} 高 +{diff:.3} bar。建议下节冷态采用非对称设定：RL {:.2} bar / RR {:.2} bar。",
-            rl.recommended_next_cold_bar, rr.recommended_next_cold_bar
-        ));
+        let msg = match locale {
+            ReportLocale::ZhCn => format!(
+                "后轴左右压升不对称：{heavy} 平均 ΔP 比 {light} 高 +{diff:.3} bar。建议下节冷态采用非对称设定：RL {:.2} bar / RR {:.2} bar。",
+                rl.recommended_next_cold_bar, rr.recommended_next_cold_bar
+            ),
+            ReportLocale::EnUs => format!(
+                "Rear axle pressure-gain asymmetry: {heavy} avg ΔP is +{diff:.3} bar higher than {light}. Recommend asymmetric cold setup next session: RL {:.2} bar / RR {:.2} bar.",
+                rl.recommended_next_cold_bar, rr.recommended_next_cold_bar
+            ),
+            ReportLocale::JaJp => format!(
+                "リアアクスル左右の昇圧非対称：{heavy} の平均 ΔP が {light} より +{diff:.3} bar 高い状態です。次セッションは左右非対称の冷間設定を推奨：RL {:.2} bar / RR {:.2} bar。",
+                rl.recommended_next_cold_bar, rr.recommended_next_cold_bar
+            ),
+            ReportLocale::DeDe => format!(
+                "Asymmetrie beim Druckaufbau der Hinterachse: {heavy} liegt im Mittel um +{diff:.3} bar über {light}. Empfohlenes asymmetrisches Kalt-Setup für die nächste Session: RL {:.2} bar / RR {:.2} bar.",
+                rl.recommended_next_cold_bar, rr.recommended_next_cold_bar
+            ),
+        };
+        diags.push(msg);
     }
 
     for w in wheels {
-        let label = w.wheel.label();
+        let label = locale.diag_wheel_label(w.wheel);
         if w.avg_target_error_bar > 0.03 {
-            diags.push(format!(
-                "{label} 热胎压偏高（均值 {:.2} bar，超出目标 +{:.2} bar），建议下节冷胎压降至 {:.2} bar。",
-                w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
-            ));
+            diags.push(match locale {
+                ReportLocale::ZhCn => format!(
+                    "{label} 热胎压偏高（均值 {:.2} bar，超出目标 +{:.2} bar），建议下节冷胎压降至 {:.2} bar。",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+                ReportLocale::EnUs => format!(
+                    "{label} hot pressure high (avg {:.2} bar, +{:.2} bar above target); recommend lowering next cold pressure to {:.2} bar.",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+                ReportLocale::JaJp => format!(
+                    "{label} 温間内圧が高め（平均 {:.2} bar、目標比 +{:.2} bar）；次セッションの冷間内圧を {:.2} bar へ下げることを推奨します。",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+                ReportLocale::DeDe => format!(
+                    "{label} Heißdruck zu hoch (Ø {:.2} bar, +{:.2} bar über Ziel); Kaltdruck für die nächste Session auf {:.2} bar senken.",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+            });
         } else if w.avg_target_error_bar < -0.03 {
-            diags.push(format!(
-                "{label} 热胎压偏低（均值 {:.2} bar，低于目标 {:.2} bar），建议下节冷胎压提高至 {:.2} bar。",
-                w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
-            ));
+            diags.push(match locale {
+                ReportLocale::ZhCn => format!(
+                    "{label} 热胎压偏低（均值 {:.2} bar，低于目标 {:.2} bar），建议下节冷胎压提高至 {:.2} bar。",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+                ReportLocale::EnUs => format!(
+                    "{label} hot pressure low (avg {:.2} bar, {:.2} bar vs target); recommend raising next cold pressure to {:.2} bar.",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+                ReportLocale::JaJp => format!(
+                    "{label} 温間内圧が低め（平均 {:.2} bar、目標比 {:.2} bar）；次セッションの冷間内圧を {:.2} bar へ上げることを推奨します。",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+                ReportLocale::DeDe => format!(
+                    "{label} Heißdruck zu niedrig (Ø {:.2} bar, {:.2} bar zum Ziel); Kaltdruck für die nächste Session auf {:.2} bar erhöhen.",
+                    w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
+                ),
+            });
         }
 
         if let Some(dtm) = w.avg_delta_tm_c {
             if dtm > 2.0 {
-                diags.push(format!(
-                    "{label} O-M-I 诊断：ΔTm = +{dtm:.1} °C（> +2.0 °C），胎面中部过热（过压倾向），建议热态微降 0.03 ~ 0.05 bar。"
-                ));
+                diags.push(match locale {
+                    ReportLocale::ZhCn => format!(
+                        "{label} O-M-I 诊断：ΔTm = +{dtm:.1} °C（> +2.0 °C），胎面中部过热（过压倾向），建议热态微降 0.03 ~ 0.05 bar。"
+                    ),
+                    ReportLocale::EnUs => format!(
+                        "{label} O-M-I diagnosis: ΔTm = +{dtm:.1} °C (> +2.0 °C), center overheating (over-pressure tendency); recommend reducing hot pressure by 0.03–0.05 bar."
+                    ),
+                    ReportLocale::JaJp => format!(
+                        "{label} O-M-I 診断：ΔTm = +{dtm:.1} °C（> +2.0 °C）、トレッド中央部が過熱（過圧傾向）；温間内圧を 0.03 ~ 0.05 bar 下げることを推奨します。"
+                    ),
+                    ReportLocale::DeDe => format!(
+                        "{label} O-M-I-Diagnose: ΔTm = +{dtm:.1} °C (> +2.0 °C), Laufflächenmitte überhitzt (Überdrucktendenz); Heißdruck um 0.03–0.05 bar absenken."
+                    ),
+                });
             } else if dtm < -2.0 {
-                diags.push(format!(
-                    "{label} O-M-I 诊断：ΔTm = {dtm:.1} °C（< -2.0 °C），胎面中部偏凉（欠压倾向），建议升高 0.03 ~ 0.05 bar。"
-                ));
+                diags.push(match locale {
+                    ReportLocale::ZhCn => format!(
+                        "{label} O-M-I 诊断：ΔTm = {dtm:.1} °C（< -2.0 °C），胎面中部偏凉（欠压倾向），建议升高 0.03 ~ 0.05 bar。"
+                    ),
+                    ReportLocale::EnUs => format!(
+                        "{label} O-M-I diagnosis: ΔTm = {dtm:.1} °C (< -2.0 °C), center running cool (under-pressure tendency); recommend increasing pressure by 0.03–0.05 bar."
+                    ),
+                    ReportLocale::JaJp => format!(
+                        "{label} O-M-I 診断：ΔTm = {dtm:.1} °C（< -2.0 °C）、トレッド中央部が低温（内圧不足傾向）；0.03 ~ 0.05 bar 上げることを推奨します。"
+                    ),
+                    ReportLocale::DeDe => format!(
+                        "{label} O-M-I-Diagnose: ΔTm = {dtm:.1} °C (< -2.0 °C), Laufflächenmitte zu kühl (Unterdrucktendenz); Druck um 0.03–0.05 bar erhöhen."
+                    ),
+                });
             }
         }
 
         if let Some(dtio) = w.avg_delta_tio_c {
             if dtio > 10.0 {
-                diags.push(format!(
-                    "{label} 外倾角诊断：ΔTio = {dtio:.1} °C（> 10.0 °C），内侧过热且负外倾角偏大，建议适当减小负外倾。"
-                ));
+                diags.push(match locale {
+                    ReportLocale::ZhCn => format!(
+                        "{label} 外倾角诊断：ΔTio = {dtio:.1} °C（> 10.0 °C），内侧过热且负外倾角偏大，建议适当减小负外倾。"
+                    ),
+                    ReportLocale::EnUs => format!(
+                        "{label} Camber diagnosis: ΔTio = {dtio:.1} °C (> 10.0 °C), inner shoulder overheating with excessive negative camber; consider reducing negative camber."
+                    ),
+                    ReportLocale::JaJp => format!(
+                        "{label} キャンバー診断：ΔTio = {dtio:.1} °C（> 10.0 °C）、イン側が過熱しておりネガティブキャンバー過大の傾向；ネガティブキャンバーの軽減を推奨します。"
+                    ),
+                    ReportLocale::DeDe => format!(
+                        "{label} Sturzdiagnose: ΔTio = {dtio:.1} °C (> 10.0 °C), Innenschulter überhitzt durch zu viel negativen Sturz; negativen Sturz reduzieren."
+                    ),
+                });
             } else if dtio < 5.0 {
-                diags.push(format!(
-                    "{label} 外倾角诊断：ΔTio = {dtio:.1} °C（< 5.0 °C），内外温差不足，过弯支撑外侧承压偏多，建议增大负外倾。"
-                ));
+                diags.push(match locale {
+                    ReportLocale::ZhCn => format!(
+                        "{label} 外倾角诊断：ΔTio = {dtio:.1} °C（< 5.0 °C），内外温差不足，过弯支撑外侧承压偏多，建议增大负外倾。"
+                    ),
+                    ReportLocale::EnUs => format!(
+                        "{label} Camber diagnosis: ΔTio = {dtio:.1} °C (< 5.0 °C), insufficient inner-to-outer spread with outer shoulder carrying high cornering load; consider increasing negative camber."
+                    ),
+                    ReportLocale::JaJp => format!(
+                        "{label} キャンバー診断：ΔTio = {dtio:.1} °C（< 5.0 °C）、内外温度差が不足しコーナリング時にアウト側負荷過多；ネガティブキャンバーの増加を推奨します。"
+                    ),
+                    ReportLocale::DeDe => format!(
+                        "{label} Sturzdiagnose: ΔTio = {dtio:.1} °C (< 5.0 °C), zu geringe Innen-/Außen-Differenz bei hoher Kurvenlast auf der Außenschulter; negativen Sturz erhöhen."
+                    ),
+                });
             }
         }
     }
 
     if diags.is_empty() {
         diags.push(
-            "四轮热压稳定性与 O-M-I 横向温差分布均处于理想窗口，保持当前冷态基线与外倾设定即可。"
-                .to_string(),
+            match locale {
+                ReportLocale::ZhCn => {
+                    "四轮热压稳定性与 O-M-I 横向温差分布均处于理想窗口，保持当前冷态基线与外倾设定即可。"
+                }
+                ReportLocale::EnUs => {
+                    "All four tyres show stable hot pressures and balanced O-M-I temperature spreads within the ideal window; maintain current cold baseline and camber setup."
+                }
+                ReportLocale::JaJp => {
+                    "4輪とも温間内圧の安定性と O-M-I 横方向温度分布が理想ウィンドウ内に収まっており、現行の冷間ベースラインとキャンバー設定を維持してください。"
+                }
+                ReportLocale::DeDe => {
+                    "Alle vier Reifen zeigen stabile Heißdrücke und ausgewogene O-M-I-Temperaturverteilungen im Zielfenster; aktuelles Kalt-Baseline- und Sturz-Setup beibehalten."
+                }
+            }
+            .to_string(),
         );
     }
 
     diags
 }
 
-fn render_pressure_svg(nodes: &[TrendNode], hot_min_bar: f64, hot_max_bar: f64) -> String {
+fn render_pressure_svg(
+    nodes: &[TrendNode],
+    hot_min_bar: f64,
+    hot_max_bar: f64,
+    locale: ReportLocale,
+) -> String {
     let w = 740.0;
     let h = 240.0;
     let pad_l = 54.0;
@@ -356,11 +573,24 @@ fn render_pressure_svg(nodes: &[TrendNode], hot_min_bar: f64, hot_max_bar: f64) 
     let plot_w = w - pad_l - pad_r;
     let plot_h = h - pad_t - pad_b;
 
+    let aria_label = match locale {
+        ReportLocale::ZhCn => "冷热胎压演进趋势图",
+        ReportLocale::EnUs => "Cold and Hot Pressure Evolution Chart",
+        ReportLocale::JaJp => "冷間・温間内圧推移チャート",
+        ReportLocale::DeDe => "Kalt- und Heißdruck-Verlaufsdiagramm",
+    };
+
     if nodes.is_empty() {
+        let empty_text = match locale {
+            ReportLocale::ZhCn => "暂无热循环胎压趋势数据",
+            ReportLocale::EnUs => "No heat cycle pressure trend data available",
+            ReportLocale::JaJp => "ヒートサイクルの内圧推移データがありません",
+            ReportLocale::DeDe => "Keine Heat-Cycle-Druckverlaufsdaten vorhanden",
+        };
         return format!(
-            r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cold and Hot Pressure Chart">
+            r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{aria_label}">
   <rect x="0" y="0" width="{w}" height="{h}" fill="#ffffff" stroke="#e2e8f0" rx="6"/>
-  <text x="370" y="120" text-anchor="middle" fill="#64748b" font-size="13">暂无热循环胎压趋势数据</text>
+  <text x="370" y="120" text-anchor="middle" fill="#64748b" font-size="13">{empty_text}</text>
 </svg>"##
         );
     }
@@ -388,7 +618,7 @@ fn render_pressure_svg(nodes: &[TrendNode], hot_min_bar: f64, hot_max_bar: f64) 
     let mut svg = String::new();
     let _ = writeln!(
         svg,
-        r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Cold and Hot Pressure Evolution Chart">"##
+        r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{aria_label}">"##
     );
     let _ = writeln!(
         svg,
@@ -422,9 +652,15 @@ fn render_pressure_svg(nodes: &[TrendNode], hot_min_bar: f64, hot_max_bar: f64) 
         );
     }
 
+    let y_axis_label = match locale {
+        ReportLocale::ZhCn => "胎压 (bar)",
+        ReportLocale::EnUs => "Pressure (bar)",
+        ReportLocale::JaJp => "内圧 (bar)",
+        ReportLocale::DeDe => "Druck (bar)",
+    };
     let _ = writeln!(
         svg,
-        r##"  <text x="14" y="{:.1}" fill="#475569" font-size="10" transform="rotate(-90 14 {:.1})" text-anchor="middle">胎压 (bar)</text>"##,
+        r##"  <text x="14" y="{:.1}" fill="#475569" font-size="10" transform="rotate(-90 14 {:.1})" text-anchor="middle">{y_axis_label}</text>"##,
         pad_t + plot_h / 2.0,
         pad_t + plot_h / 2.0
     );
@@ -496,14 +732,40 @@ fn render_pressure_svg(nodes: &[TrendNode], hot_min_bar: f64, hot_max_bar: f64) 
     }
 
     // Legend
-    let legends = [
-        ("FL 热压", "#dc2626"),
-        ("FR 热压", "#2563eb"),
-        ("RL 热压", "#d97706"),
-        ("RR 热压", "#059669"),
-        ("平均冷压", "#64748b"),
-        ("目标窗口", "#16a34a"),
-    ];
+    let legends = match locale {
+        ReportLocale::ZhCn => [
+            ("FL 热压", "#dc2626"),
+            ("FR 热压", "#2563eb"),
+            ("RL 热压", "#d97706"),
+            ("RR 热压", "#059669"),
+            ("平均冷压", "#64748b"),
+            ("目标窗口", "#16a34a"),
+        ],
+        ReportLocale::EnUs => [
+            ("FL Hot", "#dc2626"),
+            ("FR Hot", "#2563eb"),
+            ("RL Hot", "#d97706"),
+            ("RR Hot", "#059669"),
+            ("Avg Cold", "#64748b"),
+            ("Target Window", "#16a34a"),
+        ],
+        ReportLocale::JaJp => [
+            ("FL 温間", "#dc2626"),
+            ("FR 温間", "#2563eb"),
+            ("RL 温間", "#d97706"),
+            ("RR 温間", "#059669"),
+            ("平均冷間", "#64748b"),
+            ("目標枠", "#16a34a"),
+        ],
+        ReportLocale::DeDe => [
+            ("FL Heiß", "#dc2626"),
+            ("FR Heiß", "#2563eb"),
+            ("RL Heiß", "#d97706"),
+            ("RR Heiß", "#059669"),
+            ("Ø Kalt", "#64748b"),
+            ("Zielfenster", "#16a34a"),
+        ],
+    };
     for (idx, (text, color)) in legends.iter().enumerate() {
         let lx = pad_l + idx as f64 * 105.0;
         let _ = writeln!(
@@ -521,7 +783,12 @@ fn render_pressure_svg(nodes: &[TrendNode], hot_min_bar: f64, hot_max_bar: f64) 
     svg
 }
 
-fn render_omi_svg(wheels: &[WheelReportStats], temp_min_c: f64, temp_max_c: f64) -> String {
+fn render_omi_svg(
+    wheels: &[WheelReportStats],
+    temp_min_c: f64,
+    temp_max_c: f64,
+    locale: ReportLocale,
+) -> String {
     let w = 740.0;
     let h = 240.0;
     let pad_l = 54.0;
@@ -536,10 +803,25 @@ fn render_omi_svg(wheels: &[WheelReportStats], temp_min_c: f64, temp_max_c: f64)
         .any(|ws| ws.avg_temp_i.is_some() || ws.avg_temp_m.is_some() || ws.avg_temp_o.is_some());
 
     if !has_any_temp {
+        let (aria_label, empty_text) = match locale {
+            ReportLocale::ZhCn => ("O-M-I 胎温对比图", "暂无 O-M-I 胎面温度记录"),
+            ReportLocale::EnUs => (
+                "O-M-I Temperature Comparison Chart",
+                "No O-M-I tread temperature records available",
+            ),
+            ReportLocale::JaJp => (
+                "O-M-I トレッド温度比較チャート",
+                "O-M-I トレッド温度の記録がありません",
+            ),
+            ReportLocale::DeDe => (
+                "O-M-I-Temperaturvergleichsdiagramm",
+                "Keine O-M-I-Laufflächentemperaturen vorhanden",
+            ),
+        };
         return format!(
-            r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="O-M-I Temperature Comparison Chart">
+            r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{aria_label}">
   <rect x="0" y="0" width="{w}" height="{h}" fill="#ffffff" stroke="#e2e8f0" rx="6"/>
-  <text x="370" y="120" text-anchor="middle" fill="#64748b" font-size="13">暂无 O-M-I 胎面温度记录</text>
+  <text x="370" y="120" text-anchor="middle" fill="#64748b" font-size="13">{empty_text}</text>
 </svg>"##
         );
     }
@@ -560,10 +842,17 @@ fn render_omi_svg(wheels: &[WheelReportStats], temp_min_c: f64, temp_max_c: f64)
 
     let y_of = |val: f64| -> f64 { pad_t + plot_h * (1.0 - (val - y_min) / (y_max - y_min)) };
 
+    let chart_aria = match locale {
+        ReportLocale::ZhCn => "四轮 O-M-I 胎温分布图",
+        ReportLocale::EnUs => "Four Wheel O-M-I Temperature Chart",
+        ReportLocale::JaJp => "4輪 O-M-I トレッド温度チャート",
+        ReportLocale::DeDe => "Vier-Rad-O-M-I-Temperaturdiagramm",
+    };
+
     let mut svg = String::new();
     let _ = writeln!(
         svg,
-        r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="Four Wheel O-M-I Temperature Chart">"##
+        r##"<svg viewBox="0 0 {w} {h}" width="100%" height="240" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="{chart_aria}">"##
     );
     let _ = writeln!(
         svg,
@@ -596,9 +885,15 @@ fn render_omi_svg(wheels: &[WheelReportStats], temp_min_c: f64, temp_max_c: f64)
         );
     }
 
+    let y_axis_label = match locale {
+        ReportLocale::ZhCn => "胎温 (°C)",
+        ReportLocale::EnUs => "Tyre Temp (°C)",
+        ReportLocale::JaJp => "タイヤ温度 (°C)",
+        ReportLocale::DeDe => "Reifentemp. (°C)",
+    };
     let _ = writeln!(
         svg,
-        r##"  <text x="14" y="{:.1}" fill="#475569" font-size="10" transform="rotate(-90 14 {:.1})" text-anchor="middle">胎温 (°C)</text>"##,
+        r##"  <text x="14" y="{:.1}" fill="#475569" font-size="10" transform="rotate(-90 14 {:.1})" text-anchor="middle">{y_axis_label}</text>"##,
         pad_t + plot_h / 2.0,
         pad_t + plot_h / 2.0
     );
@@ -644,18 +939,38 @@ fn render_omi_svg(wheels: &[WheelReportStats], temp_min_c: f64, temp_max_c: f64)
             svg,
             r##"  <text x="{center_x:.1}" y="{:.1}" text-anchor="middle" fill="#0f172a" font-size="11" font-weight="600">{}</text>"##,
             h - 7.0,
-            ws.wheel.label()
+            locale.wheel_label(ws.wheel)
         );
     }
 
-    let legends = [
-        ("I 内侧胎温", "#ef4444"),
-        ("M 中部胎温", "#f59e0b"),
-        ("O 外侧胎温", "#3b82f6"),
-        ("理想温窗", "#16a34a"),
-    ];
+    let legends = match locale {
+        ReportLocale::ZhCn => [
+            ("I 内侧胎温", "#ef4444"),
+            ("M 中部胎温", "#f59e0b"),
+            ("O 外侧胎温", "#3b82f6"),
+            ("理想温窗", "#16a34a"),
+        ],
+        ReportLocale::EnUs => [
+            ("I Inner Temp", "#ef4444"),
+            ("M Middle Temp", "#f59e0b"),
+            ("O Outer Temp", "#3b82f6"),
+            ("Ideal Window", "#16a34a"),
+        ],
+        ReportLocale::JaJp => [
+            ("I イン側温度", "#ef4444"),
+            ("M センター温度", "#f59e0b"),
+            ("O アウト側温度", "#3b82f6"),
+            ("理想温度域", "#16a34a"),
+        ],
+        ReportLocale::DeDe => [
+            ("I Innen", "#ef4444"),
+            ("M Mitte", "#f59e0b"),
+            ("O Außen", "#3b82f6"),
+            ("Idealfenster", "#16a34a"),
+        ],
+    };
     for (idx, (text, color)) in legends.iter().enumerate() {
-        let lx = pad_l + idx as f64 * 125.0;
+        let lx = pad_l + idx as f64 * 135.0;
         let _ = writeln!(
             svg,
             r##"  <rect x="{lx:.1}" y="9" width="10" height="8" rx="1.5" fill="{color}"/>"##
@@ -678,17 +993,29 @@ fn format_opt_val(v: Option<f64>, decimals: usize, suffix: &str) -> String {
     }
 }
 
+#[derive(Debug, Clone, Copy)]
+pub struct ReportWindowThresholds {
+    pub hot_min_bar: f64,
+    pub hot_max_bar: f64,
+    pub temp_min_c: f64,
+    pub temp_max_c: f64,
+}
+
 pub fn render_report_html(
     summary: &EventReportSummary,
     nodes: &[TrendNode],
     logs: &[MeasurementLog],
-    hot_min_bar: f64,
-    hot_max_bar: f64,
-    temp_min_c: f64,
-    temp_max_c: f64,
+    thresholds: ReportWindowThresholds,
+    locale: ReportLocale,
 ) -> String {
-    let pressure_svg = render_pressure_svg(nodes, hot_min_bar, hot_max_bar);
-    let omi_svg = render_omi_svg(&summary.wheels, temp_min_c, temp_max_c);
+    let ReportWindowThresholds {
+        hot_min_bar,
+        hot_max_bar,
+        temp_min_c,
+        temp_max_c,
+    } = thresholds;
+    let pressure_svg = render_pressure_svg(nodes, hot_min_bar, hot_max_bar, locale);
+    let omi_svg = render_omi_svg(&summary.wheels, temp_min_c, temp_max_c, locale);
 
     let mut wheel_rows = String::new();
     for w in &summary.wheels {
@@ -717,7 +1044,7 @@ pub fn render_report_html(
   <td class="mono">{:.1}%</td>
   <td class="mono rec">{:.2} bar</td>
 </tr>"#,
-            w.wheel.label(),
+            locale.wheel_label(w.wheel),
             w.avg_cold_bar,
             w.hot_min_bar,
             w.hot_avg_bar,
@@ -769,18 +1096,238 @@ pub fn render_report_html(
     }
 
     let summary_text = if summary.engineer_summary.trim().is_empty() {
-        "（未填写工程师复盘备注）".to_string()
+        match locale {
+            ReportLocale::ZhCn => "（未填写工程师复盘备注）",
+            ReportLocale::EnUs => "(No engineer review notes provided)",
+            ReportLocale::JaJp => "（エンジニア総括メモ未記入）",
+            ReportLocale::DeDe => "(Keine Ingenieurs-Notizen eingetragen)",
+        }
+        .to_string()
     } else {
         html_escape(&summary.engineer_summary)
     };
 
+    let doc_suffix = match locale {
+        ReportLocale::ZhCn => "PitWall Pro 赛事轮胎工程报告",
+        ReportLocale::EnUs => "PitWall Pro Motorsport Tyre Engineering Report",
+        ReportLocale::JaJp => "PitWall Pro モータースポーツ タイヤエンジニアリングレポート",
+        ReportLocale::DeDe => "PitWall Pro Motorsport-Reifen-Ingenieursbericht",
+    };
+
+    let (lbl_track, lbl_set, lbl_compound, lbl_date_range, lbl_ref_amb) = match locale {
+        ReportLocale::ZhCn => ("赛道", "轮胎编号", "配方", "日期区间", "目标基准环境温"),
+        ReportLocale::EnUs => ("Track", "Tyre Set", "Compound", "Date Range", "Ref Ambient Temp"),
+        ReportLocale::JaJp => ("サーキット", "タイヤセット", "コンパウンド", "期間", "基準外気温"),
+        ReportLocale::DeDe => ("Strecke", "Reifensatz", "Mischung", "Zeitraum", "Ref.-Umgebungstemp."),
+    };
+
+    let (kpi_hc_label, kpi_hc_unit, kpi_hit_label, kpi_dp_label, kpi_temp_label) = match locale {
+        ReportLocale::ZhCn => (
+            "热循环 / 节次数",
+            "节",
+            "目标热压命中率 (±0.03 bar)",
+            "平均冷热压升 (ΔP)",
+            "平均环境 / 赛道温度",
+        ),
+        ReportLocale::EnUs => (
+            "Heat Cycles / Sessions",
+            "Sessions",
+            "Hot Target Hit Rate (±0.03 bar)",
+            "Avg Cold-to-Hot Gain (ΔP)",
+            "Avg Ambient / Track Temp",
+        ),
+        ReportLocale::JaJp => (
+            "ヒートサイクル / セッション",
+            "セッション",
+            "目標温間内圧達成率 (±0.03 bar)",
+            "平均冷間→温間昇圧 (ΔP)",
+            "平均外気温 / 路面温度",
+        ),
+        ReportLocale::DeDe => (
+            "Heat Cycles / Sessions",
+            "Sessions",
+            "Ziel-Heißdruck-Trefferquote (±0.03 bar)",
+            "Ø Druckaufbau Kalt→Heiß (ΔP)",
+            "Ø Umgebungs- / Streckentemp.",
+        ),
+    };
+
+    let sec_wheels = match locale {
+        ReportLocale::ZhCn => format!(
+            "四轮统计与下节冷胎压基准推荐（修正至 {:.1} °C）",
+            summary.ref_ambient_temp_c
+        ),
+        ReportLocale::EnUs => format!(
+            "Four-Wheel Statistics & Next Session Cold Baseline (Corrected to {:.1} °C)",
+            summary.ref_ambient_temp_c
+        ),
+        ReportLocale::JaJp => format!(
+            "4輪統計・次セッション推奨冷間内圧ベースライン（{:.1} °C 補正）",
+            summary.ref_ambient_temp_c
+        ),
+        ReportLocale::DeDe => format!(
+            "Vier-Rad-Statistik & Kaltdruck-Empfehlung nächste Session (korrigiert auf {:.1} °C)",
+            summary.ref_ambient_temp_c
+        ),
+    };
+
+    let (th_wheel, th_cold, th_hot, th_err, th_dp, th_omi, th_dt, th_hit, th_rec) = match locale {
+        ReportLocale::ZhCn => (
+            "轮位",
+            "平均冷压 (bar)",
+            "热压 最小 / 均值 / 最大",
+            "目标偏差",
+            "平均压升 ΔP",
+            "O-M-I 均值 (°C)",
+            "ΔTm / ΔTio",
+            "命中率",
+            "下节推荐冷压",
+        ),
+        ReportLocale::EnUs => (
+            "Wheel",
+            "Avg Cold (bar)",
+            "Hot Min / Avg / Max (bar)",
+            "Target Delta",
+            "Avg ΔP",
+            "O-M-I Avg (°C)",
+            "ΔTm / ΔTio",
+            "Hit Rate",
+            "Rec. Next Cold",
+        ),
+        ReportLocale::JaJp => (
+            "輪位",
+            "平均冷間 (bar)",
+            "温間 最小 / 平均 / 最大",
+            "目標偏差",
+            "平均昇圧 ΔP",
+            "O-M-I 平均 (°C)",
+            "ΔTm / ΔTio",
+            "達成率",
+            "次推奨冷間圧",
+        ),
+        ReportLocale::DeDe => (
+            "Rad",
+            "Ø Kalt (bar)",
+            "Heiß Min / Ø / Max (bar)",
+            "Zielabweichung",
+            "Ø ΔP",
+            "O-M-I Ø (°C)",
+            "ΔTm / ΔTio",
+            "Trefferquote",
+            "Empf. Kaltdruck",
+        ),
+    };
+
+    let sec_pressure = match locale {
+        ReportLocale::ZhCn => {
+            format!("冷/热胎压演进趋势（目标窗口 {hot_min_bar:.2} – {hot_max_bar:.2} bar）")
+        }
+        ReportLocale::EnUs => format!(
+            "Cold / Hot Pressure Evolution (Target Window {hot_min_bar:.2} – {hot_max_bar:.2} bar)"
+        ),
+        ReportLocale::JaJp => format!(
+            "冷間・温間内圧推移（目標ウィンドウ {hot_min_bar:.2} – {hot_max_bar:.2} bar）"
+        ),
+        ReportLocale::DeDe => format!(
+            "Kalt-/Heißdruck-Verlauf (Zielfenster {hot_min_bar:.2} – {hot_max_bar:.2} bar)"
+        ),
+    };
+
+    let sec_omi = match locale {
+        ReportLocale::ZhCn => {
+            format!("四轮 O-M-I 胎温分布对比（工作窗口 {temp_min_c:.0} – {temp_max_c:.0} °C）")
+        }
+        ReportLocale::EnUs => format!(
+            "Four-Wheel O-M-I Tread Temperature Comparison (Working Window {temp_min_c:.0} – {temp_max_c:.0} °C)"
+        ),
+        ReportLocale::JaJp => format!(
+            "4輪 O-M-I トレッド温度比較（作動ウィンドウ {temp_min_c:.0} – {temp_max_c:.0} °C）"
+        ),
+        ReportLocale::DeDe => format!(
+            "Vier-Rad-O-M-I-Laufflächentemperaturvergleich (Arbeitsfenster {temp_min_c:.0} – {temp_max_c:.0} °C)"
+        ),
+    };
+
+    let (sec_diag, sec_summary) = match locale {
+        ReportLocale::ZhCn => ("工程自动诊断结论", "工程师总结与调校备注"),
+        ReportLocale::EnUs => ("Automated Engineering Diagnostics", "Engineer Summary & Setup Notes"),
+        ReportLocale::JaJp => ("エンジニアリング自動診断", "エンジニア総括・セットアップ備考"),
+        ReportLocale::DeDe => (
+            "Automatisierte Ingenieursdiagnose",
+            "Ingenieurs-Zusammenfassung & Setup-Notizen",
+        ),
+    };
+
+    let sec_logs = match locale {
+        ReportLocale::ZhCn => format!("完整测量日志明细（共 {} 条）", logs.len()),
+        ReportLocale::EnUs => format!("Full Session Telemetry Logs ({} records)", logs.len()),
+        ReportLocale::JaJp => format!("全セッション計測ログ明細（全 {} 件）", logs.len()),
+        ReportLocale::DeDe => {
+            format!("Vollständige Session-Telemetrieprotokolle ({} Einträge)", logs.len())
+        }
+    };
+
+    let (lt_dt, lt_sess, lt_stage, lt_env, lt_fl, lt_fr, lt_rl, lt_rr, lt_notes) = match locale {
+        ReportLocale::ZhCn => (
+            "日期时间",
+            "节次",
+            "阶段",
+            "环境/赛道",
+            "FL 冷→热",
+            "FR 冷→热",
+            "RL 冷→热",
+            "RR 冷→热",
+            "备注",
+        ),
+        ReportLocale::EnUs => (
+            "Date / Time",
+            "Session",
+            "Stage",
+            "Ambient / Track",
+            "FL Cold→Hot",
+            "FR Cold→Hot",
+            "RL Cold→Hot",
+            "RR Cold→Hot",
+            "Notes",
+        ),
+        ReportLocale::JaJp => (
+            "日時",
+            "セッション",
+            "ステージ",
+            "外気 / 路面",
+            "FL 冷→温",
+            "FR 冷→温",
+            "RL 冷→温",
+            "RR 冷→温",
+            "備考",
+        ),
+        ReportLocale::DeDe => (
+            "Datum / Uhrzeit",
+            "Session",
+            "Phase",
+            "Umgeb. / Strecke",
+            "FL Kalt→Heiß",
+            "FR Kalt→Heiß",
+            "RL Kalt→Heiß",
+            "RR Kalt→Heiß",
+            "Notizen",
+        ),
+    };
+
+    let (footer_left, footer_set_prefix) = match locale {
+        ReportLocale::ZhCn => ("由 PitWall Pro 生成 · 纯 SI 单位 (bar / °C)", "轮胎编号"),
+        ReportLocale::EnUs => ("Generated by PitWall Pro · Pure SI Units (bar / °C)", "Tyre Set"),
+        ReportLocale::JaJp => ("PitWall Pro 生成 · 純正 SI 単位 (bar / °C)", "タイヤセット"),
+        ReportLocale::DeDe => ("Erstellt mit PitWall Pro · Reine SI-Einheiten (bar / °C)", "Reifensatz"),
+    };
+
     format!(
         r#"<!DOCTYPE html>
-<html lang="zh-CN">
+<html lang="{html_lang}">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>{title} - PitWall Pro 赛事轮胎工程报告</title>
+  <title>{title} - {doc_suffix}</title>
   <style>
     @page {{
       size: A4 portrait;
@@ -792,7 +1339,7 @@ pub fn render_report_html(
       padding: 20px;
       background: #ffffff;
       color: #0f172a;
-      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Hiragino Sans", "Yu Gothic UI", sans-serif;
       font-size: 12px;
       line-height: 1.45;
     }}
@@ -943,11 +1490,11 @@ pub fn render_report_html(
       <div>
         <h1>{title}</h1>
         <div class="meta">
-          赛道: <strong>{track}</strong> &nbsp;|&nbsp;
-          轮胎编号: <strong>{set_code}</strong> &nbsp;|&nbsp;
-          配方: <strong>{compound}</strong> &nbsp;|&nbsp;
-          日期区间: <strong>{date_range}</strong> &nbsp;|&nbsp;
-          目标基准环境温: <strong>{ref_amb:.1} °C</strong>
+          {lbl_track}: <strong>{track}</strong> &nbsp;|&nbsp;
+          {lbl_set}: <strong>{set_code}</strong> &nbsp;|&nbsp;
+          {lbl_compound}: <strong>{compound}</strong> &nbsp;|&nbsp;
+          {lbl_date_range}: <strong>{date_range}</strong> &nbsp;|&nbsp;
+          {lbl_ref_amb}: <strong>{ref_amb:.1} °C</strong>
         </div>
       </div>
       <div class="brand-tag">PitWall Pro Telemetry</div>
@@ -955,36 +1502,36 @@ pub fn render_report_html(
 
     <div class="kpi-grid">
       <div class="card">
-        <div class="label">热循环 / 节次数</div>
-        <div class="value">{heat_cycles} HC / {session_count} 节</div>
+        <div class="label">{kpi_hc_label}</div>
+        <div class="value">{heat_cycles} HC / {session_count} {kpi_hc_unit}</div>
       </div>
       <div class="card">
-        <div class="label">目标热压命中率 (±0.03 bar)</div>
+        <div class="label">{kpi_hit_label}</div>
         <div class="value">{hit_rate:.1}%</div>
       </div>
       <div class="card">
-        <div class="label">平均冷热压升 (ΔP)</div>
+        <div class="label">{kpi_dp_label}</div>
         <div class="value">+{avg_dp:.3} bar</div>
       </div>
       <div class="card">
-        <div class="label">平均环境 / 赛道温度</div>
+        <div class="label">{kpi_temp_label}</div>
         <div class="value">{avg_amb:.1} / {avg_trk:.1} °C</div>
       </div>
     </div>
 
-    <h2>四轮统计与下节冷胎压基准推荐（修正至 {ref_amb:.1} °C）</h2>
+    <h2>{sec_wheels}</h2>
     <table>
       <thead>
         <tr>
-          <th>轮位</th>
-          <th>平均冷压 (bar)</th>
-          <th>热压 最小 / 均值 / 最大</th>
-          <th>目标偏差</th>
-          <th>平均压升 ΔP</th>
-          <th>O-M-I 均值 (°C)</th>
-          <th>ΔTm / ΔTio</th>
-          <th>命中率</th>
-          <th>下节推荐冷压</th>
+          <th>{th_wheel}</th>
+          <th>{th_cold}</th>
+          <th>{th_hot}</th>
+          <th>{th_err}</th>
+          <th>{th_dp}</th>
+          <th>{th_omi}</th>
+          <th>{th_dt}</th>
+          <th>{th_hit}</th>
+          <th>{th_rec}</th>
         </tr>
       </thead>
       <tbody>
@@ -992,33 +1539,33 @@ pub fn render_report_html(
       </tbody>
     </table>
 
-    <h2>冷/热胎压演进趋势（目标窗口 {hot_min_bar:.2} – {hot_max_bar:.2} bar）</h2>
+    <h2>{sec_pressure}</h2>
     <div class="chart-box">{pressure_svg}</div>
 
-    <h2>四轮 O-M-I 胎温分布对比（工作窗口 {temp_min_c:.0} – {temp_max_c:.0} °C）</h2>
+    <h2>{sec_omi}</h2>
     <div class="chart-box">{omi_svg}</div>
 
-    <h2>工程自动诊断结论</h2>
+    <h2>{sec_diag}</h2>
     <div class="diag-box">
       <ul>{diag_items}</ul>
     </div>
 
-    <h2>工程师总结与调校备注</h2>
+    <h2>{sec_summary}</h2>
     <div class="summary-box">{summary_text}</div>
 
-    <h2>完整测量日志明细（共 {log_count} 条）</h2>
+    <h2>{sec_logs}</h2>
     <table>
       <thead>
         <tr>
-          <th>日期时间</th>
-          <th>节次</th>
-          <th>阶段</th>
-          <th>环境/赛道</th>
-          <th>FL 冷→热</th>
-          <th>FR 冷→热</th>
-          <th>RL 冷→热</th>
-          <th>RR 冷→热</th>
-          <th>备注</th>
+          <th>{lt_dt}</th>
+          <th>{lt_sess}</th>
+          <th>{lt_stage}</th>
+          <th>{lt_env}</th>
+          <th>{lt_fl}</th>
+          <th>{lt_fr}</th>
+          <th>{lt_rl}</th>
+          <th>{lt_rr}</th>
+          <th>{lt_notes}</th>
         </tr>
       </thead>
       <tbody>
@@ -1027,12 +1574,13 @@ pub fn render_report_html(
     </table>
 
     <div class="footer">
-      <span>Generated by PitWall Pro · Pure SI Units (bar / °C)</span>
-      <span>Tyre Set: {set_code}</span>
+      <span>{footer_left}</span>
+      <span>{footer_set_prefix}: {set_code}</span>
     </div>
   </div>
 </body>
 </html>"#,
+        html_lang = locale.html_lang(),
         title = html_escape(&summary.event_title),
         track = html_escape(&summary.track_name),
         set_code = html_escape(&summary.tyre_set_code),
@@ -1045,7 +1593,6 @@ pub fn render_report_html(
         avg_dp = summary.avg_delta_p_bar,
         avg_amb = summary.avg_ambient_temp_c,
         avg_trk = summary.avg_track_temp_c,
-        log_count = logs.len(),
     )
 }
 
@@ -1053,9 +1600,20 @@ pub fn generate_event_report_db(
     conn: &Connection,
     filter: &ReportFilter,
 ) -> Result<EventReportPreview, String> {
+    let locale = ReportLocale::from_opt(filter.locale.as_deref());
     let set_code = filter.tyre_set_code.trim();
     if set_code.is_empty() {
-        return Err("生成报告需要指定轮胎编号 (tyreSetCode)".to_string());
+        return Err(match locale {
+            ReportLocale::ZhCn => "生成报告需要指定轮胎编号 (tyreSetCode)",
+            ReportLocale::EnUs => "Tyre set code (tyreSetCode) is required to generate a report",
+            ReportLocale::JaJp => {
+                "レポート生成にはタイヤセット番号 (tyreSetCode) の指定が必要です"
+            }
+            ReportLocale::DeDe => {
+                "Für die Berichterstellung ist ein Reifensatz-Code (tyreSetCode) erforderlich"
+            }
+        }
+        .to_string());
     }
 
     let query_filter = LogQueryFilter {
@@ -1065,6 +1623,7 @@ pub fn generate_event_report_db(
         start_date: filter.start_date.clone(),
         end_date: filter.end_date.clone(),
         keyword: None,
+        locale: filter.locale.clone(),
     };
 
     // query_measurement_logs_db returns DESC; reverse to ASC for chronological pairing and report tables
@@ -1079,7 +1638,15 @@ pub fn generate_event_report_db(
             .first()
             .map(|l| l.tyre_compound.clone())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "未指定配方".to_string());
+            .unwrap_or_else(|| {
+                match locale {
+                    ReportLocale::ZhCn => "未指定配方",
+                    ReportLocale::EnUs => "Unspecified Compound",
+                    ReportLocale::JaJp => "コンパウンド未指定",
+                    ReportLocale::DeDe => "Mischung nicht angegeben",
+                }
+                .to_string()
+            });
     }
 
     let presets = list_presets_db(conn)?;
@@ -1119,7 +1686,15 @@ pub fn generate_event_report_db(
                 Some(tracks.into_iter().collect::<Vec<_>>().join(" / "))
             }
         })
-        .unwrap_or_else(|| "全部赛道".to_string());
+        .unwrap_or_else(|| {
+            match locale {
+                ReportLocale::ZhCn => "全部赛道",
+                ReportLocale::EnUs => "All Tracks",
+                ReportLocale::JaJp => "全サーキット",
+                ReportLocale::DeDe => "Alle Strecken",
+            }
+            .to_string()
+        });
 
     let date_range = match (logs.first(), logs.last()) {
         (Some(first), Some(last)) => {
@@ -1133,7 +1708,13 @@ pub fn generate_event_report_db(
             (Some(s), Some(e)) if !s.trim().is_empty() && !e.trim().is_empty() => {
                 format!("{s} ~ {e}")
             }
-            _ => "暂无记录".to_string(),
+            _ => match locale {
+                ReportLocale::ZhCn => "暂无记录",
+                ReportLocale::EnUs => "No Records",
+                ReportLocale::JaJp => "記録なし",
+                ReportLocale::DeDe => "Keine Einträge",
+            }
+            .to_string(),
         },
     };
 
@@ -1201,10 +1782,17 @@ pub fn generate_event_report_db(
         ),
     ];
 
-    let diagnostics = build_diagnostics(&wheels, &trend.nodes);
+    let diagnostics = build_diagnostics(&wheels, &trend.nodes, locale);
 
     let event_title = if filter.event_title.trim().is_empty() {
-        format!("{set_code} 赛事轮胎工程报告")
+        match locale {
+            ReportLocale::ZhCn => format!("{set_code} 赛事轮胎工程报告"),
+            ReportLocale::EnUs => format!("{set_code} Motorsport Tyre Engineering Report"),
+            ReportLocale::JaJp => {
+                format!("{set_code} モータースポーツ タイヤエンジニアリングレポート")
+            }
+            ReportLocale::DeDe => format!("{set_code} Motorsport-Reifen-Ingenieursbericht"),
+        }
     } else {
         filter.event_title.trim().to_string()
     };
@@ -1231,10 +1819,13 @@ pub fn generate_event_report_db(
         &summary,
         &trend.nodes,
         &logs,
-        hot_min_bar,
-        hot_max_bar,
-        temp_min_c,
-        temp_max_c,
+        ReportWindowThresholds {
+            hot_min_bar,
+            hot_max_bar,
+            temp_min_c,
+            temp_max_c,
+        },
+        locale,
     );
 
     Ok(EventReportPreview { summary, html })
@@ -1302,6 +1893,7 @@ mod tests {
                 tyre_set_code: "Set #Report".to_string(),
                 ref_ambient_temp_c: 28.0,
                 engineer_summary: "需关注 <script>alert(1)</script> 前左负荷".to_string(),
+                locale: None,
             },
         )
         .expect("generate event report");
@@ -1345,6 +1937,7 @@ mod tests {
                 tyre_set_code: "Set #Report".to_string(),
                 ref_ambient_temp_c: 25.0,
                 engineer_summary: "ok".to_string(),
+                locale: None,
             },
             &html_path,
         )
@@ -1383,6 +1976,7 @@ mod tests {
             tyre_set_code: set_code.to_string(),
             ref_ambient_temp_c: 26.0,
             engineer_summary: "全链路验证通过".to_string(),
+            locale: None,
         };
 
         let preview = generate_event_report_db(&conn, &filter).expect("preview event report");
@@ -1422,5 +2016,126 @@ mod tests {
         let _ = fs::remove_file(&html_path);
         let _ = fs::remove_file(&csv_path);
         let _ = fs::remove_dir(&temp_dir);
+    }
+
+    #[test]
+    fn test_report_generation_and_html_svg_across_all_locales() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        seed_demo_trend_logs_db(&conn, "Set #Locale").expect("seed demo");
+
+        let cases = [
+            (
+                "zh-CN",
+                r#"<html lang="zh-CN">"#,
+                "工程自动诊断结论",
+                "前轴左右压升不对称",
+                "FL (左前)",
+                "胎压 (bar)",
+                "胎温 (°C)",
+                "赛事轮胎工程报告",
+            ),
+            (
+                "en-US",
+                r#"<html lang="en-US">"#,
+                "Automated Engineering Diagnostics",
+                "Front axle pressure-gain asymmetry",
+                "FL (Front Left)",
+                "Pressure (bar)",
+                "Tyre Temp (°C)",
+                "Motorsport Tyre Engineering Report",
+            ),
+            (
+                "ja-JP",
+                r#"<html lang="ja-JP">"#,
+                "エンジニアリング自動診断",
+                "フロントアクスル左右の昇圧非対称",
+                "FL (左フロント)",
+                "内圧 (bar)",
+                "タイヤ温度 (°C)",
+                "モータースポーツ タイヤエンジニアリングレポート",
+            ),
+            (
+                "de-DE",
+                r#"<html lang="de-DE">"#,
+                "Automatisierte Ingenieursdiagnose",
+                "Asymmetrie beim Druckaufbau der Vorderachse",
+                "FL (Vorne Links)",
+                "Druck (bar)",
+                "Reifentemp. (°C)",
+                "Motorsport-Reifen-Ingenieursbericht",
+            ),
+        ];
+
+        for (
+            locale,
+            expected_lang,
+            expected_diag_heading,
+            expected_diag_text,
+            expected_wheel,
+            expected_y_pressure,
+            expected_y_temp,
+            expected_default_title,
+        ) in cases
+        {
+            let preview = generate_event_report_db(
+                &conn,
+                &ReportFilter {
+                    event_title: "".to_string(),
+                    start_date: None,
+                    end_date: None,
+                    track_name: None,
+                    tyre_set_code: "Set #Locale".to_string(),
+                    ref_ambient_temp_c: 26.0,
+                    engineer_summary: "".to_string(),
+                    locale: Some(locale.to_string()),
+                },
+            )
+            .expect("generate localized report");
+
+            assert!(preview.summary.event_title.contains(expected_default_title));
+            assert!(preview
+                .summary
+                .diagnostics
+                .iter()
+                .any(|d| d.contains(expected_diag_text)));
+
+            assert!(preview.html.contains(expected_lang));
+            assert!(preview.html.contains("@page"));
+            assert_eq!(preview.html.matches("<svg ").count(), 2);
+            assert!(preview.html.contains(expected_diag_heading));
+            assert!(preview.html.contains(expected_wheel));
+            assert!(preview.html.contains(expected_y_pressure));
+            assert!(preview.html.contains(expected_y_temp));
+
+            assert!(!preview.html.to_ascii_lowercase().contains("psi"));
+            assert!(!preview.html.contains("°F"));
+            for d in &preview.summary.diagnostics {
+                assert!(!d.to_ascii_lowercase().contains("psi"));
+                assert!(!d.contains("°F"));
+            }
+        }
+
+        // Empty filter fallback localization check in en-US
+        let empty_en = generate_event_report_db(
+            &conn,
+            &ReportFilter {
+                event_title: "".to_string(),
+                start_date: None,
+                end_date: None,
+                track_name: None,
+                tyre_set_code: "Set #NonExistent".to_string(),
+                ref_ambient_temp_c: 25.0,
+                engineer_summary: "".to_string(),
+                locale: Some("en-US".to_string()),
+            },
+        )
+        .expect("empty en-US report");
+        assert_eq!(empty_en.summary.track_name, "All Tracks");
+        assert_eq!(empty_en.summary.date_range, "No Records");
+        assert_eq!(empty_en.summary.tyre_compound, "Unspecified Compound");
+        assert!(empty_en.html.contains("No heat cycle pressure trend data available"));
+        assert!(empty_en.html.contains("No O-M-I tread temperature records available"));
     }
 }

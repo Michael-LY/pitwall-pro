@@ -1,4 +1,5 @@
 import React from "react";
+import { useI18n } from "../i18n";
 import type { FourWheelValues, WheelId } from "../types/telemetry";
 
 export type ChassisWheelStatus = "optimal" | "warning" | "danger" | "idle";
@@ -17,7 +18,6 @@ export interface CarChassisSvgProps {
 
 interface WheelPlacement {
   id: WheelId;
-  label: string;
   x: number;
   y: number;
   w: number;
@@ -26,10 +26,10 @@ interface WheelPlacement {
 }
 
 const WHEEL_PLACEMENTS: WheelPlacement[] = [
-  { id: "fl", label: "FL", x: 18, y: 74, w: 36, h: 68, side: "left" },
-  { id: "fr", label: "FR", x: 206, y: 74, w: 36, h: 68, side: "right" },
-  { id: "rl", label: "RL", x: 14, y: 274, w: 40, h: 74, side: "left" },
-  { id: "rr", label: "RR", x: 206, y: 274, w: 40, h: 74, side: "right" },
+  { id: "fl", x: 18, y: 74, w: 36, h: 68, side: "left" },
+  { id: "fr", x: 206, y: 74, w: 36, h: 68, side: "right" },
+  { id: "rl", x: 14, y: 274, w: 40, h: 74, side: "left" },
+  { id: "rr", x: 206, y: 274, w: 40, h: 74, side: "right" },
 ];
 
 function resolveStrokeColor(
@@ -73,13 +73,15 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
   onSelectWheel,
   wheels,
 }) => {
+  const { dict } = useI18n();
+
   return (
     <div className="relative flex items-center justify-center select-none">
       <svg
         viewBox="0 0 260 420"
         className="w-full max-w-[230px] h-auto drop-shadow-[0_0_24px_rgba(6,182,212,0.08)]"
         role="img"
-        aria-label="四轮底盘交互示意图"
+        aria-label={dict.chassis.ariaLabel}
       >
         <defs>
           <filter id="amberGlow" x="-40%" y="-40%" width="180%" height="180%">
@@ -311,13 +313,25 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
           const cx = wp.x + wp.w / 2;
           const cy = wp.y + wp.h / 2;
 
+          const wheelMeta = dict.common.wheels[wp.id];
+
           return (
             <g
               key={wp.id}
               onClick={() => onSelectWheel(wp.id)}
               className="cursor-pointer group"
               filter={isSelected ? "url(#amberGlow)" : "url(#statusGlow)"}
+              role="button"
+              tabIndex={0}
+              aria-label={`${wheelMeta.code} - ${wheelMeta.full}`}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectWheel(wp.id);
+                }
+              }}
             >
+              <title>{`${wheelMeta.code} · ${wheelMeta.full}`}</title>
               {/* Outer selection halo */}
               {isSelected && (
                 <rect
@@ -385,7 +399,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
                 fontWeight="700"
                 fontFamily="monospace"
               >
-                {wp.label}
+                {wheelMeta.code}
               </text>
 
               {/* Live cold/hot mini bar badge inside wheel */}
@@ -422,7 +436,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
           fontFamily="monospace"
           letterSpacing="2"
         >
-          FRONT ▲
+          {dict.chassis.frontLabel}
         </text>
         <text
           x="130"
@@ -433,7 +447,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
           fontFamily="monospace"
           letterSpacing="2"
         >
-          REAR
+          {dict.chassis.rearLabel}
         </text>
       </svg>
     </div>

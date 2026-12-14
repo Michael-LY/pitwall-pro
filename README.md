@@ -28,6 +28,19 @@
   - Interactive Recharts visualizations for cold/hot pressure (`bar`), target pressure window bands, `ΔP` (`bar`), ambient/track temperature (`°C`), OLS temperature-pressure slope, and a built-in 6-session demo data generator.
 - **A4 Engineering Report Export (HTML/SVG & Print PDF)**
   - Live A4 print preview and standalone `.html` export containing 4-wheel KPI statistics, next-start cold pressure recommendations (with ambient temperature normalization), automated axle-asymmetry and O-M-I diagnostics, and two inline vector `<svg>` charts.
+- **Multi-Language Support (`zh-CN`, `en-US`, `ja-JP`, `de-DE`)**
+  - Built-in Simplified Chinese (`zh-CN`), English (`en-US`), Japanese (`ja-JP`), and German (`de-DE`) UI localization via the top-bar language switcher, persisted across `localStorage` and `workbench_state.json`.
+  - Localized 36-column UTF-8 BOM `.csv` export headers and localized A4 HTML/SVG + Print PDF engineering reports.
+  - Strict metrology enforcement across every locale: pressures are always rendered in **`bar`** (`2` decimals, `±0.01 bar` steppers; `P_atm` in `bar`) and temperatures in **`°C`** (never `psi` or `°F`).
+
+### Adding a New Language
+
+Contributors can add an additional UI locale under `src/i18n/locales/`:
+
+1. Add the new locale code to `LocaleCode` in `src/types/telemetry.ts`.
+2. Create `src/i18n/locales/<locale>.ts` implementing `TranslationSchema` (from `src/i18n/types.ts`), preserving `bar` and `°C` units in all strings.
+3. Register the new locale metadata (`LOCALE_OPTIONS`), translation dictionary (`TRANSLATIONS`), and `normalizeLocale` mapping in `src/i18n/index.ts`.
+4. Add corresponding localized CSV headers (`src-tauri/src/db.rs`) and A4 report templates (`src-tauri/src/report.rs`), then run `npx tsc --noEmit` and `cargo test`.
 
 ---
 

@@ -12,6 +12,7 @@ import {
   getTyreSetsSummary,
   previewEventReport,
 } from "../api/tauri";
+import { useI18n } from "../i18n";
 import type {
   EventReportPreview,
   ReportFilter,
@@ -35,10 +36,14 @@ export function ReportExportModal({
   onClose,
   onNotify,
 }: ReportExportModalProps) {
+  const { dict, fmt, locale } = useI18n();
   const iframeRef = useRef<HTMLIFrameElement | null>(null);
+  const isTitleDirtyRef = useRef<boolean>(false);
+  const prevLocaleRef = useRef(locale);
+  const wasOpenRef = useRef<boolean>(false);
 
   const [tyreSets, setTyreSets] = useState<TyreSetSummary[]>([]);
-  const [eventTitle, setEventTitle] = useState<string>("赛事轮胎工程总结报告");
+  const [eventTitle, setEventTitle] = useState<string>(dict.reportModal.defaultEventTitle);
   const [tyreSetCode, setTyreSetCode] = useState<string>(activeSetCode || "SET-01");
   const [trackName, setTrackName] = useState<string>("");
   const [startDate, setStartDate] = useState<string>("");
@@ -53,7 +58,10 @@ export function ReportExportModal({
 
   const buildFilter = useCallback(
     (overrides?: Partial<ReportFilter>): ReportFilter => ({
-      eventTitle: (overrides?.eventTitle ?? eventTitle).trim() || "赛事轮胎工程总结报告",
+      locale: overrides?.locale ?? locale,
+      eventTitle:
+        (overrides?.eventTitle ?? eventTitle).trim() ||
+        dict.reportModal.defaultEventTitle,
       tyreSetCode: (overrides?.tyreSetCode ?? tyreSetCode).trim() || "SET-01",
       trackName:
         overrides?.trackName !== undefined
@@ -74,6 +82,8 @@ export function ReportExportModal({
           : engineerSummary.trim(),
     }),
     [
+      locale,
+      dict.reportModal.defaultEventTitle,
       eventTitle,
       tyreSetCode,
       trackName,
@@ -94,43 +104,67 @@ export function ReportExportModal({
       } catch (err) {
         const msg = err instanceof Error ? err.message : String(err);
         setErrorMsg(msg);
-        onNotify("error", `生成赛后报告预览失败: ${msg}`);
+        onNotify("error", fmt(dict.toasts.reportPreviewFailed, { err: msg }));
       } finally {
         setLoading(false);
       }
     },
-    [onNotify]
+    [onNotify, dict.toasts.reportPreviewFailed, fmt]
   );
 
   useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      prevLocaleRef.current = locale;
+      isTitleDirtyRef.current = false;
+
+      const initSetCode = activeSetCode || "SET-01";
+      const initFilter: ReportFilter = {
+        locale,
+        eventTitle: dict.reportModal.defaultEventTitle,
+        tyreSetCode: initSetCode,
+        trackName: null,
+        startDate: null,
+        endDate: null,
+        refAmbientTempC: 25.0,
+        engineerSummary: "",
+      };
+
+      setEventTitle(initFilter.eventTitle);
+      setTyreSetCode(initSetCode);
+      setTrackName("");
+      setStartDate("");
+      setEndDate("");
+      setRefAmbientTempC(25.0);
+      setEngineerSummary("");
+      setErrorMsg(null);
+
+      void getTyreSetsSummary()
+        .then((sets) => setTyreSets(sets))
+        .catch(() => {
+          // Non-fatal: user can still type tyreSetCode manually
+        });
+      void fetchPreview(initFilter);
+    }
+  }, [isOpen, activeSetCode, locale, dict.reportModal.defaultEventTitle, fetchPreview]);
+
+  useEffect(() => {
     if (!isOpen) return;
-    const initSetCode = activeSetCode || "SET-01";
-    const initFilter: ReportFilter = {
-      eventTitle: "赛事轮胎工程总结报告",
-      tyreSetCode: initSetCode,
-      trackName: null,
-      startDate: null,
-      endDate: null,
-      refAmbientTempC: 25.0,
-      engineerSummary: "",
-    };
+    if (prevLocaleRef.current === locale) return;
+    prevLocaleRef.current = locale;
 
-    setEventTitle(initFilter.eventTitle);
-    setTyreSetCode(initSetCode);
-    setTrackName("");
-    setStartDate("");
-    setEndDate("");
-    setRefAmbientTempC(25.0);
-    setEngineerSummary("");
-    setErrorMsg(null);
-
-    void getTyreSetsSummary()
-      .then((sets) => setTyreSets(sets))
-      .catch(() => {
-        // Non-fatal: user can still type tyreSetCode manually
-      });
-    void fetchPreview(initFilter);
-  }, [isOpen, activeSetCode, fetchPreview]);
+    const nextTitle = isTitleDirtyRef.current
+      ? eventTitle
+      : dict.reportModal.defaultEventTitle;
+    if (!isTitleDirtyRef.current) {
+      setEventTitle(nextTitle);
+    }
+    void fetchPreview(buildFilter({ locale, eventTitle: nextTitle }));
+  }, [isOpen, locale, dict.reportModal.defaultEventTitle, eventTitle, buildFilter, fetchPreview]);
 
   const setOptions = useMemo(() => {
     const codes = new Set<string>();
@@ -149,7 +183,7 @@ export function ReportExportModal({
   const handlePrintPdf = () => {
     const win = iframeRef.current?.contentWindow;
     if (!win) {
-      onNotify("error", "报告预览尚未就绪，请先刷新预览");
+      onNotify("error", dict.toasts.reportPreviewNotReady);
       return;
     }
     win.focus();
@@ -169,10 +203,10 @@ export function ReportExportModal({
         return;
       }
       await exportEventReportHtml(buildFilter(), filePath);
-      onNotify("success", "已成功保存赛后工程报告 HTML 文件");
+      onNotify("success", dict.toasts.savedReportHtml);
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      onNotify("error", `保存 HTML 报告失败: ${msg}`);
+      onNotify("error", fmt(dict.toasts.saveReportHtmlFailed, { err: msg }));
     } finally {
       setExportingHtml(false);
     }
@@ -187,10 +221,10 @@ export function ReportExportModal({
             <FileText className="w-5 h-5 text-amber-400" />
             <div>
               <h2 className="text-sm font-semibold text-slate-100">
-                赛后轮胎工程报告生成器 / EVENT REPORT STUDIO
+                {dict.reportModal.title}
               </h2>
               <p className="text-[11px] text-slate-400">
-                纯矢量 SVG 趋势与 O-M-I 热力分析 · 严格 A4 排版 (bar / °C)
+                {dict.reportModal.subtitle}
               </p>
             </div>
           </div>
@@ -209,19 +243,24 @@ export function ReportExportModal({
           <aside className="lg:col-span-4 border-b lg:border-b-0 lg:border-r border-[#1F2937] p-4 overflow-y-auto space-y-3.5 bg-carbon-900/50">
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                报告主标题 (Event Title)
+                {dict.reportModal.eventTitleLabel}
               </label>
               <input
                 type="text"
                 value={eventTitle}
-                onChange={(e) => setEventTitle(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  isTitleDirtyRef.current =
+                    val.trim() !== "" && val !== dict.reportModal.defaultEventTitle;
+                  setEventTitle(val);
+                }}
                 className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
               />
             </div>
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                目标胎套编号 (Tyre Set Code)
+                {dict.reportModal.tyreSetLabel}
               </label>
               <div className="flex gap-2">
                 <input
@@ -260,7 +299,7 @@ export function ReportExportModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] text-slate-400">
-                  赛道过滤 (留空=全部赛道)
+                  {dict.reportModal.trackFilterLabel}
                 </label>
                 {activeTrackName && (
                   <button
@@ -273,8 +312,8 @@ export function ReportExportModal({
                     className="text-[10px] text-cyan-400 hover:underline"
                   >
                     {trackName === activeTrackName
-                      ? "切换为全部赛道"
-                      : `填入: ${activeTrackName}`}
+                      ? dict.reportModal.switchToAllTracks
+                      : fmt(dict.reportModal.fillTrack, { track: activeTrackName })}
                   </button>
                 )}
               </div>
@@ -282,7 +321,7 @@ export function ReportExportModal({
                 type="text"
                 value={trackName}
                 onChange={(e) => setTrackName(e.target.value)}
-                placeholder="全部赛道"
+                placeholder={dict.reportModal.allTracksPlaceholder}
                 className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
               />
             </div>
@@ -290,7 +329,7 @@ export function ReportExportModal({
             <div className="grid grid-cols-2 gap-2.5">
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  起始日期
+                  {dict.reportModal.startDateLabel}
                 </label>
                 <input
                   type="date"
@@ -301,7 +340,7 @@ export function ReportExportModal({
               </div>
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  结束日期
+                  {dict.reportModal.endDateLabel}
                 </label>
                 <input
                   type="date"
@@ -315,14 +354,16 @@ export function ReportExportModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="text-[11px] text-slate-400">
-                  下次发车参考气温 (°C)
+                  {dict.reportModal.refAmbientTempLabel}
                 </label>
                 <button
                   type="button"
                   onClick={() => setRefAmbientTempC(Number(ambientTempC.toFixed(1)))}
                   className="text-[10px] font-mono text-cyan-400 hover:underline"
                 >
-                  使用当前气温 ({ambientTempC.toFixed(1)}°C)
+                  {fmt(dict.reportModal.useCurrentTemp, {
+                    temp: ambientTempC.toFixed(1),
+                  })}
                 </button>
               </div>
               <input
@@ -336,13 +377,13 @@ export function ReportExportModal({
 
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                工程师赛后评述 (Engineer Summary)
+                {dict.reportModal.engineerSummaryLabel}
               </label>
               <textarea
                 rows={4}
                 value={engineerSummary}
                 onChange={(e) => setEngineerSummary(e.target.value)}
-                placeholder="填写本周末轮胎工况综述、下一步冷胎压设定建议、倾角调整方向等..."
+                placeholder={dict.reportModal.engineerSummaryPlaceholder}
                 className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-2 text-xs text-slate-100 outline-none resize-none"
               />
             </div>
@@ -356,38 +397,52 @@ export function ReportExportModal({
               <RefreshCw
                 className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`}
               />
-              {loading ? "正在渲染报告..." : "刷新预览"}
+              {loading
+                ? dict.reportModal.refreshingBtn
+                : dict.reportModal.refreshPreviewBtn}
             </button>
 
             {/* Quick Summary Box */}
             {preview?.summary && (
               <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3 space-y-1.5 text-[11px]">
                 <div className="font-mono uppercase tracking-wider text-slate-400 mb-1">
-                  报告统计摘要
+                  {dict.reportModal.summaryBoxTitle}
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">有效节次 / HC</span>
+                  <span className="text-slate-400">
+                    {dict.reportModal.summarySessionsHc}
+                  </span>
                   <span className="font-mono tabular-nums text-slate-200">
-                    {preview.summary.sessionCount} 节 / {preview.summary.heatCycles} HC
+                    {fmt(dict.reportModal.summarySessionsValue, {
+                      sessions: preview.summary.sessionCount,
+                      hc: preview.summary.heatCycles,
+                    })}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">窗口命中率</span>
+                  <span className="text-slate-400">
+                    {dict.reportModal.summaryHitRate}
+                  </span>
                   <span className="font-mono tabular-nums text-emerald-400">
                     {preview.summary.overallHitRatePct.toFixed(1)} %
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">平均压升 ΔP</span>
+                  <span className="text-slate-400">
+                    {dict.reportModal.summaryAvgDeltaP}
+                  </span>
                   <span className="font-mono tabular-nums text-cyan-300">
-                    +{preview.summary.avgDeltaPBar.toFixed(2)} bar
+                    +{preview.summary.avgDeltaPBar.toFixed(2)} {dict.common.units.bar}
                   </span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">平均环境 / 赛道</span>
+                  <span className="text-slate-400">
+                    {dict.reportModal.summaryAvgTemps}
+                  </span>
                   <span className="font-mono tabular-nums text-amber-300">
                     {preview.summary.avgAmbientTempC.toFixed(1)} /{" "}
-                    {preview.summary.avgTrackTempC.toFixed(1)} °C
+                    {preview.summary.avgTrackTempC.toFixed(1)}{" "}
+                    {dict.common.units.celsius}
                   </span>
                 </div>
               </div>
@@ -399,7 +454,7 @@ export function ReportExportModal({
             {errorMsg ? (
               <div className="flex-1 flex flex-col items-center justify-center bg-[#121721] border border-[#1F2937] rounded-lg p-6 text-center">
                 <p className="text-sm text-red-400 font-medium mb-2">
-                  无法生成报告预览
+                  {dict.reportModal.previewErrorTitle}
                 </p>
                 <p className="text-xs text-slate-400 max-w-md mb-4 font-mono">
                   {errorMsg}
@@ -409,7 +464,7 @@ export function ReportExportModal({
                   onClick={handleRefreshPreview}
                   className="text-xs px-3 py-1.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25"
                 >
-                  重试渲染
+                  {dict.reportModal.retryBtn}
                 </button>
               </div>
             ) : (
@@ -417,7 +472,7 @@ export function ReportExportModal({
                 <div className="w-full max-w-[820px] h-full bg-white rounded-md shadow-2xl overflow-hidden border border-slate-700">
                   <iframe
                     ref={iframeRef}
-                    title="PitWall Pro Event Report Preview"
+                    title={dict.reportModal.iframeTitle}
                     srcDoc={preview?.html ?? ""}
                     className="w-full h-full border-0 bg-white"
                   />
@@ -430,7 +485,7 @@ export function ReportExportModal({
         {/* Bottom Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-[#1F2937] bg-carbon-900/70 shrink-0">
           <span className="text-[11px] text-slate-400">
-            提示：点击「导出 / 打印 A4 PDF」可在系统打印对话框中选择“另存为 PDF”，保留全部矢量图表。
+            {dict.reportModal.footerHint}
           </span>
           <div className="flex items-center gap-2.5">
             <button
@@ -438,7 +493,7 @@ export function ReportExportModal({
               onClick={onClose}
               className="px-3.5 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white transition-colors"
             >
-              关闭
+              {dict.reportModal.closeBtn}
             </button>
             <button
               type="button"
@@ -447,7 +502,9 @@ export function ReportExportModal({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/25 disabled:opacity-50 transition-colors"
             >
               <FileCode2 className="w-3.5 h-3.5" />
-              {exportingHtml ? "保存中..." : "保存 HTML 文件"}
+              {exportingHtml
+                ? dict.reportModal.savingHtmlBtn
+                : dict.reportModal.saveHtmlBtn}
             </button>
             <button
               type="button"
@@ -456,7 +513,7 @@ export function ReportExportModal({
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
             >
               <Printer className="w-3.5 h-3.5" />
-              导出 / 打印 A4 PDF
+              {dict.reportModal.printPdfBtn}
             </button>
           </div>
         </div>

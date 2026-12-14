@@ -96,6 +96,8 @@ pub struct LogQueryFilter {
     pub start_date: Option<String>,
     pub end_date: Option<String>,
     pub keyword: Option<String>,
+    #[serde(default)]
+    pub locale: Option<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -556,52 +558,147 @@ fn push_wheel_csv_cells(cells: &mut Vec<String>, w: &WheelMeasurement) {
     cells.push(fmt_opt_num(w.temp_o, 1));
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum CsvLocale {
+    ZhCn,
+    EnUs,
+    JaJp,
+    DeDe,
+}
+
+impl CsvLocale {
+    fn from_opt(locale: Option<&str>) -> Self {
+        let lower = locale.unwrap_or("").trim().to_ascii_lowercase();
+        if lower.starts_with("en") {
+            Self::EnUs
+        } else if lower.starts_with("ja") {
+            Self::JaJp
+        } else if lower.starts_with("de") {
+            Self::DeDe
+        } else {
+            Self::ZhCn
+        }
+    }
+
+    fn headers(self) -> Vec<String> {
+        let mut h: Vec<String> = match self {
+            Self::ZhCn => vec![
+                "ID",
+                "日期",
+                "时间",
+                "赛道",
+                "节次",
+                "阶段",
+                "轮胎编号",
+                "轮胎配方",
+                "环境温度(°C)",
+                "赛道温度(°C)",
+                "大气压(bar)",
+            ],
+            Self::EnUs => vec![
+                "ID",
+                "Date",
+                "Time",
+                "Track",
+                "Session",
+                "Stage",
+                "Tyre Set Code",
+                "Compound",
+                "Ambient Temp (°C)",
+                "Track Temp (°C)",
+                "Atm Pressure (bar)",
+            ],
+            Self::JaJp => vec![
+                "ID",
+                "日付",
+                "時刻",
+                "サーキット",
+                "セッション",
+                "ステージ",
+                "タイヤセット番号",
+                "コンパウンド",
+                "外気温(°C)",
+                "路面温度(°C)",
+                "大気圧(bar)",
+            ],
+            Self::DeDe => vec![
+                "ID",
+                "Datum",
+                "Uhrzeit",
+                "Strecke",
+                "Session",
+                "Phase",
+                "Reifensatz-Code",
+                "Mischung",
+                "Umgebungstemp. (°C)",
+                "Streckentemp. (°C)",
+                "Luftdruck (bar)",
+            ],
+        }
+        .into_iter()
+        .map(str::to_string)
+        .collect();
+
+        for wheel in ["FL", "FR", "RL", "RR"] {
+            match self {
+                Self::ZhCn => {
+                    h.push(format!("{wheel}冷压(bar)"));
+                    h.push(format!("{wheel}目标热压(bar)"));
+                    h.push(format!("{wheel}实际热压(bar)"));
+                    h.push(format!("{wheel}内温(°C)"));
+                    h.push(format!("{wheel}中温(°C)"));
+                    h.push(format!("{wheel}外温(°C)"));
+                }
+                Self::EnUs => {
+                    h.push(format!("{wheel} Cold (bar)"));
+                    h.push(format!("{wheel} Hot Target (bar)"));
+                    h.push(format!("{wheel} Hot Actual (bar)"));
+                    h.push(format!("{wheel} Temp I (°C)"));
+                    h.push(format!("{wheel} Temp M (°C)"));
+                    h.push(format!("{wheel} Temp O (°C)"));
+                }
+                Self::JaJp => {
+                    h.push(format!("{wheel}冷間圧(bar)"));
+                    h.push(format!("{wheel}目標温間圧(bar)"));
+                    h.push(format!("{wheel}実測温間圧(bar)"));
+                    h.push(format!("{wheel}内温(°C)"));
+                    h.push(format!("{wheel}中温(°C)"));
+                    h.push(format!("{wheel}外温(°C)"));
+                }
+                Self::DeDe => {
+                    h.push(format!("{wheel} Kalt (bar)"));
+                    h.push(format!("{wheel} Ziel Heiß (bar)"));
+                    h.push(format!("{wheel} Ist Heiß (bar)"));
+                    h.push(format!("{wheel} Temp I (°C)"));
+                    h.push(format!("{wheel} Temp M (°C)"));
+                    h.push(format!("{wheel} Temp O (°C)"));
+                }
+            }
+        }
+
+        h.push(
+            match self {
+                Self::ZhCn => "备注",
+                Self::EnUs => "Notes",
+                Self::JaJp => "備考",
+                Self::DeDe => "Notizen",
+            }
+            .to_string(),
+        );
+        h
+    }
+}
+
 pub fn export_logs_csv_to_path(
     conn: &Connection,
     filter: &LogQueryFilter,
     file_path: &Path,
 ) -> Result<usize, String> {
     let logs = query_measurement_logs_db(conn, filter)?;
+    let locale = CsvLocale::from_opt(filter.locale.as_deref());
 
     let mut out = String::from("\u{FEFF}");
-    let headers = [
-        "ID",
-        "日期",
-        "时间",
-        "赛道",
-        "节次",
-        "阶段",
-        "轮胎编号",
-        "轮胎配方",
-        "环境温度(°C)",
-        "赛道温度(°C)",
-        "大气压(bar)",
-        "FL冷压(bar)",
-        "FL目标热压(bar)",
-        "FL实际热压(bar)",
-        "FL内温(°C)",
-        "FL中温(°C)",
-        "FL外温(°C)",
-        "FR冷压(bar)",
-        "FR目标热压(bar)",
-        "FR实际热压(bar)",
-        "FR内温(°C)",
-        "FR中温(°C)",
-        "FR外温(°C)",
-        "RL冷压(bar)",
-        "RL目标热压(bar)",
-        "RL实际热压(bar)",
-        "RL内温(°C)",
-        "RL中温(°C)",
-        "RL外温(°C)",
-        "RR冷压(bar)",
-        "RR目标热压(bar)",
-        "RR实际热压(bar)",
-        "RR内温(°C)",
-        "RR中温(°C)",
-        "RR外温(°C)",
-        "备注",
-    ];
+    let headers = locale.headers();
     out.push_str(&headers.join(","));
     out.push_str("\r\n");
 
@@ -799,5 +896,70 @@ mod tests {
         delete_measurement_log_db(&conn, log1.id).expect("delete log1");
         let remaining = query_measurement_logs_db(&conn, &LogQueryFilter::default()).unwrap();
         assert_eq!(remaining.len(), 1);
+    }
+
+    #[test]
+    fn test_csv_export_localized_headers_bom_and_si_units() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        save_measurement_log_db(
+            &conn,
+            sample_log(
+                "2026-05-01",
+                "09:00",
+                "FP1",
+                MeasurementStage::ColdSet,
+                "Set #I18N",
+                "SI units check",
+            ),
+        )
+        .expect("save log");
+
+        let csv_path = std::env::temp_dir()
+            .join(format!("pitwall_export_i18n_test_{}.csv", std::process::id()));
+
+        let en_filter = LogQueryFilter {
+            locale: Some("en-US".to_string()),
+            ..Default::default()
+        };
+        let count = export_logs_csv_to_path(&conn, &en_filter, &csv_path).expect("export en-US csv");
+        assert_eq!(count, 1);
+
+        let bytes = fs::read(&csv_path).expect("read en-US csv");
+        assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
+        let content = std::str::from_utf8(&bytes[3..]).expect("utf8 csv");
+        let header_line = content.lines().next().expect("header line");
+        assert!(header_line.contains("Tyre Set Code"));
+        assert!(header_line.contains("Ambient Temp (°C)"));
+        assert!(header_line.contains("FL Cold (bar)"));
+        assert!(header_line.contains("Notes"));
+        assert_eq!(header_line.split(',').count(), 36);
+
+        let lower = content.to_ascii_lowercase();
+        assert!(!lower.contains("psi"));
+        assert!(!content.contains("°F"));
+
+        for (loc, expected_col) in [
+            ("ja-JP", "サーキット"),
+            ("de-DE", "Reifensatz-Code"),
+            ("zh-CN", "轮胎编号"),
+        ] {
+            let filter = LogQueryFilter {
+                locale: Some(loc.to_string()),
+                ..Default::default()
+            };
+            export_logs_csv_to_path(&conn, &filter, &csv_path).expect("export localized csv");
+            let loc_bytes = fs::read(&csv_path).expect("read localized csv");
+            assert_eq!(&loc_bytes[..3], &[0xEF, 0xBB, 0xBF]);
+            let loc_text = std::str::from_utf8(&loc_bytes[3..]).expect("utf8");
+            let loc_header = loc_text.lines().next().expect("header");
+            assert!(loc_header.contains(expected_col));
+            assert_eq!(loc_header.split(',').count(), 36);
+            assert!(!loc_text.to_ascii_lowercase().contains("psi"));
+            assert!(!loc_text.contains("°F"));
+        }
+
+        let _ = fs::remove_file(&csv_path);
     }
 }

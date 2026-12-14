@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { ClipboardCheck, X } from "lucide-react";
 import { saveMeasurementLog } from "../api/tauri";
+import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
   MeasurementLog,
@@ -32,18 +33,8 @@ const SESSION_CAPSULES = [
   "Track Day",
 ];
 
-const STAGES: { id: MeasurementStage; label: string; desc: string }[] = [
-  { id: "COLD_SET", label: "COLD_SET", desc: "发车前冷态设定" },
-  { id: "HOT_PIT_IN", label: "HOT_PIT_IN", desc: "进站热测记录" },
-  { id: "POST_BLEED", label: "POST_BLEED", desc: "放气/补气修正后" },
-];
-
-const WHEEL_LIST: { id: WheelId; label: string }[] = [
-  { id: "fl", label: "FL 左前" },
-  { id: "fr", label: "FR 右前" },
-  { id: "rl", label: "RL 左后" },
-  { id: "rr", label: "RR 右后" },
-];
+const STAGE_IDS: MeasurementStage[] = ["COLD_SET", "HOT_PIT_IN", "POST_BLEED"];
+const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
 function getLocalDateStr(): string {
   const now = new Date();
@@ -93,6 +84,7 @@ export function RecordLogModal({
   onSaved,
   onNotify,
 }: RecordLogModalProps) {
+  const { dict, fmt, presetName } = useI18n();
   const [logDate, setLogDate] = useState<string>("");
   const [logTime, setLogTime] = useState<string>("");
   const [stage, setStage] = useState<MeasurementStage>("COLD_SET");
@@ -118,7 +110,7 @@ export function RecordLogModal({
     setSessionName("FP1");
     setTrackName(workbench.trackName || "");
     setTyreSetCode(workbench.tyreSetCode || "SET-01");
-    setTyreCompound(activePreset.name);
+    setTyreCompound(presetName(activePreset));
     setAmbientTempC(Number(workbench.ambientTempC.toFixed(1)));
     setTrackTempC(Number(workbench.trackTempC.toFixed(1)));
     setAtmPressureBar(Number(workbench.atmPressureBar.toFixed(3)));
@@ -183,15 +175,15 @@ export function RecordLogModal({
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!trackName.trim()) {
-      onNotify("error", "请填写赛道名称");
+      onNotify("error", dict.toasts.trackRequired);
       return;
     }
     if (!tyreSetCode.trim()) {
-      onNotify("error", "请填写胎套编号 (Set Code)");
+      onNotify("error", dict.toasts.setCodeRequired);
       return;
     }
     if (!sessionName.trim()) {
-      onNotify("error", "请填写或选择节次名称 (Session)");
+      onNotify("error", dict.toasts.sessionRequired);
       return;
     }
 
@@ -202,7 +194,7 @@ export function RecordLogModal({
       sessionName: sessionName.trim(),
       stage,
       tyreSetCode: tyreSetCode.trim(),
-      tyreCompound: tyreCompound.trim() || activePreset.name,
+      tyreCompound: tyreCompound.trim() || presetName(activePreset),
       ambientTempC,
       trackTempC,
       atmPressureBar,
@@ -216,12 +208,19 @@ export function RecordLogModal({
     setSaving(true);
     try {
       const saved = await saveMeasurementLog(payload);
-      onNotify("success", `已保存测量记录 #${saved.id} (${saved.sessionName} · ${saved.stage})`);
+      onNotify(
+        "success",
+        fmt(dict.toasts.savedRecord, {
+          id: saved.id,
+          session: saved.sessionName,
+          stage: saved.stage,
+        })
+      );
       onSaved(saved);
       onClose();
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      onNotify("error", `保存测量记录失败: ${msg}`);
+      onNotify("error", fmt(dict.toasts.saveRecordFailed, { err: msg }));
     } finally {
       setSaving(false);
     }
@@ -236,11 +235,10 @@ export function RecordLogModal({
             <ClipboardCheck className="w-5 h-5 text-amber-400" />
             <div>
               <h2 className="text-sm font-semibold text-slate-100">
-                记录进站遥测日志 / RECORD TELEMETRY LOG
+                {dict.recordModal.title}
               </h2>
               <p className="text-[11px] text-slate-400">
-                所有胎压单位严格为 <span className="font-mono text-cyan-300">bar</span>，温度为{" "}
-                <span className="font-mono text-amber-300">°C</span>
+                {dict.recordModal.subtitle}
               </p>
             </div>
           </div>
@@ -259,28 +257,29 @@ export function RecordLogModal({
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                测量阶段 / STAGE
+                {dict.recordModal.stageLabel}
               </label>
               <div className="grid grid-cols-3 gap-2">
-                {STAGES.map((st) => {
-                  const active = stage === st.id;
+                {STAGE_IDS.map((stageId) => {
+                  const st = dict.common.stages[stageId];
+                  const active = stage === stageId;
                   return (
                     <button
-                      key={st.id}
+                      key={stageId}
                       type="button"
-                      onClick={() => handleStageSwitch(st.id)}
+                      onClick={() => handleStageSwitch(stageId)}
                       className={`p-2 rounded border text-left transition-all ${
                         active
-                          ? st.id === "COLD_SET"
+                          ? stageId === "COLD_SET"
                             ? "bg-cyan-500/15 border-cyan-500 text-cyan-300"
-                            : st.id === "HOT_PIT_IN"
+                            : stageId === "HOT_PIT_IN"
                               ? "bg-amber-500/15 border-amber-500 text-amber-300"
                               : "bg-emerald-500/15 border-emerald-500 text-emerald-300"
                           : "bg-carbon-900 border-[#1F2937] text-slate-300 hover:border-slate-600"
                       }`}
                     >
                       <div className="text-[11px] font-mono font-bold">
-                        {st.label}
+                        {st.code}
                       </div>
                       <div className="text-[10px] opacity-80 mt-0.5">
                         {st.desc}
@@ -293,7 +292,7 @@ export function RecordLogModal({
 
             <div>
               <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
-                节次名称 / SESSION
+                {dict.recordModal.sessionLabel}
               </label>
               <div className="flex flex-wrap gap-1.5 mb-2">
                 {SESSION_CAPSULES.map((cap) => (
@@ -315,7 +314,7 @@ export function RecordLogModal({
                 type="text"
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
-                placeholder="自定义节次名称"
+                placeholder={dict.recordModal.sessionPlaceholder}
                 className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-1.5 text-xs font-mono text-slate-100 outline-none"
               />
             </div>
@@ -324,7 +323,9 @@ export function RecordLogModal({
           {/* Metadata & Environment Grid */}
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-carbon-900/70 border border-[#1F2937] rounded-lg p-3.5">
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">日期</label>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                {dict.recordModal.dateLabel}
+              </label>
               <input
                 type="date"
                 value={logDate}
@@ -333,7 +334,9 @@ export function RecordLogModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">时间</label>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                {dict.recordModal.timeLabel}
+              </label>
               <input
                 type="time"
                 value={logTime}
@@ -342,28 +345,34 @@ export function RecordLogModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">赛道名称</label>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                {dict.recordModal.trackLabel}
+              </label>
               <input
                 type="text"
                 value={trackName}
                 onChange={(e) => setTrackName(e.target.value)}
-                placeholder="如 上海国际赛车场"
+                placeholder={dict.recordModal.trackPlaceholder}
                 className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-500"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">胎套编号</label>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                {dict.recordModal.tyreSetLabel}
+              </label>
               <input
                 type="text"
                 value={tyreSetCode}
                 onChange={(e) => setTyreSetCode(e.target.value)}
-                placeholder="如 SET-01"
+                placeholder={dict.recordModal.tyreSetPlaceholder}
                 className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono text-amber-300 outline-none focus:border-amber-500"
               />
             </div>
 
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[11px] text-slate-400 mb-1">轮胎配方</label>
+              <label className="block text-[11px] text-slate-400 mb-1">
+                {dict.recordModal.compoundLabel}
+              </label>
               <input
                 type="text"
                 value={tyreCompound}
@@ -373,7 +382,7 @@ export function RecordLogModal({
             </div>
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                环境气温 (°C)
+                {dict.recordModal.ambientTempLabel}
               </label>
               <input
                 type="number"
@@ -385,7 +394,7 @@ export function RecordLogModal({
             </div>
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                赛道温度 (°C)
+                {dict.recordModal.trackTempLabel}
               </label>
               <input
                 type="number"
@@ -397,7 +406,7 @@ export function RecordLogModal({
             </div>
             <div>
               <label className="block text-[11px] text-slate-400 mb-1">
-                大气压 (bar)
+                {dict.recordModal.atmPressureLabel}
               </label>
               <input
                 type="number"
@@ -413,18 +422,19 @@ export function RecordLogModal({
           <div>
             <div className="flex items-center justify-between mb-2">
               <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                四轮胎压 (bar) 与 O-M-I 胎温 (°C) 矩阵
+                {dict.recordModal.matrixTitle}
               </span>
               {stage === "COLD_SET" && (
                 <span className="text-[11px] text-cyan-400">
-                  COLD_SET 阶段热胎压及胎温默认留空（可按需手动输入）
+                  {dict.recordModal.coldSetHint}
                 </span>
               )}
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
-              {WHEEL_LIST.map(({ id, label }) => {
+              {WHEEL_IDS.map((id) => {
                 const w = wheels[id];
+                const wheelMeta = dict.common.wheels[id];
                 return (
                   <div
                     key={id}
@@ -432,12 +442,12 @@ export function RecordLogModal({
                   >
                     <div className="flex items-center justify-between border-b border-[#1F2937] pb-1.5">
                       <span className="text-xs font-mono font-bold text-slate-200">
-                        {label}
+                        {wheelMeta.code} {wheelMeta.short}
                       </span>
                       {w.hotActualBar !== null && (
                         <span className="text-[11px] font-mono tabular-nums text-cyan-400">
-                          ΔP {(w.hotActualBar - w.coldBar) >= 0 ? "+" : ""}
-                          {(w.hotActualBar - w.coldBar).toFixed(2)} bar
+                          {dict.common.units.deltaP} {(w.hotActualBar - w.coldBar) >= 0 ? "+" : ""}
+                          {(w.hotActualBar - w.coldBar).toFixed(2)} {dict.common.units.bar}
                         </span>
                       )}
                     </div>
@@ -445,7 +455,7 @@ export function RecordLogModal({
                     <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-0.5">
-                          冷胎压 (bar)
+                          {dict.recordModal.coldBarLabel}
                         </label>
                         <input
                           type="number"
@@ -460,7 +470,7 @@ export function RecordLogModal({
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-0.5">
-                          目标热胎压 (bar)
+                          {dict.recordModal.hotTargetBarLabel}
                         </label>
                         <input
                           type="number"
@@ -480,12 +490,12 @@ export function RecordLogModal({
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-0.5">
-                          实测热胎压 (bar)
+                          {dict.recordModal.hotActualBarLabel}
                         </label>
                         <input
                           type="number"
                           step="0.01"
-                          placeholder="留空=未测"
+                          placeholder={dict.recordModal.hotActualPlaceholder}
                           value={w.hotActualBar ?? ""}
                           onChange={(e) =>
                             updateWheelField(
@@ -503,7 +513,7 @@ export function RecordLogModal({
                     <div className="grid grid-cols-3 gap-2">
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-0.5">
-                          内侧 I (°C)
+                          {dict.recordModal.tempILabel}
                         </label>
                         <input
                           type="number"
@@ -518,7 +528,7 @@ export function RecordLogModal({
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-0.5">
-                          胎面中 M (°C)
+                          {dict.recordModal.tempMLabel}
                         </label>
                         <input
                           type="number"
@@ -533,7 +543,7 @@ export function RecordLogModal({
                       </div>
                       <div>
                         <label className="block text-[10px] text-slate-400 mb-0.5">
-                          外侧 O (°C)
+                          {dict.recordModal.tempOLabel}
                         </label>
                         <input
                           type="number"
@@ -556,13 +566,13 @@ export function RecordLogModal({
           {/* Notes */}
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">
-              工程师备注 / 车手反馈 (Notes)
+              {dict.recordModal.notesLabel}
             </label>
             <textarea
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              placeholder="如：T1 入弯前轮咬合良好，第 6 圈起右后轻微转向过度..."
+              placeholder={dict.recordModal.notesPlaceholder}
               className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-2 text-xs text-slate-100 outline-none resize-none"
             />
           </div>
@@ -574,14 +584,14 @@ export function RecordLogModal({
               onClick={onClose}
               className="px-4 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white transition-colors"
             >
-              取消
+              {dict.recordModal.cancelBtn}
             </button>
             <button
               type="submit"
               disabled={saving}
               className="px-5 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
             >
-              {saving ? "保存中..." : "写入遥测数据库"}
+              {saving ? dict.recordModal.savingBtn : dict.recordModal.saveBtn}
             </button>
           </div>
         </form>

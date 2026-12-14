@@ -4,6 +4,7 @@ import {
   deleteCustomTyrePreset,
   upsertCustomTyrePreset,
 } from "../api/tauri";
+import { useI18n } from "../i18n";
 import type { TyrePreset } from "../types/telemetry";
 
 export interface PresetManagerModalProps {
@@ -23,6 +24,7 @@ const PRESET_CATEGORIES = [
   "Time Attack",
   "Karting",
   "Wet",
+  "Other",
 ];
 
 function createBlankDraft(): TyrePreset {
@@ -50,6 +52,7 @@ export function PresetManagerModal({
   onPresetsUpdated,
   onNotify,
 }: PresetManagerModalProps) {
+  const { dict, fmt, presetName, presetNotes, categoryLabel } = useI18n();
   const [selectedId, setSelectedId] = useState<string>(activePresetId);
   const [draft, setDraft] = useState<TyrePreset>(createBlankDraft);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
@@ -92,8 +95,9 @@ export function PresetManagerModal({
     setDraft({
       ...source,
       id: "",
-      name: `${source.name} (自定义)`,
+      name: `${presetName(source)}${dict.presetModal.clonedNameSuffix}`,
       isBuiltin: false,
+      notes: presetNotes(source),
     });
   };
 
@@ -112,19 +116,19 @@ export function PresetManagerModal({
 
     const cleanName = draft.name.trim();
     if (!cleanName) {
-      onNotify("error", "请输入预设名称");
+      onNotify("error", dict.toasts.presetNameRequired);
       return;
     }
     if (draft.hotMinBar > draft.hotTargetBar || draft.hotTargetBar > draft.hotMaxBar) {
-      onNotify("error", "请保证：热态下限 ≤ 热态目标 ≤ 热态上限 (bar)");
+      onNotify("error", dict.toasts.presetPressureRangeInvalid);
       return;
     }
     if (draft.tempMinC >= draft.tempMaxC) {
-      onNotify("error", "请保证：工作温度下限 < 工作温度上限 (°C)");
+      onNotify("error", dict.toasts.presetTempRangeInvalid);
       return;
     }
     if (draft.kFactor <= 0 || draft.kFactor > 0.05) {
-      onNotify("error", "气温补偿系数 k 需在 0.0001 ~ 0.0500 bar/°C 之间");
+      onNotify("error", dict.toasts.presetKFactorInvalid);
       return;
     }
 
@@ -148,10 +152,10 @@ export function PresetManagerModal({
       setSelectedId(payload.id);
       setDraft(payload);
       onPresetsUpdated(updated, payload.id);
-      onNotify("success", `已保存自定义轮胎预设「${payload.name}」`);
+      onNotify("success", fmt(dict.toasts.savedPreset, { name: payload.name }));
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      onNotify("error", `保存轮胎预设失败: ${msg}`);
+      onNotify("error", fmt(dict.toasts.savePresetFailed, { err: msg }));
     } finally {
       setSaving(false);
     }
@@ -162,7 +166,7 @@ export function PresetManagerModal({
     try {
       const updated = await deleteCustomTyrePreset(id);
       setConfirmDeleteId(null);
-      onNotify("success", "已删除自定义轮胎预设");
+      onNotify("success", dict.toasts.deletedPreset);
       const fallback = updated.find((p) => p.id === activePresetId) ?? updated[0];
       onPresetsUpdated(updated, fallback?.id);
       if (fallback) {
@@ -174,7 +178,7 @@ export function PresetManagerModal({
       }
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
-      onNotify("error", `删除预设失败: ${msg}`);
+      onNotify("error", fmt(dict.toasts.deletePresetFailed, { err: msg }));
     } finally {
       setDeletingId(null);
     }
@@ -189,10 +193,10 @@ export function PresetManagerModal({
             <Sliders className="w-5 h-5 text-cyan-400" />
             <div>
               <h2 className="text-sm font-semibold text-slate-100">
-                轮胎规格预设库管理 / TYRE PRESET MANAGER
+                {dict.presetModal.title}
               </h2>
               <p className="text-[11px] text-slate-400">
-                内置赛用标准预设只读保护，可一键克隆并定制专属热胎压窗口 (bar) 与温度区间 (°C)
+                {dict.presetModal.subtitle}
               </p>
             </div>
           </div>
@@ -211,7 +215,7 @@ export function PresetManagerModal({
           <aside className="md:col-span-5 border-b md:border-b-0 md:border-r border-[#1F2937] flex flex-col min-h-0 bg-carbon-900/50">
             <div className="p-3 border-b border-[#1F2937] flex items-center justify-between">
               <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
-                预设列表 ({presets.length})
+                {fmt(dict.presetModal.listHeader, { count: presets.length })}
               </span>
               <button
                 type="button"
@@ -219,7 +223,7 @@ export function PresetManagerModal({
                 className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
-                新建自定义预设
+                {dict.presetModal.newCustomBtn}
               </button>
             </div>
 
@@ -227,11 +231,11 @@ export function PresetManagerModal({
               {/* Custom Presets Group */}
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-wider text-amber-400 mb-1.5 px-1">
-                  自定义预设 ({customPresets.length})
+                  {fmt(dict.presetModal.customGroupHeader, { count: customPresets.length })}
                 </div>
                 {customPresets.length === 0 ? (
                   <div className="text-[11px] text-slate-500 px-2 py-2 border border-dashed border-[#1F2937] rounded">
-                    暂无自定义预设，可点击上方新建或从内置预设克隆。
+                    {dict.presetModal.emptyCustomHint}
                   </div>
                 ) : (
                   <div className="space-y-1.5">
@@ -252,18 +256,25 @@ export function PresetManagerModal({
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-semibold text-slate-100 truncate">
-                                  {p.name}
+                                  {presetName(p)}
                                 </span>
                                 {isCurrent && (
-                                  <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="当前使用" />
+                                  <span
+                                    className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                                    title={dict.presetModal.activeTitle}
+                                  />
                                 )}
                               </div>
                               <div className="flex items-center gap-2 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
                                 <span className="text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded text-[10px]">
-                                  自定义
+                                  {dict.presetModal.customBadge}
                                 </span>
-                                <span>{p.category}</span>
-                                <span>目标 {p.hotTargetBar.toFixed(2)} bar</span>
+                                <span>{categoryLabel(p.category)}</span>
+                                <span>
+                                  {fmt(dict.presetModal.targetLabel, {
+                                    val: p.hotTargetBar.toFixed(2),
+                                  })}
+                                </span>
                               </div>
                             </div>
 
@@ -279,20 +290,20 @@ export function PresetManagerModal({
                                     onClick={() => void handleDelete(p.id)}
                                     className="text-[11px] font-semibold text-red-400 hover:text-red-300"
                                   >
-                                    删
+                                    {dict.presetModal.deleteShort}
                                   </button>
                                   <button
                                     type="button"
                                     onClick={() => setConfirmDeleteId(null)}
                                     className="text-[11px] text-slate-400 hover:text-white"
                                   >
-                                    取消
+                                    {dict.common.actions.cancel}
                                   </button>
                                 </div>
                               ) : (
                                 <button
                                   type="button"
-                                  title="删除自定义预设"
+                                  title={dict.presetModal.deleteCustomTitle}
                                   onClick={() => setConfirmDeleteId(p.id)}
                                   className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-carbon-900"
                                 >
@@ -311,7 +322,7 @@ export function PresetManagerModal({
               {/* Builtin Presets Group */}
               <div>
                 <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 mb-1.5 px-1">
-                  内置标准预设 ({builtinPresets.length})
+                  {fmt(dict.presetModal.builtinGroupHeader, { count: builtinPresets.length })}
                 </div>
                 <div className="space-y-1.5">
                   {builtinPresets.map((p) => {
@@ -331,18 +342,25 @@ export function PresetManagerModal({
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-semibold text-slate-100 truncate">
-                                {p.name}
+                                {presetName(p)}
                               </span>
                               {isCurrent && (
-                                <span className="w-2 h-2 rounded-full bg-emerald-400 shrink-0" title="当前使用" />
+                                <span
+                                  className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                                  title={dict.presetModal.activeTitle}
+                                />
                               )}
                             </div>
                             <div className="flex items-center gap-2 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
                               <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px]">
-                                内置
+                                {dict.presetModal.builtinBadge}
                               </span>
-                              <span>{p.category}</span>
-                              <span>目标 {p.hotTargetBar.toFixed(2)} bar</span>
+                              <span>{categoryLabel(p.category)}</span>
+                              <span>
+                                {fmt(dict.presetModal.targetLabel, {
+                                  val: p.hotTargetBar.toFixed(2),
+                                })}
+                              </span>
                             </div>
                           </div>
 
@@ -352,11 +370,11 @@ export function PresetManagerModal({
                               e.stopPropagation();
                               handleClonePreset(p);
                             }}
-                            title="基于此克隆新建"
+                            title={dict.presetModal.cloneTitle}
                             className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
                           >
                             <Copy className="w-3 h-3" />
-                            克隆
+                            {dict.presetModal.cloneBtn}
                           </button>
                         </div>
                       </div>
@@ -377,7 +395,7 @@ export function PresetManagerModal({
                 <div className="flex flex-wrap items-center justify-between gap-2 bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3.5 py-2.5">
                   <div className="flex items-center gap-2 text-xs text-cyan-300">
                     <Lock className="w-4 h-4 shrink-0" />
-                    <span>当前查看内置预设（只读）。如需调整参数，请点击右侧克隆为自定义预设。</span>
+                    <span>{dict.presetModal.readOnlyNotice}</span>
                   </div>
                   <button
                     type="button"
@@ -385,15 +403,15 @@ export function PresetManagerModal({
                     className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-carbon-950 transition-colors"
                   >
                     <Copy className="w-3.5 h-3.5" />
-                    基于此克隆新建
+                    {dict.presetModal.cloneAsNewBtn}
                   </button>
                 </div>
               ) : (
                 <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-lg px-3.5 py-2">
                   <span className="text-xs font-medium text-amber-300">
                     {isCreatingNew
-                      ? "正在创建新自定义轮胎预设"
-                      : `正在编辑自定义预设 (${draft.id})`}
+                      ? dict.presetModal.creatingBanner
+                      : fmt(dict.presetModal.editingBanner, { id: draft.id })}
                   </span>
                 </div>
               )}
@@ -401,20 +419,20 @@ export function PresetManagerModal({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
                 <div className="sm:col-span-2">
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    轮胎配方名称 (Name)
+                    {dict.presetModal.nameLabel}
                   </label>
                   <input
                     type="text"
                     disabled={isReadOnly}
-                    value={draft.name}
+                    value={isReadOnly ? presetName(draft) : draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
-                    placeholder="如 Pirelli DH-F Wet / Custom"
+                    placeholder={dict.presetModal.namePlaceholder}
                     className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-2 text-xs text-slate-100 outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    规格分类 (Category)
+                    {dict.presetModal.categoryLabel}
                   </label>
                   <select
                     disabled={isReadOnly}
@@ -426,7 +444,7 @@ export function PresetManagerModal({
                   >
                     {PRESET_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
-                        {cat}
+                        {categoryLabel(cat)}
                       </option>
                     ))}
                   </select>
@@ -437,7 +455,7 @@ export function PresetManagerModal({
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    目标热胎压 (bar)
+                    {dict.presetModal.hotTargetLabel}
                   </label>
                   <input
                     type="number"
@@ -452,7 +470,7 @@ export function PresetManagerModal({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    热态窗口下限 (bar)
+                    {dict.presetModal.hotMinLabel}
                   </label>
                   <input
                     type="number"
@@ -467,7 +485,7 @@ export function PresetManagerModal({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    热态窗口上限 (bar)
+                    {dict.presetModal.hotMaxLabel}
                   </label>
                   <input
                     type="number"
@@ -482,7 +500,7 @@ export function PresetManagerModal({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    冷态参考胎压 (bar)
+                    {dict.presetModal.coldRefLabel}
                   </label>
                   <input
                     type="number"
@@ -501,7 +519,7 @@ export function PresetManagerModal({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    工作温度下限 (°C)
+                    {dict.presetModal.tempMinLabel}
                   </label>
                   <input
                     type="number"
@@ -516,7 +534,7 @@ export function PresetManagerModal({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    工作温度上限 (°C)
+                    {dict.presetModal.tempMaxLabel}
                   </label>
                   <input
                     type="number"
@@ -531,7 +549,7 @@ export function PresetManagerModal({
                 </div>
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">
-                    气温补偿系数 k (bar/°C)
+                    {dict.presetModal.kFactorLabel}
                   </label>
                   <input
                     type="number"
@@ -549,14 +567,14 @@ export function PresetManagerModal({
               {/* Notes */}
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">
-                  工程特性备注 (Notes)
+                  {dict.presetModal.notesLabel}
                 </label>
                 <textarea
                   rows={3}
                   disabled={isReadOnly}
-                  value={draft.notes}
+                  value={isReadOnly ? presetNotes(draft) : draft.notes}
                   onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
-                  placeholder="记录胎壁刚性、推荐倾角窗口、热衰减特性等..."
+                  placeholder={dict.presetModal.notesPlaceholder}
                   className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-2 text-xs text-slate-100 outline-none resize-none disabled:opacity-70"
                 />
               </div>
@@ -569,7 +587,7 @@ export function PresetManagerModal({
                 onClick={onClose}
                 className="px-4 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white transition-colors"
               >
-                关闭
+                {dict.presetModal.closeBtn}
               </button>
               {!isReadOnly && (
                 <button
@@ -578,7 +596,7 @@ export function PresetManagerModal({
                   className="inline-flex items-center gap-1.5 px-5 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
                 >
                   <Save className="w-3.5 h-3.5" />
-                  {saving ? "保存中..." : "保存自定义预设"}
+                  {saving ? dict.presetModal.savingBtn : dict.presetModal.saveBtn}
                 </button>
               )}
             </div>
