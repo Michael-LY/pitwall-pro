@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from "react";
 import {
   ArrowRight,
   Check,
+  Copy,
   Minus,
   Plus,
   RotateCcw,
@@ -29,9 +30,17 @@ export interface TempCompTabProps {
     adjustedColdBars: FourWheelValues<number>,
     targetAmbientTempC: number
   ) => void;
+  onNotify?: (type: "success" | "error" | "info", message: string) => void;
 }
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
+
+const AXLE_MATES: Record<WheelId, WheelId> = {
+  fl: "fr",
+  fr: "fl",
+  rl: "rr",
+  rr: "rl",
+};
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
@@ -54,6 +63,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
   activePreset,
   onUpdateWorkbench,
   onApplyTempCompToWorkbench,
+  onNotify,
 }) => {
   const { dict, fmt, presetName } = useI18n();
   const inputs = useMemo<FourWheelValues<TempCompInput>>(() => {
@@ -61,7 +71,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
       coldBaseBar: workbench.wheels[w].coldBar,
       baseTempC: workbench.baseAmbientTempC,
       newTempC: workbench.targetAmbientTempC,
-      kFactor: workbench.tempCompKFactor,
+      kFactor: workbench.wheels[w].kFactor,
     });
     return {
       fl: build("fl"),
@@ -73,20 +83,39 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
     workbench.wheels,
     workbench.baseAmbientTempC,
     workbench.targetAmbientTempC,
-    workbench.tempCompKFactor,
   ]);
 
-  const [outputs, setOutputs] = useState<FourWheelValues<TempCompOutput>>(
+  const inputSig = useMemo(
+    () =>
+      [
+        workbench.baseAmbientTempC.toFixed(1),
+        workbench.targetAmbientTempC.toFixed(1),
+        ...WHEEL_IDS.map(
+          (w) =>
+            `${inputs[w].coldBaseBar.toFixed(2)}@${inputs[w].kFactor.toFixed(4)}`
+        ),
+      ].join("|"),
+    [workbench.baseAmbientTempC, workbench.targetAmbientTempC, inputs]
+  );
+
+  const fallbackOutputs = useMemo<FourWheelValues<TempCompOutput>>(
     () => ({
       fl: localFallbackTempComp(inputs.fl),
       fr: localFallbackTempComp(inputs.fr),
       rl: localFallbackTempComp(inputs.rl),
       rr: localFallbackTempComp(inputs.rr),
-    })
+    }),
+    [inputs]
   );
+
+  const [ipcState, setIpcState] = useState<{
+    sig: string;
+    data: FourWheelValues<TempCompOutput>;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const sig = inputSig;
     const run = async () => {
       const entries = await Promise.all(
         WHEEL_IDS.map(async (w) => {
@@ -99,29 +128,92 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
         })
       );
       if (cancelled) return;
-      setOutputs({
-        fl: entries[0][1],
-        fr: entries[1][1],
-        rl: entries[2][1],
-        rr: entries[3][1],
+      setIpcState({
+        sig,
+        data: {
+          fl: entries[0][1],
+          fr: entries[1][1],
+          rl: entries[2][1],
+          rr: entries[3][1],
+        },
       });
     };
     run();
     return () => {
       cancelled = true;
     };
-  }, [inputs]);
+  }, [inputs, inputSig]);
+
+  const outputs = ipcState?.sig === inputSig ? ipcState.data : fallbackOutputs;
 
   const deltaAmbientC =
     workbench.targetAmbientTempC - workbench.baseAmbientTempC;
 
-  const setKFactor = (val: number) => {
-    const clamped = round4(Math.min(0.012, Math.max(0.003, val)));
-    onUpdateWorkbench((prev) => ({ ...prev, tempCompKFactor: clamped }));
+  const clampKFactor = (val: number) =>
+    round4(Math.min(0.012, Math.max(0.003, val)));
+
+  const setBatchKFactor = (val: number) => {
+    const clamped = clampKFactor(val);
+    onUpdateWorkbench((prev) => ({
+      ...prev,
+      tempCompKFactor: clamped,
+      wheels: {
+        fl: { ...prev.wheels.fl, kFactor: clamped },
+        fr: { ...prev.wheels.fr, kFactor: clamped },
+        rl: { ...prev.wheels.rl, kFactor: clamped },
+        rr: { ...prev.wheels.rr, kFactor: clamped },
+      },
+    }));
+  };
+
+  const setWheelKFactor = (w: WheelId, val: number) => {
+    const clamped = clampKFactor(val);
+    onUpdateWorkbench((prev) => ({
+      ...prev,
+      wheels: {
+        ...prev.wheels,
+        [w]: {
+          ...prev.wheels[w],
+          kFactor: clamped,
+        },
+      },
+    }));
+  };
+
+  const handleApplyKToAll = () => {
+    const clamped = clampKFactor(workbench.tempCompKFactor);
+    setBatchKFactor(clamped);
+    onNotify?.(
+      "success",
+      fmt(dict.toasts.appliedKAll, { k: clamped.toFixed(4) })
+    );
+  };
+
+  const handleMirrorAxleK = (w: WheelId) => {
+    const mate = AXLE_MATES[w];
+    const k = workbench.wheels[w].kFactor;
+    onUpdateWorkbench((prev) => ({
+      ...prev,
+      wheels: {
+        ...prev.wheels,
+        [mate]: {
+          ...prev.wheels[mate],
+          kFactor: k,
+        },
+      },
+    }));
+    onNotify?.(
+      "success",
+      fmt(dict.toasts.mirroredAxleK, {
+        fromCode: dict.common.wheels[w].code,
+        toCode: dict.common.wheels[mate].code,
+        k: k.toFixed(4),
+      })
+    );
   };
 
   const handleResetDefaultK = () => {
-    setKFactor(activePreset.kFactor);
+    setBatchKFactor(activePreset.kFactor);
   };
 
   const handleApplyToWorkbench = () => {
@@ -358,10 +450,10 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
         {/* k Factor Slider & Stepper */}
         <div className="telemetry-card rounded-lg p-4 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
               <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
-                {dict.tempComp.kFactorTitle}
+                {dict.tempComp.batchKFactorTitle}
               </h3>
               <p className="text-[11px] text-slate-400 mt-0.5">
                 {fmt(dict.tempComp.presetDefaultK, {
@@ -372,14 +464,24 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 </span>
               </p>
             </div>
-            <button
-              type="button"
-              onClick={handleResetDefaultK}
-              className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] text-xs text-slate-200 transition-colors shrink-0"
-            >
-              <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
-              <span>{dict.tempComp.resetDefaultK}</span>
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <button
+                type="button"
+                onClick={handleApplyKToAll}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs text-amber-300 font-medium transition-colors"
+              >
+                <Check className="w-3.5 h-3.5" />
+                <span>{dict.tempComp.applyKAll}</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleResetDefaultK}
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] text-xs text-slate-200 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
+                <span>{dict.tempComp.resetAllDefaultK}</span>
+              </button>
+            </div>
           </div>
 
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3.5 space-y-3">
@@ -387,7 +489,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  onClick={() => setKFactor(workbench.tempCompKFactor - 0.0005)}
+                  onClick={() => setBatchKFactor(workbench.tempCompKFactor - 0.0005)}
                   className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
                 >
                   -0.0005
@@ -397,16 +499,17 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                   step="0.0005"
                   min="0.0030"
                   max="0.0120"
+                  aria-label={dict.tempComp.batchKFactorTitle}
                   value={workbench.tempCompKFactor.toFixed(4)}
                   onChange={(e) => {
                     const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) setKFactor(v);
+                    if (Number.isFinite(v)) setBatchKFactor(v);
                   }}
                   className="w-24 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
                 />
                 <button
                   type="button"
-                  onClick={() => setKFactor(workbench.tempCompKFactor + 0.0005)}
+                  onClick={() => setBatchKFactor(workbench.tempCompKFactor + 0.0005)}
                   className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
                 >
                   +0.0005
@@ -429,7 +532,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 max="0.0120"
                 step="0.0005"
                 value={workbench.tempCompKFactor}
-                onChange={(e) => setKFactor(parseFloat(e.target.value))}
+                onChange={(e) => setBatchKFactor(parseFloat(e.target.value))}
                 className="w-full telemetry-slider"
               />
               <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
@@ -508,6 +611,63 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     </span>
                   </div>
                 </div>
+              </div>
+
+              {/* Per-Wheel k-Factor Inline Stepper */}
+              <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5 space-y-2">
+                <div className="flex items-center justify-between text-[10px]">
+                  <span className="text-cyan-400 font-medium">
+                    {dict.tempComp.wheelKLabel} ({dict.common.units.barPerC})
+                  </span>
+                  <span className="font-mono tabular-nums text-slate-400">
+                    {fmt(dict.tempComp.wheelPer10C, {
+                      delta: (-workbench.wheels[w].kFactor * 10).toFixed(2),
+                    })}
+                  </span>
+                </div>
+                <div className="flex items-center gap-1">
+                  <button
+                    type="button"
+                    aria-label={`${wheelMeta.code} ${dict.tempComp.wheelKLabel} -0.0005`}
+                    onClick={() =>
+                      setWheelKFactor(w, workbench.wheels[w].kFactor - 0.0005)
+                    }
+                    className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                  >
+                    <Minus className="w-3 h-3" />
+                  </button>
+                  <input
+                    type="number"
+                    step="0.0005"
+                    min="0.0030"
+                    max="0.0120"
+                    aria-label={`${wheelMeta.code} ${dict.tempComp.wheelKLabel}`}
+                    value={workbench.wheels[w].kFactor.toFixed(4)}
+                    onChange={(e) => {
+                      const v = parseFloat(e.target.value);
+                      if (Number.isFinite(v)) setWheelKFactor(w, v);
+                    }}
+                    className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs font-semibold text-cyan-300 outline-none"
+                  />
+                  <button
+                    type="button"
+                    aria-label={`${wheelMeta.code} ${dict.tempComp.wheelKLabel} +0.0005`}
+                    onClick={() =>
+                      setWheelKFactor(w, workbench.wheels[w].kFactor + 0.0005)
+                    }
+                    className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                  >
+                    <Plus className="w-3 h-3" />
+                  </button>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => handleMirrorAxleK(w)}
+                  className="w-full flex items-center justify-center gap-1 py-1 px-2 rounded bg-[#121721] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/40 text-[11px] text-slate-300 transition-colors"
+                >
+                  <Copy className="w-3 h-3 text-cyan-400" />
+                  <span>{dict.tempComp.mirrorAxleK}</span>
+                </button>
               </div>
             </div>
           );

@@ -109,6 +109,8 @@ export interface WheelWorkbenchState {
   hotTargetBar: number;
   hotPredictedBar: number;
   hotActualBar: number;
+  hotTempC: number;
+  kFactor: number;
   tempI: number;
   tempM: number;
   tempO: number;

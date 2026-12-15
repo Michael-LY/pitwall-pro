@@ -98,7 +98,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           ? workbench.wheels.fl.hotTargetBar
           : workbench.wheels.fl.coldBar,
       coldTempC: workbench.coldTempC,
-      hotTempC: workbench.hotTempC,
+      hotTempC: workbench.wheels.fl.hotTempC,
       atmPressureBar: workbench.atmPressureBar,
     }),
     fr: localFallbackIdealGas({
@@ -108,7 +108,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           ? workbench.wheels.fr.hotTargetBar
           : workbench.wheels.fr.coldBar,
       coldTempC: workbench.coldTempC,
-      hotTempC: workbench.hotTempC,
+      hotTempC: workbench.wheels.fr.hotTempC,
       atmPressureBar: workbench.atmPressureBar,
     }),
     rl: localFallbackIdealGas({
@@ -118,7 +118,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           ? workbench.wheels.rl.hotTargetBar
           : workbench.wheels.rl.coldBar,
       coldTempC: workbench.coldTempC,
-      hotTempC: workbench.hotTempC,
+      hotTempC: workbench.wheels.rl.hotTempC,
       atmPressureBar: workbench.atmPressureBar,
     }),
     rr: localFallbackIdealGas({
@@ -128,7 +128,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           ? workbench.wheels.rr.hotTargetBar
           : workbench.wheels.rr.coldBar,
       coldTempC: workbench.coldTempC,
-      hotTempC: workbench.hotTempC,
+      hotTempC: workbench.wheels.rr.hotTempC,
       atmPressureBar: workbench.atmPressureBar,
     }),
   }));
@@ -143,7 +143,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           ? workbench.wheels[w].hotTargetBar
           : workbench.wheels[w].coldBar,
       coldTempC: workbench.coldTempC,
-      hotTempC: workbench.hotTempC,
+      hotTempC: workbench.wheels[w].hotTempC,
       atmPressureBar: workbench.atmPressureBar,
     });
     return {
@@ -155,16 +155,8 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   }, [
     workbench.calcDirection,
     workbench.coldTempC,
-    workbench.hotTempC,
     workbench.atmPressureBar,
-    workbench.wheels.fl.coldBar,
-    workbench.wheels.fl.hotTargetBar,
-    workbench.wheels.fr.coldBar,
-    workbench.wheels.fr.hotTargetBar,
-    workbench.wheels.rl.coldBar,
-    workbench.wheels.rl.hotTargetBar,
-    workbench.wheels.rr.coldBar,
-    workbench.wheels.rr.hotTargetBar,
+    workbench.wheels,
   ]);
 
   const inputSig = useMemo(
@@ -172,11 +164,13 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
       [
         workbench.calcDirection,
         workbench.coldTempC.toFixed(1),
-        workbench.hotTempC.toFixed(1),
         workbench.atmPressureBar.toFixed(3),
-        ...WHEEL_IDS.map((w) => inputPayload[w].inputPressureBar.toFixed(2)),
+        ...WHEEL_IDS.map(
+          (w) =>
+            `${inputPayload[w].inputPressureBar.toFixed(2)}@${inputPayload[w].hotTempC.toFixed(1)}`
+        ),
       ].join("|"),
-    [workbench.calcDirection, workbench.coldTempC, workbench.hotTempC, workbench.atmPressureBar, inputPayload]
+    [workbench.calcDirection, workbench.coldTempC, workbench.atmPressureBar, inputPayload]
   );
 
   useEffect(() => {
@@ -286,7 +280,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
       direction: workbench.calcDirection,
       inputPressureBar: clamped,
       coldTempC: workbench.coldTempC,
-      hotTempC: workbench.hotTempC,
+      hotTempC: workbench.wheels[w].hotTempC,
       atmPressureBar: workbench.atmPressureBar,
     };
 
@@ -329,24 +323,32 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           coldBar: src.coldBar,
           hotTargetBar: src.hotTargetBar,
           hotPredictedBar: src.hotPredictedBar,
+          hotTempC: src.hotTempC,
+          kFactor: src.kFactor,
         },
         fr: {
           ...prev.wheels.fr,
           coldBar: src.coldBar,
           hotTargetBar: src.hotTargetBar,
           hotPredictedBar: src.hotPredictedBar,
+          hotTempC: src.hotTempC,
+          kFactor: src.kFactor,
         },
         rl: {
           ...prev.wheels.rl,
           coldBar: src.coldBar,
           hotTargetBar: src.hotTargetBar,
           hotPredictedBar: src.hotPredictedBar,
+          hotTempC: src.hotTempC,
+          kFactor: src.kFactor,
         },
         rr: {
           ...prev.wheels.rr,
           coldBar: src.coldBar,
           hotTargetBar: src.hotTargetBar,
           hotPredictedBar: src.hotPredictedBar,
+          hotTempC: src.hotTempC,
+          kFactor: src.kFactor,
         },
       },
     }));
@@ -373,6 +375,8 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           coldBar: src.coldBar,
           hotTargetBar: src.hotTargetBar,
           hotPredictedBar: src.hotPredictedBar,
+          hotTempC: src.hotTempC,
+          kFactor: src.kFactor,
         },
       },
     }));
@@ -383,6 +387,42 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         fromWheel: fromLabel.short,
         toCode: toLabel.code,
         toWheel: toLabel.short,
+      })
+    );
+  };
+
+  const handleSelectedHotTempChange = (nextTemp: number) => {
+    const clamped = Math.min(160, Math.max(-10, nextTemp));
+    onUpdateWorkbench((prev) => ({
+      ...prev,
+      wheels: {
+        ...prev.wheels,
+        [selectedWheel]: {
+          ...prev.wheels[selectedWheel],
+          hotTempC: clamped,
+        },
+      },
+    }));
+  };
+
+  const handleSyncHotTempAll = () => {
+    const temp = workbench.wheels[selectedWheel].hotTempC;
+    const code = dict.common.wheels[selectedWheel].code;
+    onUpdateWorkbench((prev) => ({
+      ...prev,
+      hotTempC: temp,
+      wheels: {
+        fl: { ...prev.wheels.fl, hotTempC: temp },
+        fr: { ...prev.wheels.fr, hotTempC: temp },
+        rl: { ...prev.wheels.rl, hotTempC: temp },
+        rr: { ...prev.wheels.rr, hotTempC: temp },
+      },
+    }));
+    onNotify(
+      "success",
+      fmt(dict.toasts.syncedHotTempAll, {
+        code,
+        temp: temp.toFixed(0),
       })
     );
   };
@@ -428,6 +468,11 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           </div>
 
           <div className="flex items-center gap-1.5">
+            <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-amber-300">
+              {fmt(dict.idealGas.cornerHotTempBadge, {
+                temp: workbench.wheels[w].hotTempC.toFixed(0),
+              })}
+            </span>
             {hasWarning ? (
               <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-400 text-[10px] font-semibold">
                 <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
@@ -757,18 +802,28 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           </div>
 
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5">
-            <div className="flex items-center gap-1 text-[11px] text-amber-400 mb-1.5">
-              <Thermometer className="w-3 h-3" />
-              <span>{dict.idealGas.hotTempLabel}</span>
+            <div className="flex items-center justify-between gap-1 mb-1.5">
+              <div className="flex items-center gap-1 text-[11px] text-amber-400 min-w-0">
+                <Thermometer className="w-3 h-3 shrink-0" />
+                <span className="truncate">
+                  {fmt(dict.idealGas.wheelHotTempLabel, {
+                    code: selectedWheelMeta.code,
+                  })}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={handleSyncHotTempAll}
+                className="text-[10px] px-1.5 py-0.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-amber-300 shrink-0 transition-colors"
+              >
+                {dict.idealGas.syncHotTempAll}
+              </button>
             </div>
             <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() =>
-                  onUpdateWorkbench((prev) => ({
-                    ...prev,
-                    hotTempC: Math.max(-10, prev.hotTempC - 1),
-                  }))
+                  handleSelectedHotTempChange(selectedState.hotTempC - 1)
                 }
                 className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
               >
@@ -777,11 +832,14 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               <input
                 type="number"
                 step="1"
-                value={workbench.hotTempC}
+                aria-label={fmt(dict.idealGas.wheelHotTempLabel, {
+                  code: selectedWheelMeta.code,
+                })}
+                value={selectedState.hotTempC}
                 onChange={(e) => {
                   const v = parseFloat(e.target.value);
                   if (Number.isFinite(v)) {
-                    onUpdateWorkbench((prev) => ({ ...prev, hotTempC: v }));
+                    handleSelectedHotTempChange(v);
                   }
                 }}
                 className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
@@ -789,10 +847,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               <button
                 type="button"
                 onClick={() =>
-                  onUpdateWorkbench((prev) => ({
-                    ...prev,
-                    hotTempC: Math.min(160, prev.hotTempC + 1),
-                  }))
+                  handleSelectedHotTempChange(selectedState.hotTempC + 1)
                 }
                 className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
               >

@@ -153,11 +153,14 @@ export interface TranslationSchema {
     predictedHotLabel: string;
     coldTempLabel: string;
     hotTempLabel: string;
+    wheelHotTempLabel: string;
+    cornerHotTempBadge: string;
     trackLabel: string;
     trackPlaceholder: string;
     tyreSetLabel: string;
     tyreSetPlaceholder: string;
     syncAllWheels: string;
+    syncHotTempAll: string;
     mirrorAxle: string;
     importToTrial: string;
   };
@@ -193,6 +196,12 @@ export interface TranslationSchema {
     baseMarkerTitle: string;
     targetMarkerTitle: string;
     kFactorTitle: string;
+    batchKFactorTitle: string;
+    applyKAll: string;
+    resetAllDefaultK: string;
+    wheelKLabel: string;
+    mirrorAxleK: string;
+    wheelPer10C: string;
     presetDefaultK: string;
     resetDefaultK: string;
     per10CLabel: string;
@@ -459,7 +468,10 @@ export interface TranslationSchema {
     appliedTempComp: string;
     backfilledLog: string;
     syncedAllWheels: string;
+    syncedHotTempAll: string;
     mirroredAxle: string;
+    appliedKAll: string;
+    mirroredAxleK: string;
     loadLogsFailed: string;
     exportedCsv: string;
     exportCsvFailed: string;

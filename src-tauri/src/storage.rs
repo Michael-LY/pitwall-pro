@@ -7,6 +7,14 @@ use tauri::State;
 use crate::physics::{CalcDirection, FourWheelValues, WheelId};
 use crate::AppState;
 
+fn default_wheel_hot_temp_c() -> f64 {
+    85.0
+}
+
+fn default_wheel_k_factor() -> f64 {
+    0.0065
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
 #[serde(rename_all = "camelCase")]
 pub struct WheelWorkbenchState {
@@ -17,6 +25,10 @@ pub struct WheelWorkbenchState {
     pub temp_i: f64,
     pub temp_m: f64,
     pub temp_o: f64,
+    #[serde(default = "default_wheel_hot_temp_c")]
+    pub hot_temp_c: f64,
+    #[serde(default = "default_wheel_k_factor")]
+    pub k_factor: f64,
 }
 
 impl Default for WheelWorkbenchState {
@@ -29,6 +41,8 @@ impl Default for WheelWorkbenchState {
             temp_i: 92.0,
             temp_m: 86.0,
             temp_o: 82.0,
+            hot_temp_c: default_wheel_hot_temp_c(),
+            k_factor: default_wheel_k_factor(),
         }
     }
 }
@@ -93,10 +107,36 @@ pub struct DbInfo {
 }
 
 pub fn load_state_from_path(path: &Path) -> WorkbenchState {
-    match fs::read_to_string(path) {
-        Ok(contents) => serde_json::from_str::<WorkbenchState>(&contents).unwrap_or_default(),
-        Err(_) => WorkbenchState::default(),
+    let Ok(contents) = fs::read_to_string(path) else {
+        return WorkbenchState::default();
+    };
+    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&contents) else {
+        return WorkbenchState::default();
+    };
+
+    let top_hot_temp_c = value
+        .get("hotTempC")
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(default_wheel_hot_temp_c);
+    let top_k_factor = value
+        .get("tempCompKFactor")
+        .and_then(|v| v.as_f64())
+        .unwrap_or_else(default_wheel_k_factor);
+
+    if let Some(wheels) = value.get_mut("wheels").and_then(|w| w.as_object_mut()) {
+        for key in ["fl", "fr", "rl", "rr"] {
+            if let Some(wheel) = wheels.get_mut(key).and_then(|w| w.as_object_mut()) {
+                if matches!(wheel.get("hotTempC"), None | Some(serde_json::Value::Null)) {
+                    wheel.insert("hotTempC".to_string(), serde_json::json!(top_hot_temp_c));
+                }
+                if matches!(wheel.get("kFactor"), None | Some(serde_json::Value::Null)) {
+                    wheel.insert("kFactor".to_string(), serde_json::json!(top_k_factor));
+                }
+            }
+        }
     }
+
+    serde_json::from_value::<WorkbenchState>(value).unwrap_or_default()
 }
 
 pub fn save_state_to_path(path: &Path, state: &WorkbenchState) -> Result<(), String> {
@@ -198,6 +238,101 @@ mod tests {
             let loaded = load_state_from_path(&state_file);
             assert_eq!(loaded.locale, locale);
         }
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_legacy_v020_migrates_top_level_hot_temp_and_k_factor_to_all_wheels() {
+        let temp_dir = std::env::temp_dir()
+            .join(format!("pitwall_storage_v020_migration_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        fs::create_dir_all(&temp_dir).expect("create temp dir");
+        let state_file = temp_dir.join("workbench_state.json");
+
+        let mut legacy_val = serde_json::to_value(WorkbenchState {
+            hot_temp_c: 83.0,
+            temp_comp_k_factor: 0.0075,
+            ..WorkbenchState::default()
+        })
+        .expect("serialize state");
+
+        let wheels_obj = legacy_val
+            .get_mut("wheels")
+            .and_then(|w| w.as_object_mut())
+            .expect("wheels object");
+        for key in ["fl", "fr", "rl", "rr"] {
+            let wheel_obj = wheels_obj
+                .get_mut(key)
+                .and_then(|w| w.as_object_mut())
+                .expect("wheel object");
+            wheel_obj.remove("hotTempC");
+            wheel_obj.remove("kFactor");
+        }
+
+        let legacy_json = serde_json::to_string_pretty(&legacy_val).expect("legacy json");
+        fs::write(&state_file, legacy_json).expect("write legacy state");
+
+        let migrated = load_state_from_path(&state_file);
+        assert!((migrated.hot_temp_c - 83.0).abs() < 1e-9);
+        assert!((migrated.temp_comp_k_factor - 0.0075).abs() < 1e-9);
+        for wheel in [
+            &migrated.wheels.fl,
+            &migrated.wheels.fr,
+            &migrated.wheels.rl,
+            &migrated.wheels.rr,
+        ] {
+            assert!((wheel.hot_temp_c - 83.0).abs() < 1e-9);
+            assert!((wheel.k_factor - 0.0075).abs() < 1e-9);
+        }
+
+        let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    #[test]
+    fn test_asymmetric_per_wheel_hot_temp_and_k_factor_roundtrip() {
+        let temp_dir = std::env::temp_dir()
+            .join(format!("pitwall_storage_per_wheel_roundtrip_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&temp_dir);
+        let state_file = temp_dir.join("workbench_state.json");
+
+        let state = WorkbenchState {
+            wheels: FourWheelValues {
+                fl: WheelWorkbenchState {
+                    hot_temp_c: 92.0,
+                    k_factor: 0.0075,
+                    ..WheelWorkbenchState::default()
+                },
+                fr: WheelWorkbenchState {
+                    hot_temp_c: 84.0,
+                    k_factor: 0.0065,
+                    ..WheelWorkbenchState::default()
+                },
+                rl: WheelWorkbenchState {
+                    hot_temp_c: 96.0,
+                    k_factor: 0.0085,
+                    ..WheelWorkbenchState::default()
+                },
+                rr: WheelWorkbenchState {
+                    hot_temp_c: 88.0,
+                    k_factor: 0.0070,
+                    ..WheelWorkbenchState::default()
+                },
+            },
+            ..WorkbenchState::default()
+        };
+
+        save_state_to_path(&state_file, &state).expect("save per-wheel state");
+        let loaded = load_state_from_path(&state_file);
+        assert_eq!(loaded, state);
+        assert!((loaded.wheels.fl.hot_temp_c - 92.0).abs() < 1e-9);
+        assert!((loaded.wheels.fr.hot_temp_c - 84.0).abs() < 1e-9);
+        assert!((loaded.wheels.rl.hot_temp_c - 96.0).abs() < 1e-9);
+        assert!((loaded.wheels.rr.hot_temp_c - 88.0).abs() < 1e-9);
+        assert!((loaded.wheels.fl.k_factor - 0.0075).abs() < 1e-9);
+        assert!((loaded.wheels.fr.k_factor - 0.0065).abs() < 1e-9);
+        assert!((loaded.wheels.rl.k_factor - 0.0085).abs() < 1e-9);
+        assert!((loaded.wheels.rr.k_factor - 0.0070).abs() < 1e-9);
 
         let _ = fs::remove_dir_all(&temp_dir);
     }

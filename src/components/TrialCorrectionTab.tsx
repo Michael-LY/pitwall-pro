@@ -78,17 +78,39 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     };
   }, [workbench.wheels, workbench.atmPressureBar]);
 
-  const [outputs, setOutputs] = useState<FourWheelValues<TrialCorrectionOutput>>(
+  const inputSig = useMemo(
+    () =>
+      [
+        workbench.atmPressureBar.toFixed(3),
+        ...WHEEL_IDS.map((w) =>
+          [
+            inputs[w].coldOldBar.toFixed(2),
+            inputs[w].hotTargetBar.toFixed(2),
+            inputs[w].hotActualBar.toFixed(2),
+          ].join(",")
+        ),
+      ].join("|"),
+    [workbench.atmPressureBar, inputs]
+  );
+
+  const fallbackOutputs = useMemo<FourWheelValues<TrialCorrectionOutput>>(
     () => ({
       fl: localFallbackTrialCorrection(inputs.fl),
       fr: localFallbackTrialCorrection(inputs.fr),
       rl: localFallbackTrialCorrection(inputs.rl),
       rr: localFallbackTrialCorrection(inputs.rr),
-    })
+    }),
+    [inputs]
   );
+
+  const [ipcState, setIpcState] = useState<{
+    sig: string;
+    data: FourWheelValues<TrialCorrectionOutput>;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const sig = inputSig;
     const run = async () => {
       const entries = await Promise.all(
         WHEEL_IDS.map(async (w) => {
@@ -101,19 +123,23 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
         })
       );
       if (cancelled) return;
-      const next = {
-        fl: entries[0][1],
-        fr: entries[1][1],
-        rl: entries[2][1],
-        rr: entries[3][1],
-      };
-      setOutputs(next);
+      setIpcState({
+        sig,
+        data: {
+          fl: entries[0][1],
+          fr: entries[1][1],
+          rl: entries[2][1],
+          rr: entries[3][1],
+        },
+      });
     };
     run();
     return () => {
       cancelled = true;
     };
-  }, [inputs]);
+  }, [inputs, inputSig]);
+
+  const outputs = ipcState?.sig === inputSig ? ipcState.data : fallbackOutputs;
 
   const updateWheelField = (
     w: WheelId,
@@ -123,6 +149,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     const clamped = round2(Math.min(5.0, Math.max(0.1, val)));
     onUpdateWorkbench((prev) => ({
       ...prev,
+      ...(field === "coldBar" ? { calcDirection: "ColdToHot" as const } : {}),
       wheels: {
         ...prev.wheels,
         [w]: {

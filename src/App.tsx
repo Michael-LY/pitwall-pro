@@ -103,13 +103,17 @@ const FALLBACK_PRESETS: TyrePreset[] = [
 
 function createDefaultWheel(
   coldBar: number,
-  hotTargetBar: number
+  hotTargetBar: number,
+  hotTempC = 85,
+  kFactor = 0.0065
 ): WheelWorkbenchState {
   return {
     coldBar,
     hotTargetBar,
     hotPredictedBar: hotTargetBar,
     hotActualBar: hotTargetBar,
+    hotTempC,
+    kFactor,
     tempI: 88,
     tempM: 84,
     tempO: 80,
@@ -136,12 +140,69 @@ function createDefaultWorkbench(
     hotTempC: 85,
     selectedWheel: "fl",
     wheels: {
-      fl: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar),
-      fr: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar),
-      rl: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar),
-      rr: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar),
+      fl: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar, 85, preset.kFactor),
+      fr: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar, 85, preset.kFactor),
+      rl: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar, 85, preset.kFactor),
+      rr: createDefaultWheel(preset.coldRefBar, preset.hotTargetBar, 85, preset.kFactor),
     },
   };
+}
+
+function normalizeWorkbenchWheels(state: WorkbenchState): WorkbenchState {
+  const fallbackHotTemp =
+    typeof state.hotTempC === "number" && Number.isFinite(state.hotTempC)
+      ? state.hotTempC
+      : 85;
+  const fallbackKFactor =
+    typeof state.tempCompKFactor === "number" &&
+    Number.isFinite(state.tempCompKFactor)
+      ? state.tempCompKFactor
+      : 0.0065;
+  const wheels = { ...state.wheels };
+  for (const w of WHEEL_IDS) {
+    const cur = state.wheels[w];
+    wheels[w] = {
+      ...cur,
+      hotTempC:
+        typeof cur.hotTempC === "number" && Number.isFinite(cur.hotTempC)
+          ? cur.hotTempC
+          : fallbackHotTemp,
+      kFactor:
+        typeof cur.kFactor === "number" && Number.isFinite(cur.kFactor)
+          ? cur.kFactor
+          : fallbackKFactor,
+    };
+  }
+  return {
+    ...state,
+    hotTempC: fallbackHotTemp,
+    tempCompKFactor: fallbackKFactor,
+    wheels,
+  };
+}
+
+function applyPresetToWheels(
+  wheels: FourWheelValues<WheelWorkbenchState>,
+  preset: TyrePreset
+): FourWheelValues<WheelWorkbenchState> {
+  const midTemp = Math.round((preset.tempMinC + preset.tempMaxC) / 2);
+  const minValid = preset.tempMinC - 15;
+  const maxValid = preset.tempMaxC + 15;
+  const nextWheels = { ...wheels };
+  for (const w of WHEEL_IDS) {
+    const cur = wheels[w];
+    const nextHotTemp =
+      cur.hotTempC < minValid || cur.hotTempC > maxValid
+        ? midTemp
+        : cur.hotTempC;
+    nextWheels[w] = {
+      ...cur,
+      hotTargetBar: preset.hotTargetBar,
+      kFactor: preset.kFactor,
+      hotTempC: nextHotTemp,
+    };
+  }
+  return nextWheels;
 }
 
 function round2(n: number): number {
@@ -258,7 +319,7 @@ function PitWallShell({
               ? state.wheels.fl.hotTargetBar
               : state.wheels.fl.coldBar,
           coldTempC: state.coldTempC,
-          hotTempC: state.hotTempC,
+          hotTempC: state.wheels.fl.hotTempC,
           atmPressureBar: state.atmPressureBar,
         },
         fr: {
@@ -268,7 +329,7 @@ function PitWallShell({
               ? state.wheels.fr.hotTargetBar
               : state.wheels.fr.coldBar,
           coldTempC: state.coldTempC,
-          hotTempC: state.hotTempC,
+          hotTempC: state.wheels.fr.hotTempC,
           atmPressureBar: state.atmPressureBar,
         },
         rl: {
@@ -278,7 +339,7 @@ function PitWallShell({
               ? state.wheels.rl.hotTargetBar
               : state.wheels.rl.coldBar,
           coldTempC: state.coldTempC,
-          hotTempC: state.hotTempC,
+          hotTempC: state.wheels.rl.hotTempC,
           atmPressureBar: state.atmPressureBar,
         },
         rr: {
@@ -288,7 +349,7 @@ function PitWallShell({
               ? state.wheels.rr.hotTargetBar
               : state.wheels.rr.coldBar,
           coldTempC: state.coldTempC,
-          hotTempC: state.hotTempC,
+          hotTempC: state.wheels.rr.hotTempC,
           atmPressureBar: state.atmPressureBar,
         },
       };
@@ -339,7 +400,7 @@ function PitWallShell({
 
       let initialState: WorkbenchState;
       if (stateRes.status === "fulfilled") {
-        initialState = stateRes.value;
+        initialState = normalizeWorkbenchWheels(stateRes.value);
         if (!userSwitchedLocaleRef.current && isValidLocale(initialState.locale)) {
           onSyncLocaleFromBackend(initialState.locale);
         } else {
@@ -387,13 +448,9 @@ function PitWallShell({
       const updated: WorkbenchState = {
         ...workbench,
         presetId: found.id,
+        calcDirection: "HotToCold",
         tempCompKFactor: found.kFactor,
-        wheels: {
-          fl: { ...workbench.wheels.fl, hotTargetBar: found.hotTargetBar },
-          fr: { ...workbench.wheels.fr, hotTargetBar: found.hotTargetBar },
-          rl: { ...workbench.wheels.rl, hotTargetBar: found.hotTargetBar },
-          rr: { ...workbench.wheels.rr, hotTargetBar: found.hotTargetBar },
-        },
+        wheels: applyPresetToWheels(workbench.wheels, found),
       };
 
       const synced = await recalculateIdealState(updated);
@@ -444,6 +501,8 @@ function PitWallShell({
           hotTarget: st.hotTargetBar.toFixed(2),
           hotPredicted: st.hotPredictedBar.toFixed(2),
           hotActual: st.hotActualBar.toFixed(2),
+          hotTemp: st.hotTempC.toFixed(0),
+          kFactor: st.kFactor.toFixed(4),
           tempO: st.tempO.toFixed(0),
           tempM: st.tempM.toFixed(0),
           tempI: st.tempI.toFixed(0),
@@ -476,11 +535,12 @@ function PitWallShell({
     async (newColdBars: FourWheelValues<number>) => {
       const updated: WorkbenchState = {
         ...workbench,
+        calcDirection: "ColdToHot",
         wheels: {
-          fl: { ...workbench.wheels.fl, coldBar: newColdBars.fl },
-          fr: { ...workbench.wheels.fr, coldBar: newColdBars.fr },
-          rl: { ...workbench.wheels.rl, coldBar: newColdBars.rl },
-          rr: { ...workbench.wheels.rr, coldBar: newColdBars.rr },
+          fl: { ...workbench.wheels.fl, coldBar: round2(newColdBars.fl) },
+          fr: { ...workbench.wheels.fr, coldBar: round2(newColdBars.fr) },
+          rl: { ...workbench.wheels.rl, coldBar: round2(newColdBars.rl) },
+          rr: { ...workbench.wheels.rr, coldBar: round2(newColdBars.rr) },
         },
       };
       const synced = await recalculateIdealState(updated);
@@ -497,12 +557,13 @@ function PitWallShell({
     ) => {
       const updated: WorkbenchState = {
         ...workbench,
+        calcDirection: "ColdToHot",
         ambientTempC: targetAmbientTempC,
         wheels: {
-          fl: { ...workbench.wheels.fl, coldBar: adjustedColdBars.fl },
-          fr: { ...workbench.wheels.fr, coldBar: adjustedColdBars.fr },
-          rl: { ...workbench.wheels.rl, coldBar: adjustedColdBars.rl },
-          rr: { ...workbench.wheels.rr, coldBar: adjustedColdBars.rr },
+          fl: { ...workbench.wheels.fl, coldBar: round2(adjustedColdBars.fl) },
+          fr: { ...workbench.wheels.fr, coldBar: round2(adjustedColdBars.fr) },
+          rl: { ...workbench.wheels.rl, coldBar: round2(adjustedColdBars.rl) },
+          rr: { ...workbench.wheels.rr, coldBar: round2(adjustedColdBars.rr) },
         },
       };
       const synced = await recalculateIdealState(updated);
@@ -519,8 +580,13 @@ function PitWallShell({
 
   const handleBackfillLog = useCallback(
     async (log: MeasurementLog) => {
+      const matchedPreset = log.tyreCompound
+        ? presets.find((p) => p.name === log.tyreCompound)
+        : undefined;
       const restored: WorkbenchState = {
         ...workbench,
+        presetId: matchedPreset ? matchedPreset.id : workbench.presetId,
+        calcDirection: "ColdToHot",
         atmPressureBar: log.atmPressureBar,
         ambientTempC: log.ambientTempC,
         trackTempC: log.trackTempC,
@@ -578,7 +644,7 @@ function PitWallShell({
         })
       );
     },
-    [workbench, recalculateIdealState, notify, fmt, dict]
+    [presets, workbench, recalculateIdealState, notify, fmt, dict]
   );
 
   const handlePresetsUpdated = useCallback(
@@ -592,23 +658,31 @@ function PitWallShell({
       if (targetId) {
         const target = updatedPresets.find((p) => p.id === targetId);
         if (target) {
-          const next: WorkbenchState = {
-            ...workbench,
-            presetId: target.id,
-            tempCompKFactor: target.kFactor,
-            wheels: {
-              fl: { ...workbench.wheels.fl, hotTargetBar: target.hotTargetBar },
-              fr: { ...workbench.wheels.fr, hotTargetBar: target.hotTargetBar },
-              rl: { ...workbench.wheels.rl, hotTargetBar: target.hotTargetBar },
-              rr: { ...workbench.wheels.rr, hotTargetBar: target.hotTargetBar },
-            },
-          };
+          const prevPreset = presets.find((p) => p.id === workbench.presetId);
+          const shouldSwitchToHotToCold =
+            targetId !== workbench.presetId ||
+            !prevPreset ||
+            Math.abs(target.hotTargetBar - prevPreset.hotTargetBar) > 0.0005;
+
+          const next: WorkbenchState = shouldSwitchToHotToCold
+            ? {
+                ...workbench,
+                presetId: target.id,
+                calcDirection: "HotToCold",
+                tempCompKFactor: target.kFactor,
+                wheels: applyPresetToWheels(workbench.wheels, target),
+              }
+            : {
+                ...workbench,
+                presetId: target.id,
+                tempCompKFactor: target.kFactor,
+              };
           const synced = await recalculateIdealState(next);
           setWorkbench(synced);
         }
       }
     },
-    [workbench, recalculateIdealState]
+    [presets, workbench, recalculateIdealState]
   );
 
   const handleRecordSaved = useCallback(
@@ -768,6 +842,7 @@ function PitWallShell({
               activePreset={activePreset}
               onUpdateWorkbench={setWorkbench}
               onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
+              onNotify={notify}
             />
           )}
 

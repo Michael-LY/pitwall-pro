@@ -118,11 +118,14 @@ export const enUS: TranslationSchema = {
     predictedHotLabel: "Predicted Hot Pressure:",
     coldTempLabel: "Cold Temp (°C)",
     hotTempLabel: "Hot Gas Temp (°C)",
+    wheelHotTempLabel: "{code} Hot Gas (°C)",
+    cornerHotTempBadge: "Hot {temp}°C",
     trackLabel: "Circuit / Track",
     trackPlaceholder: "e.g. Spa-Francorchamps",
     tyreSetLabel: "Tyre Set Code",
     tyreSetPlaceholder: "e.g. SET-01",
     syncAllWheels: "Sync All 4",
+    syncHotTempAll: "Sync Hot Temp All",
     mirrorAxle: "Mirror Axle",
     importToTrial: "Send to Trial Correction",
   },
@@ -163,6 +166,12 @@ export const enUS: TranslationSchema = {
     baseMarkerTitle: "Base Temp: {temp} °C",
     targetMarkerTitle: "Target Temp: {temp} °C",
     kFactorTitle: "Compound Temp-Pressure Coeff. k (bar/°C)",
+    batchKFactorTitle: "Batch / Unified k-Factor",
+    applyKAll: "Apply to All 4 Wheels",
+    resetAllDefaultK: "Reset All to Preset k",
+    wheelKLabel: "k-Factor",
+    mirrorAxleK: "Mirror Axle k",
+    wheelPer10C: "Per +10°C: {delta} bar",
     presetDefaultK: "Preset ({name}) default:",
     resetDefaultK: "Reset Default k",
     per10CLabel: "Per +10°C shift:",
@@ -512,8 +521,11 @@ export const enUS: TranslationSchema = {
     backfilledLog:
       "Loaded {session} ({date} {time}) telemetry into workbench",
     syncedAllWheels: "Synced {code} ({wheel}) pressure setup to all 4 corners",
+    syncedHotTempAll: "Synced {code} hot gas temp ({temp} °C) to all 4 wheels",
     mirroredAxle:
       "Mirrored {fromCode} ({fromWheel}) pressure setup to {toCode} ({toWheel})",
+    appliedKAll: "Applied k-factor ({k} bar/°C) to all 4 wheels",
+    mirroredAxleK: "Mirrored {fromCode} k-factor ({k} bar/°C) to {toCode}",
     loadLogsFailed: "Failed to load telemetry logs: {err}",
     exportedCsv: "Exported {count} telemetry records to CSV",
     exportCsvFailed: "CSV export failed: {err}",
@@ -550,6 +562,6 @@ export const enUS: TranslationSchema = {
     gasTempLine:
       "Cold Gas Ref: {coldTemp} °C | Est. Hot Gas Temp: {hotTemp} °C",
     wheelLine:
-      "{code} | Cold: {cold} bar | Target Hot: {hotTarget} bar | Pred Hot: {hotPredicted} bar | Actual Hot: {hotActual} bar | O/M/I: {tempO}/{tempM}/{tempI} °C",
+      "{code} | Cold: {cold} bar | Target Hot: {hotTarget} bar | Pred Hot: {hotPredicted} bar | Actual Hot: {hotActual} bar | Hot Temp: {hotTemp} °C | k={kFactor} | O/M/I: {tempO}/{tempM}/{tempI} °C",
   },
 };
