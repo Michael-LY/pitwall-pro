@@ -346,11 +346,11 @@ export function TrendAnalyticsTab({
       </section>
 
       {/* 4 KPI Cards */}
-      <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
+      <section className="grid grid-cols-1 sm:grid-cols-2 min-[1180px]:grid-cols-4 gap-3">
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
             <span>{dict.trend.kpiHeatCycles}</span>
-            <Flame className="w-4 h-4 text-amber-400" />
+            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
           </div>
           <div className="text-2xl font-bold font-mono tabular-nums text-slate-100">
             {report?.totalHeatCycles ?? 0}
@@ -358,7 +358,7 @@ export function TrendAnalyticsTab({
               {dict.common.units.hc}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 truncate">
+          <div className="text-[11px] text-slate-500 mt-1 leading-snug break-words">
             {report?.tyreCompound || presetName(activePreset)}
           </div>
         </div>
@@ -480,7 +480,7 @@ export function TrendAnalyticsTab({
               <ResponsiveContainer width="100%" height="100%">
                 <ComposedChart
                   data={chartData}
-                  margin={{ top: 10, right: 16, left: 0, bottom: 8 }}
+                  margin={{ top: 12, right: 20, left: 10, bottom: 8 }}
                 >
                   <CartesianGrid stroke="#1F2937" strokeDasharray="3 3" />
                   <XAxis
@@ -490,6 +490,7 @@ export function TrendAnalyticsTab({
                   />
                   <YAxis
                     yAxisId="pressure"
+                    width={58}
                     stroke="#06B6D4"
                     domain={["auto", "auto"]}
                     tick={{ fill: "#94A3B8", fontSize: 11 }}
@@ -498,6 +499,7 @@ export function TrendAnalyticsTab({
                       value: dict.trend.yAxisPressure,
                       angle: -90,
                       position: "insideLeft",
+                      dx: -6,
                       fill: "#94A3B8",
                       fontSize: 11,
                     }}
@@ -505,6 +507,7 @@ export function TrendAnalyticsTab({
                   <YAxis
                     yAxisId="temp"
                     orientation="right"
+                    width={54}
                     stroke="#FB7185"
                     domain={["auto", "auto"]}
                     tick={{ fill: "#94A3B8", fontSize: 11 }}
@@ -513,6 +516,7 @@ export function TrendAnalyticsTab({
                       value: dict.trend.yAxisTemp,
                       angle: 90,
                       position: "insideRight",
+                      dx: 6,
                       fill: "#94A3B8",
                       fontSize: 11,
                     }}

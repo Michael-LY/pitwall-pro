@@ -420,7 +420,7 @@ export function RecordLogModal({
 
           {/* 4-Wheel Matrix */}
           <div>
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
               <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
                 {dict.recordModal.matrixTitle}
               </span>

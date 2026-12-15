@@ -443,7 +443,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         key={w}
         type="button"
         onClick={() => handleSelectWheel(w)}
-        className={`w-full text-left rounded-lg p-3.5 transition-all border ${
+        className={`w-full text-left rounded-lg p-3 transition-all border ${
           isSelected
             ? "bg-[#161E2B] border-amber-500 shadow-[0_0_20px_rgba(245,158,11,0.12)]"
             : hasWarning
@@ -451,8 +451,8 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               : "bg-[#121721] border-[#1F2937] hover:border-cyan-500/50"
         }`}
       >
-        <div className="flex items-center justify-between mb-2.5">
-          <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1.5 mb-2.5">
+          <div className="flex items-center gap-1.5 whitespace-nowrap">
             <span
               className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded ${
                 isSelected
@@ -462,43 +462,43 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             >
               {meta.code}
             </span>
-            <span className="text-xs font-medium text-slate-300">
+            <span className="text-xs font-medium text-slate-300 whitespace-nowrap">
               {meta.short}
             </span>
           </div>
 
-          <div className="flex items-center gap-1.5">
-            <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-amber-300">
+          <div className="flex items-center gap-1.5 whitespace-nowrap ml-auto">
+            <span className="font-mono tabular-nums text-[10px] px-1.5 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-amber-300 whitespace-nowrap">
               {fmt(dict.idealGas.cornerHotTempBadge, {
                 temp: workbench.wheels[w].hotTempC.toFixed(0),
               })}
             </span>
             {hasWarning ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-400 text-[10px] font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse" />
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-red-500/15 border border-red-500/40 text-red-400 text-[10px] font-semibold whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-red-500 animate-pulse shrink-0" />
                 {dict.idealGas.statusRisk}
               </span>
             ) : inWindow ? (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-400 text-[10px] font-semibold whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
                 {dict.idealGas.statusInWindow}
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-semibold">
-                <span className="w-1.5 h-1.5 rounded-full bg-amber-400" />
+              <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-amber-500/10 border border-amber-500/30 text-amber-400 text-[10px] font-semibold whitespace-nowrap">
+                <span className="w-1.5 h-1.5 rounded-full bg-amber-400 shrink-0" />
                 {dict.idealGas.statusOutOfWindow}
               </span>
             )}
           </div>
         </div>
 
-        <div className="grid grid-cols-2 gap-2.5 mb-2.5">
-          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[10px] text-cyan-400 mb-0.5">
-              <Snowflake className="w-3 h-3" />
+        <div className="grid grid-cols-2 gap-2 mb-2.5">
+          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2 py-2">
+            <div className="flex items-center gap-1 text-[10px] text-cyan-400 mb-0.5 leading-tight">
+              <Snowflake className="w-3 h-3 shrink-0" />
               <span>{dict.idealGas.coldPressureLabel}</span>
             </div>
-            <div className="font-mono tabular-nums text-xl font-bold text-slate-100 leading-tight">
+            <div className="font-mono tabular-nums text-xl font-bold text-slate-100 leading-tight whitespace-nowrap">
               {out.coldPressureBar.toFixed(2)}
               <span className="text-[11px] font-normal text-slate-400 ml-1">
                 {dict.common.units.bar}
@@ -506,12 +506,12 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             </div>
           </div>
 
-          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2.5 py-2">
-            <div className="flex items-center gap-1 text-[10px] text-amber-400 mb-0.5">
-              <Flame className="w-3 h-3" />
+          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2 py-2">
+            <div className="flex items-center gap-1 text-[10px] text-amber-400 mb-0.5 leading-tight">
+              <Flame className="w-3 h-3 shrink-0" />
               <span>{dict.idealGas.hotPressureLabel}</span>
             </div>
-            <div className="font-mono tabular-nums text-xl font-bold text-amber-400 leading-tight">
+            <div className="font-mono tabular-nums text-xl font-bold text-amber-400 leading-tight whitespace-nowrap">
               {out.hotPressureBar.toFixed(2)}
               <span className="text-[11px] font-normal text-slate-400 ml-1">
                 {dict.common.units.bar}
@@ -572,21 +572,21 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   const selectedWheelMeta = dict.common.wheels[selectedWheel];
 
   return (
-    <div className="h-full flex flex-col lg:flex-row gap-4">
+    <div className="min-h-full min-[1180px]:h-full flex flex-col min-[1180px]:flex-row gap-3">
       {/* Left/Center: 4-Wheel Corner Cards + Top-Down Car Chassis SVG */}
       <div className="flex-1 min-w-0 flex flex-col gap-3">
         {/* Preset & Window Telemetry Strip */}
-        <div className="telemetry-card rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-400 font-mono text-[11px] font-semibold">
+        <div className="telemetry-card rounded-lg px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+          <div className="flex flex-wrap items-center gap-2.5 min-w-0">
+            <span className="px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-400 font-mono text-[11px] font-semibold whitespace-nowrap shrink-0">
               {categoryLabel(activePreset.category)}
             </span>
-            <span className="text-sm font-semibold text-slate-100 truncate">
+            <span className="text-sm font-semibold text-slate-100 leading-snug">
               {presetName(activePreset)}
             </span>
           </div>
-          <div className="flex items-center gap-4 text-xs">
-            <div className="flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="text-slate-400">
                 {dict.idealGas.hotTargetWindow}
               </span>
@@ -595,7 +595,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                 {activePreset.hotMaxBar.toFixed(2)} {dict.common.units.bar}
               </span>
             </div>
-            <div className="flex items-center gap-1.5">
+            <div className="flex items-center gap-1.5 whitespace-nowrap">
               <span className="text-slate-400">{dict.idealGas.tempWindow}</span>
               <span className="font-mono tabular-nums text-cyan-400 font-semibold">
                 {activePreset.tempMinC} ~ {activePreset.tempMaxC}{" "}
@@ -606,27 +606,27 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         </div>
 
         {/* 3-Column Interactive Chassis Grid */}
-        <div className="flex-1 telemetry-card rounded-lg p-4 grid grid-cols-1 md:grid-cols-[1fr_220px_1fr] gap-4 items-center">
+        <div className="flex-1 telemetry-card rounded-lg p-3 grid grid-cols-1 md:grid-cols-[1fr_164px_1fr] min-[1360px]:grid-cols-[1fr_196px_1fr] gap-2.5 min-[1360px]:gap-4 items-center">
           {/* Left Side Corners (FL + RL) */}
-          <div className="flex flex-col gap-4 justify-between h-full">
+          <div className="flex flex-col gap-3 justify-between h-full">
             {renderCornerCard("fl")}
             {renderCornerCard("rl")}
           </div>
 
           {/* Center Top-Down Car Chassis */}
-          <div className="flex flex-col items-center justify-center py-2">
+          <div className="flex flex-col items-center justify-center py-1">
             <CarChassisSvg
               selectedWheel={selectedWheel}
               onSelectWheel={handleSelectWheel}
               wheels={chassisWheels}
             />
-            <div className="mt-2 text-[11px] text-slate-400 text-center">
+            <div className="mt-2 text-[11px] text-slate-400 text-center leading-snug px-1">
               {dict.chassis.hint}
             </div>
           </div>
 
           {/* Right Side Corners (FR + RR) */}
-          <div className="flex flex-col gap-4 justify-between h-full">
+          <div className="flex flex-col gap-3 justify-between h-full">
             {renderCornerCard("fr")}
             {renderCornerCard("rr")}
           </div>
@@ -634,20 +634,20 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
       </div>
 
       {/* Right: Precision Tuning Panel */}
-      <aside className="w-full lg:w-[340px] shrink-0 telemetry-card rounded-lg p-4 flex flex-col gap-4 overflow-y-auto">
-        <div className="flex items-center justify-between pb-2.5 border-b border-[#1F2937]">
+      <aside className="w-full min-[1180px]:w-[324px] min-[1360px]:w-[344px] shrink-0 telemetry-card rounded-lg p-3.5 flex flex-col gap-3.5 overflow-y-auto">
+        <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1 pb-2.5 border-b border-[#1F2937]">
           <div className="flex items-center gap-2 min-w-0">
             <span className="px-2 py-0.5 rounded bg-amber-500 text-[#090C10] font-mono text-xs font-bold shrink-0">
               {selectedWheelMeta.code}
             </span>
-            <h2 className="text-sm font-semibold text-slate-100 truncate">
+            <h2 className="text-sm font-semibold text-slate-100 leading-snug">
               {fmt(dict.idealGas.tuningPanelTitle, {
                 code: selectedWheelMeta.code,
                 wheel: selectedWheelMeta.short,
               })}
             </h2>
           </div>
-          <span className="font-mono text-[11px] text-cyan-400 tabular-nums shrink-0">
+          <span className="font-mono text-[11px] text-cyan-400 tabular-nums shrink-0 whitespace-nowrap ml-auto">
             {dict.titleBar.atmLabel} {workbench.atmPressureBar.toFixed(3)}{" "}
             {dict.common.units.bar}
           </span>
@@ -740,13 +740,13 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           </div>
 
           {/* Calculated Counterpart Readout */}
-          <div className="mt-2.5 pt-2.5 border-t border-[#1F2937] flex items-center justify-between text-xs">
+          <div className="mt-2.5 pt-2.5 border-t border-[#1F2937] flex flex-wrap items-center justify-between gap-2 text-xs">
             <span className="text-slate-400">
               {workbench.calcDirection === "HotToCold"
                 ? dict.idealGas.recommendedColdLabel
                 : dict.idealGas.predictedHotLabel}
             </span>
-            <span className="font-mono tabular-nums font-bold text-sm text-emerald-400">
+            <span className="font-mono tabular-nums font-bold text-sm text-emerald-400 whitespace-nowrap ml-auto">
               {workbench.calcDirection === "HotToCold"
                 ? `${selectedResult.coldPressureBar.toFixed(2)} ${dict.common.units.bar}`
                 : `${selectedResult.hotPressureBar.toFixed(2)} ${dict.common.units.bar}`}
@@ -754,107 +754,109 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           </div>
         </div>
 
-        {/* Shared Tyre Gas Temperatures */}
-        <div className="grid grid-cols-2 gap-2.5">
-          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5">
-            <div className="flex items-center gap-1 text-[11px] text-cyan-400 mb-1.5">
-              <Thermometer className="w-3 h-3" />
-              <span>{dict.idealGas.coldTempLabel}</span>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateWorkbench((prev) => ({
-                    ...prev,
-                    coldTempC: Math.max(-20, prev.coldTempC - 1),
-                  }))
-                }
-                className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
-              >
-                <Minus className="w-3 h-3" />
-              </button>
-              <input
-                type="number"
-                step="1"
-                value={workbench.coldTempC}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  if (Number.isFinite(v)) {
-                    onUpdateWorkbench((prev) => ({ ...prev, coldTempC: v }));
-                  }
-                }}
-                className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  onUpdateWorkbench((prev) => ({
-                    ...prev,
-                    coldTempC: Math.min(120, prev.coldTempC + 1),
-                  }))
-                }
-                className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
-              >
-                <Plus className="w-3 h-3" />
-              </button>
-            </div>
-          </div>
-
-          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5">
-            <div className="flex items-center justify-between gap-1 mb-1.5">
-              <div className="flex items-center gap-1 text-[11px] text-amber-400 min-w-0">
+        {/* Shared Cold Temp & Per-Wheel Hot Gas Temp */}
+        <div className="space-y-2">
+          <div className="grid grid-cols-2 gap-2.5">
+            <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 flex flex-col justify-between">
+              <div className="flex items-center gap-1 text-[11px] text-cyan-400 mb-1.5 leading-tight">
                 <Thermometer className="w-3 h-3 shrink-0" />
-                <span className="truncate">
+                <span>{dict.idealGas.coldTempLabel}</span>
+              </div>
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      coldTempC: Math.max(-20, prev.coldTempC - 1),
+                    }))
+                  }
+                  className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <input
+                  type="number"
+                  step="1"
+                  value={workbench.coldTempC}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v)) {
+                      onUpdateWorkbench((prev) => ({ ...prev, coldTempC: v }));
+                    }
+                  }}
+                  className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      coldTempC: Math.min(120, prev.coldTempC + 1),
+                    }))
+                  }
+                  className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+
+            <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 flex flex-col justify-between">
+              <div className="flex items-center gap-1 text-[11px] text-amber-400 mb-1.5 leading-tight">
+                <Thermometer className="w-3 h-3 shrink-0" />
+                <span>
                   {fmt(dict.idealGas.wheelHotTempLabel, {
                     code: selectedWheelMeta.code,
                   })}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={handleSyncHotTempAll}
-                className="text-[10px] px-1.5 py-0.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-amber-300 shrink-0 transition-colors"
-              >
-                {dict.idealGas.syncHotTempAll}
-              </button>
-            </div>
-            <div className="flex items-center gap-1">
-              <button
-                type="button"
-                onClick={() =>
-                  handleSelectedHotTempChange(selectedState.hotTempC - 1)
-                }
-                className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
-              >
-                <Minus className="w-3 h-3" />
-              </button>
-              <input
-                type="number"
-                step="1"
-                aria-label={fmt(dict.idealGas.wheelHotTempLabel, {
-                  code: selectedWheelMeta.code,
-                })}
-                value={selectedState.hotTempC}
-                onChange={(e) => {
-                  const v = parseFloat(e.target.value);
-                  if (Number.isFinite(v)) {
-                    handleSelectedHotTempChange(v);
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSelectedHotTempChange(selectedState.hotTempC - 1)
                   }
-                }}
-                className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
-              />
-              <button
-                type="button"
-                onClick={() =>
-                  handleSelectedHotTempChange(selectedState.hotTempC + 1)
-                }
-                className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
-              >
-                <Plus className="w-3 h-3" />
-              </button>
+                  className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                >
+                  <Minus className="w-3 h-3" />
+                </button>
+                <input
+                  type="number"
+                  step="1"
+                  aria-label={fmt(dict.idealGas.wheelHotTempLabel, {
+                    code: selectedWheelMeta.code,
+                  })}
+                  value={selectedState.hotTempC}
+                  onChange={(e) => {
+                    const v = parseFloat(e.target.value);
+                    if (Number.isFinite(v)) {
+                      handleSelectedHotTempChange(v);
+                    }
+                  }}
+                  className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
+                />
+                <button
+                  type="button"
+                  onClick={() =>
+                    handleSelectedHotTempChange(selectedState.hotTempC + 1)
+                  }
+                  className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                >
+                  <Plus className="w-3 h-3" />
+                </button>
+              </div>
             </div>
           </div>
+
+          <button
+            type="button"
+            onClick={handleSyncHotTempAll}
+            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-lg bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-amber-500/40 text-xs font-medium text-amber-300 transition-colors"
+          >
+            <Flame className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+            <span>{dict.idealGas.syncHotTempAll}</span>
+          </button>
         </div>
 
         {/* Track Name & Tyre Set Code */}
@@ -901,17 +903,17 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             <button
               type="button"
               onClick={handleSyncAllWheels}
-              className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/50 text-xs font-medium text-slate-200 transition-colors"
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/50 text-xs font-medium text-slate-200 transition-colors leading-tight text-center"
             >
-              <Layers className="w-3.5 h-3.5 text-cyan-400" />
+              <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
               <span>{dict.idealGas.syncAllWheels}</span>
             </button>
             <button
               type="button"
               onClick={handleMirrorAxle}
-              className="flex items-center justify-center gap-1.5 py-2 px-2.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-amber-500/50 text-xs font-medium text-slate-200 transition-colors"
+              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] hover:border-amber-500/50 text-xs font-medium text-slate-200 transition-colors leading-tight text-center"
             >
-              <Copy className="w-3.5 h-3.5 text-amber-400" />
+              <Copy className="w-3.5 h-3.5 text-amber-400 shrink-0" />
               <span>{dict.idealGas.mirrorAxle}</span>
             </button>
           </div>
@@ -922,7 +924,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
           >
             <span>{dict.idealGas.importToTrial}</span>
-            <ArrowRight className="w-4 h-4" />
+            <ArrowRight className="w-4 h-4 shrink-0" />
           </button>
         </div>
       </aside>

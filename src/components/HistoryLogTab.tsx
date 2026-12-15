@@ -182,7 +182,7 @@ export function HistoryLogTab({
       {/* Top Tyre Set Ledger */}
       <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Layers className="w-4 h-4 text-amber-400" />
             <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
               {dict.history.ledgerTitle}
@@ -191,7 +191,7 @@ export function HistoryLogTab({
               {fmt(dict.history.setsCount, { count: tyreSets.length })}
             </span>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {activeSetCode && (
               <button
                 type="button"
@@ -233,22 +233,22 @@ export function HistoryLogTab({
                   key={setItem.id}
                   type="button"
                   onClick={() => handleToggleSetFilter(setItem.setCode)}
-                  className={`min-w-[220px] shrink-0 text-left rounded-lg p-3 border transition-all ${
+                  className={`min-w-[235px] max-w-[300px] shrink-0 text-left rounded-lg p-3 border transition-all ${
                     isSelected
                       ? "bg-amber-500/10 border-amber-500 shadow-[0_0_0_1px_rgba(245,158,11,0.25)]"
                       : "bg-carbon-900/90 border-[#1F2937] hover:border-slate-600"
                   }`}
                 >
                   <div className="flex items-center justify-between gap-2 mb-1.5">
-                    <span className="font-mono tabular-nums text-sm font-bold text-slate-100 truncate">
+                    <span className="font-mono tabular-nums text-sm font-bold text-slate-100 break-all">
                       {setItem.setCode}
                     </span>
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0 whitespace-nowrap">
                       <Flame className="w-3 h-3" />
                       {setItem.heatCycles} {dict.common.units.hc}
                     </span>
                   </div>
-                  <div className="text-xs text-slate-400 truncate mb-2">
+                  <div className="text-xs text-slate-400 leading-snug break-words mb-2">
                     {setItem.compound || dict.history.unspecifiedCompound}
                   </div>
                   <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400 pt-1.5 border-t border-[#1F2937]">
@@ -272,7 +272,7 @@ export function HistoryLogTab({
       {/* Filter Bar & CSV Export */}
       <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
         <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             <Filter className="w-4 h-4 text-cyan-400" />
             <span className="text-xs font-semibold uppercase tracking-wider text-slate-200">
               {dict.history.filterTitle}
@@ -282,7 +282,7 @@ export function HistoryLogTab({
             </span>
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {activeTrackName && trackName !== activeTrackName && (
               <button
                 type="button"
@@ -314,7 +314,7 @@ export function HistoryLogTab({
           </div>
         </div>
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-6 gap-2.5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 min-[1180px]:grid-cols-6 gap-2.5 items-end">
           <div>
             <label className="block text-[11px] text-slate-400 mb-1">
               {dict.history.filterSetCodeLabel}
@@ -532,7 +532,7 @@ export function HistoryLogTab({
                 </div>
 
                 {/* Compact 4-Wheel Matrix */}
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-2.5 mt-1">
+                <div className="grid grid-cols-1 sm:grid-cols-2 min-[1180px]:grid-cols-4 gap-2.5 mt-1">
                   {WHEEL_IDS.map((id) => {
                     const w = log[id];
                     const wheelMeta = dict.common.wheels[id];
@@ -550,12 +550,12 @@ export function HistoryLogTab({
                         key={id}
                         className="bg-carbon-900/90 border border-[#1F2937] rounded px-3 py-2"
                       >
-                        <div className="flex items-center justify-between mb-1.5">
-                          <span className="text-[11px] font-mono font-semibold text-slate-300">
+                        <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+                          <span className="text-[11px] font-mono font-semibold text-slate-300 whitespace-nowrap">
                             {wheelMeta.code} {wheelMeta.short}
                           </span>
                           {deltaP !== null && (
-                            <span className="text-[11px] font-mono tabular-nums text-cyan-400">
+                            <span className="text-[11px] font-mono tabular-nums text-cyan-400 whitespace-nowrap">
                               {dict.common.units.deltaP} {deltaP >= 0 ? "+" : ""}
                               {deltaP.toFixed(2)} {dict.common.units.bar}
                             </span>

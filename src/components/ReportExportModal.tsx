@@ -297,7 +297,7 @@ export function ReportExportModal({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                 <label className="text-[11px] text-slate-400">
                   {dict.reportModal.trackFilterLabel}
                 </label>
@@ -352,7 +352,7 @@ export function ReportExportModal({
             </div>
 
             <div>
-              <div className="flex items-center justify-between mb-1">
+              <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                 <label className="text-[11px] text-slate-400">
                   {dict.reportModal.refAmbientTempLabel}
                 </label>

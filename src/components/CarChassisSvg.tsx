@@ -79,7 +79,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
     <div className="relative flex items-center justify-center select-none">
       <svg
         viewBox="0 0 260 420"
-        className="w-full max-w-[230px] h-auto drop-shadow-[0_0_24px_rgba(6,182,212,0.08)]"
+        className="w-full max-w-[176px] min-[1360px]:max-w-[204px] h-auto drop-shadow-[0_0_24px_rgba(6,182,212,0.08)]"
         role="img"
         aria-label={dict.chassis.ariaLabel}
       >
@@ -395,7 +395,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
                 y={cy - 4}
                 textAnchor="middle"
                 fill={isSelected ? "#FBBF24" : "#E5E7EB"}
-                fontSize="10"
+                fontSize="11"
                 fontWeight="700"
                 fontFamily="monospace"
               >
@@ -408,7 +408,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
                 y={cy + 10}
                 textAnchor="middle"
                 fill={stroke}
-                fontSize="9"
+                fontSize="9.5"
                 fontWeight="600"
                 fontFamily="monospace"
               >

@@ -163,13 +163,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   return (
     <header
       data-tauri-drag-region
-      className="h-12 bg-[#0B0F15] border-b border-[#1F2937] flex items-center justify-between px-3 gap-2 select-none shrink-0 z-40"
+      className="min-h-12 bg-[#0B0F15] border-b border-[#1F2937] flex flex-wrap min-[1180px]:flex-nowrap items-center justify-between px-2.5 min-[1180px]:px-3 py-1.5 min-[1180px]:py-0 gap-x-1.5 min-[1180px]:gap-x-2 gap-y-1.5 select-none shrink-0 z-40"
     >
       {/* Left: Brand Badge + Preset Selector + Manage Presets */}
-      <div className="flex items-center gap-2 min-w-0">
+      <div className="flex items-center gap-1.5 min-[1180px]:gap-2 flex-1">
         <div
           data-tauri-drag-region
-          className="flex items-center gap-2 pr-2 border-r border-[#1F2937] shrink-0"
+          className="flex items-center gap-2 pr-2 border-r border-[#1F2937] shrink-0 whitespace-nowrap"
         >
           <span className="h-2.5 w-2.5 rounded-full bg-amber-500 shadow-[0_0_8px_rgba(245,158,11,0.8)]" />
           <span
@@ -181,13 +181,13 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </span>
         </div>
 
-        <div className="relative flex items-center">
+        <div className="relative flex items-center min-w-[230px] flex-1 max-w-[360px]">
           <select
             value={activePresetId}
             onChange={(e) => onSelectPreset(e.target.value)}
             title={dict.titleBar.presetSelectTitle}
             aria-label={dict.titleBar.presetSelectTitle}
-            className="appearance-none bg-[#121721] hover:bg-[#161D2A] border border-[#1F2937] focus:border-amber-500/70 rounded px-2.5 pr-7 py-1 text-xs text-slate-100 max-w-[235px] truncate outline-none transition-colors cursor-pointer"
+            className="appearance-none w-full bg-[#121721] hover:bg-[#161D2A] border border-[#1F2937] focus:border-amber-500/70 rounded px-2.5 pr-7 py-1 text-xs text-slate-100 outline-none transition-colors cursor-pointer"
           >
             {groupedPresets.map(([category, items]) => (
               <optgroup
@@ -209,32 +209,32 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={onOpenPresetManager}
-          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-300 hover:text-slate-100 border border-[#1F2937] transition-colors shrink-0"
+          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-300 hover:text-slate-100 border border-[#1F2937] transition-colors shrink-0 whitespace-nowrap"
           title={dict.titleBar.managePresetsTitle}
         >
-          <Settings2 className="w-3.5 h-3.5 text-cyan-400" />
+          <Settings2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span>{dict.titleBar.managePresets}</span>
         </button>
       </div>
 
       {/* Center: Global P_atm Altitude Popover */}
-      <div className="relative flex items-center" ref={popoverRef}>
+      <div className="relative flex items-center shrink-0" ref={popoverRef}>
         <button
           type="button"
           onClick={() => setAtmOpen((prev) => !prev)}
-          className={`flex items-center gap-1.5 px-2.5 py-1 rounded border text-xs transition-colors shrink-0 ${
+          className={`flex items-center gap-1.5 px-2 min-[1180px]:px-2.5 py-1 rounded border text-xs transition-colors shrink-0 whitespace-nowrap ${
             atmOpen
               ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
               : "bg-[#121721] hover:bg-[#18202D] border-[#1F2937] text-slate-200"
           }`}
           title={dict.titleBar.atmButtonTitle}
         >
-          <Gauge className="w-3.5 h-3.5 text-cyan-400" />
+          <Gauge className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           <span className="text-slate-400">{dict.titleBar.atmLabel}</span>
           <span className="font-mono tabular-nums font-semibold text-cyan-400">
             {atmPressureBar.toFixed(3)} {dict.common.units.bar}
           </span>
-          <ChevronDown className="w-3 h-3 text-slate-400" />
+          <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
         </button>
 
         {atmOpen && (
@@ -317,35 +317,35 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </div>
 
       {/* Right: Quick Actions + Language Switcher + Window Controls */}
-      <div className="flex items-center gap-1.5 shrink-0">
+      <div className="flex items-center gap-1 min-[1180px]:gap-1.5 shrink-0 flex-wrap whitespace-nowrap ml-auto">
         <button
           type="button"
           onClick={onOpenRecordModal}
-          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-[#090C10] shadow-sm transition-colors"
+          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-[#090C10] shadow-sm transition-colors whitespace-nowrap"
         >
-          <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
+          <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
           <span>{dict.titleBar.recordMeasurement}</span>
         </button>
 
         <button
           type="button"
           onClick={onOpenReportModal}
-          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors"
+          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
         >
-          <FileBarChart2 className="w-3.5 h-3.5 text-amber-400" />
+          <FileBarChart2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>{dict.titleBar.generateReport}</span>
         </button>
 
         <button
           type="button"
           onClick={handleCopyClick}
-          className="flex items-center gap-1 px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors"
+          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
           title={dict.titleBar.copySetupSheetTitle}
         >
           {copied ? (
-            <Check className="w-3.5 h-3.5 text-emerald-400" />
+            <Check className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           ) : (
-            <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400" />
+            <ClipboardCopy className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           )}
           <span>
             {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
@@ -360,21 +360,21 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             aria-label={dict.titleBar.languageSelectTitle}
             aria-expanded={langOpen}
             title={dict.titleBar.languageSelectTitle}
-            className={`flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors ${
+            className={`flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap ${
               langOpen
                 ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
                 : "bg-[#121721] hover:bg-[#1A2230] border-[#1F2937] text-slate-200"
             }`}
           >
-            <Globe className="w-3.5 h-3.5 text-cyan-400" />
+            <Globe className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
             <span className="font-mono text-[11px]">
               {currentLocaleMeta.shortLabel}
             </span>
-            <ChevronDown className="w-3 h-3 text-slate-400" />
+            <ChevronDown className="w-3 h-3 text-slate-400 shrink-0" />
           </button>
 
           {langOpen && (
-            <div className="absolute right-0 top-full mt-2 w-48 rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50">
+            <div className="absolute right-0 top-full mt-2 min-w-[196px] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50">
               {locales.map((opt) => {
                 const isActive = opt.code === locale;
                 return (
@@ -385,14 +385,14 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                       setLocale(opt.code);
                       setLangOpen(false);
                     }}
-                    className={`w-full flex items-center justify-between px-2.5 py-1.5 rounded text-xs transition-colors ${
+                    className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded text-xs transition-colors whitespace-nowrap ${
                       isActive
                         ? "bg-amber-500/15 text-amber-300 font-semibold"
                         : "text-slate-300 hover:bg-[#1A2230] hover:text-slate-100"
                     }`}
                   >
-                    <span className="flex items-center gap-2 min-w-0">
-                      <span className="truncate">{opt.nativeLabel}</span>
+                    <span className="flex items-center gap-2">
+                      <span>{opt.nativeLabel}</span>
                       <span className="font-mono text-[10px] text-slate-500">
                         {opt.shortLabel}
                       </span>

@@ -255,7 +255,7 @@ export function PresetManagerModal({
                           <div className="flex items-start justify-between gap-2">
                             <div className="min-w-0">
                               <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-semibold text-slate-100 truncate">
+                                <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
                                   {presetName(p)}
                                 </span>
                                 {isCurrent && (
@@ -265,7 +265,7 @@ export function PresetManagerModal({
                                   />
                                 )}
                               </div>
-                              <div className="flex items-center gap-2 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
                                 <span className="text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded text-[10px]">
                                   {dict.presetModal.customBadge}
                                 </span>
@@ -341,7 +341,7 @@ export function PresetManagerModal({
                         <div className="flex items-start justify-between gap-2">
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-100 truncate">
+                              <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
                                 {presetName(p)}
                               </span>
                               {isCurrent && (
@@ -351,7 +351,7 @@ export function PresetManagerModal({
                                 />
                               )}
                             </div>
-                            <div className="flex items-center gap-2 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
                               <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px]">
                                 {dict.presetModal.builtinBadge}
                               </span>

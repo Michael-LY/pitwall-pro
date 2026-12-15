@@ -726,7 +726,7 @@ function PitWallShell({
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Navigation Sidebar */}
-        <aside className="w-[188px] shrink-0 bg-[#0B0F15] border-r border-[#1F2937] flex flex-col justify-between p-2.5 select-none">
+        <aside className="w-[200px] shrink-0 bg-[#0B0F15] border-r border-[#1F2937] flex flex-col justify-between gap-3 p-2 select-none overflow-y-auto">
           <nav className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -737,7 +737,7 @@ function PitWallShell({
                   key={item.id}
                   type="button"
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-2.5 px-3 py-2.5 rounded-lg text-left transition-all border ${
+                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-all border ${
                     isActive
                       ? "bg-amber-500/15 border-amber-500/50 text-amber-400 shadow-[inset_3px_0_0_#F59E0B]"
                       : "bg-transparent border-transparent hover:bg-[#121721] hover:border-[#1F2937] text-slate-400 hover:text-slate-100"
@@ -748,11 +748,11 @@ function PitWallShell({
                       isActive ? "text-amber-400" : "text-slate-500"
                     }`}
                   />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold truncate">
+                  <div className="min-w-0 flex-1">
+                    <div className="text-xs font-semibold leading-snug break-words">
                       {tabCopy.label}
                     </div>
-                    <div className="font-mono text-[10px] text-slate-500 truncate">
+                    <div className="font-mono text-[10px] text-slate-500 leading-tight break-words">
                       {tabCopy.shortDesc}
                     </div>
                   </div>
@@ -762,48 +762,48 @@ function PitWallShell({
           </nav>
 
           {/* Compact Live Telemetry Status Card */}
-          <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3 space-y-2">
+          <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-2.5 space-y-2 shrink-0">
             <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 uppercase">
-              <span className="flex items-center gap-1">
-                <Database className="w-3 h-3 text-cyan-400" />
+              <span className="flex items-center gap-1 whitespace-nowrap">
+                <Database className="w-3 h-3 text-cyan-400 shrink-0" />
                 {dict.nav.sessionCard.sessionLabel}
               </span>
-              <span className="text-emerald-400">
+              <span className="text-emerald-400 whitespace-nowrap">
                 {dict.nav.sessionCard.liveBadge}
               </span>
             </div>
 
-            <div className="space-y-1 text-[11px]">
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">
+            <div className="space-y-1.5 text-[11px]">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.tyreSet}
                 </span>
-                <span className="font-mono font-semibold text-amber-400 truncate">
+                <span className="font-mono font-semibold text-amber-400 text-right break-all min-w-0">
                   {workbench.tyreSetCode || "-"}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">
+              <div className="flex items-start justify-between gap-2">
+                <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.track}
                 </span>
-                <span className="text-slate-200 truncate max-w-[110px]">
+                <span className="text-slate-200 text-right break-words min-w-0 leading-snug">
                   {workbench.trackName || "-"}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.ambTrackTemp}
                 </span>
-                <span className="font-mono tabular-nums text-cyan-300">
+                <span className="font-mono tabular-nums text-cyan-300 whitespace-nowrap">
                   {workbench.ambientTempC.toFixed(0)}° /{" "}
                   {workbench.trackTempC.toFixed(0)}°C
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.targetWindow}
                 </span>
-                <span className="font-mono tabular-nums text-emerald-400">
+                <span className="font-mono tabular-nums text-emerald-400 whitespace-nowrap">
                   {activePreset.hotMinBar.toFixed(2)}–
                   {activePreset.hotMaxBar.toFixed(2)}
                 </span>
@@ -813,7 +813,7 @@ function PitWallShell({
         </aside>
 
         {/* Active Tab Viewport */}
-        <main className="flex-1 min-w-0 overflow-y-auto telemetry-grid-bg p-4">
+        <main className="flex-1 min-w-0 overflow-y-auto telemetry-grid-bg p-3">
           {activeTab === "ideal" && (
             <IdealGasTab
               workbench={workbench}

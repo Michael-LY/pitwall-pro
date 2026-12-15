@@ -485,7 +485,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           </div>
 
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3.5 space-y-3">
-            <div className="flex items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
@@ -535,7 +535,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 onChange={(e) => setBatchKFactor(parseFloat(e.target.value))}
                 className="w-full telemetry-slider"
               />
-              <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
+              <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 font-mono text-[10px] text-slate-500 mt-1.5">
                 <span>{dict.tempComp.scaleKart}</span>
                 <span>{dict.tempComp.scaleGt3}</span>
                 <span>{dict.tempComp.scaleStreet}</span>
@@ -555,7 +555,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
       </div>
 
       {/* 4-Wheel Adjusted Cold Pressure Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+      <div className="grid grid-cols-1 sm:grid-cols-2 min-[1180px]:grid-cols-4 gap-3">
         {WHEEL_IDS.map((w) => {
           const wheelMeta = dict.common.wheels[w];
           const baseCold = workbench.wheels[w].coldBar;
@@ -566,19 +566,19 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           return (
             <div
               key={w}
-              className="telemetry-card rounded-lg p-4 flex flex-col gap-3"
+              className="telemetry-card rounded-lg p-3.5 flex flex-col gap-3"
             >
-              <div className="flex items-center justify-between">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <div className="flex items-center gap-2 whitespace-nowrap">
                   <span className="px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] font-mono text-xs font-bold text-slate-200">
                     {wheelMeta.code}
                   </span>
-                  <span className="text-xs font-medium text-slate-300">
+                  <span className="text-xs font-medium text-slate-300 whitespace-nowrap">
                     {wheelMeta.short}
                   </span>
                 </div>
                 <span
-                  className={`font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded ${
+                  className={`font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded whitespace-nowrap ml-auto ${
                     Math.abs(delta) < 0.004
                       ? "bg-emerald-500/15 text-emerald-400"
                       : delta < 0
@@ -615,7 +615,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
               {/* Per-Wheel k-Factor Inline Stepper */}
               <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5 space-y-2">
-                <div className="flex items-center justify-between text-[10px]">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px]">
                   <span className="text-cyan-400 font-medium">
                     {dict.tempComp.wheelKLabel} ({dict.common.units.barPerC})
                   </span>

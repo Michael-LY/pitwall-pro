@@ -232,9 +232,9 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
     <div className="space-y-4">
       {/* Header Legend */}
       <div className="telemetry-card rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
+        <div className="flex-1 min-w-[280px]">
           <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-amber-400" />
+            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
             <h2 className="text-base font-bold text-slate-100">
               {dict.omi.title}
             </h2>
@@ -253,7 +253,7 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
           </p>
         </div>
 
-        <div className="flex items-center gap-3 bg-[#090C10] border border-[#1F2937] rounded-lg px-3 py-2 text-xs">
+        <div className="flex items-center gap-3 bg-[#090C10] border border-[#1F2937] rounded-lg px-3 py-2 text-xs shrink-0">
           <Thermometer className="w-4 h-4 text-emerald-400" />
           <div>
             <div className="text-[10px] text-slate-400">
@@ -268,7 +268,7 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
       </div>
 
       {/* 4-Wheel O-M-I Grid (FL | FR / RL | RR) */}
-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4">
+      <div className="grid grid-cols-1 min-[1140px]:grid-cols-2 gap-4">
         {WHEEL_IDS.map((w) => {
           const wheelMeta = dict.common.wheels[w];
           const side = WHEEL_SIDE[w];
@@ -306,15 +306,15 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
           return (
             <div key={w} className="telemetry-card rounded-lg p-4 space-y-3.5">
               {/* Card Title + Orientation Pill */}
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex items-center gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <div className="flex flex-wrap items-center gap-2">
                   <span className="px-2 py-0.5 rounded bg-amber-500 text-[#090C10] font-mono text-xs font-bold">
                     {wheelMeta.code}
                   </span>
-                  <span className="text-sm font-semibold text-slate-100">
+                  <span className="text-sm font-semibold text-slate-100 whitespace-nowrap">
                     {wheelMeta.full}
                   </span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-slate-300">
+                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-slate-300 whitespace-nowrap">
                     {side.isLeft
                       ? dict.omi.orientationLeft
                       : dict.omi.orientationRight}
@@ -388,15 +388,15 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                       key={col.key}
                       className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 flex flex-col gap-2"
                     >
-                      <div className="flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-200">
+                      <div className="flex flex-wrap items-center justify-between gap-1">
+                        <span className="text-xs font-semibold text-slate-200 whitespace-nowrap">
                           <span className="font-mono text-amber-400">
                             {col.short}
                           </span>{" "}
                           · {dict.omi[col.labelKey]}
                         </span>
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded border ${zCls}`}
+                          className={`text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap ${zCls}`}
                         >
                           {zoneLabels[zStatus]}
                         </span>
