@@ -124,15 +124,24 @@ pub fn upsert_custom_preset_db(
     if preset.hot_min_bar <= 0.0 || preset.cold_ref_bar <= 0.0 {
         return Err("胎压参数必须大于 0 bar".to_string());
     }
+    if preset.hot_max_bar > 15.0 || preset.cold_ref_bar > 15.0 {
+        return Err("胎压参数超出合理范围（≤ 15.0 bar）".to_string());
+    }
     if !(preset.hot_min_bar <= preset.hot_target_bar && preset.hot_target_bar <= preset.hot_max_bar)
     {
         return Err("热态胎压窗口需满足：最低热压 <= 目标热压 <= 最高热压".to_string());
     }
-    if preset.temp_min_c > preset.temp_max_c {
-        return Err("胎温窗口需满足：最低工作温度 <= 最高工作温度".to_string());
+    if preset.temp_min_c < -50.0 || preset.temp_max_c > 300.0 {
+        return Err("胎温窗口超出合理范围（-50 ~ 300 °C）".to_string());
     }
-    if preset.k_factor < 0.0 {
-        return Err("温度补偿系数 K 不能为负数".to_string());
+    if preset.temp_min_c >= preset.temp_max_c {
+        return Err("胎温窗口需满足：最低工作温度 < 最高工作温度".to_string());
+    }
+    if preset.k_factor < 0.0 || preset.k_factor > 0.05 {
+        return Err("温度补偿系数 K 需在 0.000 ~ 0.050 bar/°C 范围内".to_string());
+    }
+    if preset.k_factor == 0.0 {
+        preset.k_factor = 0.0;
     }
 
     let existing_builtin: Option<i64> = conn
@@ -189,6 +198,11 @@ pub fn upsert_custom_preset_db(
 }
 
 pub fn delete_custom_preset_db(conn: &Connection, id: &str) -> Result<Vec<TyrePreset>, String> {
+    let id = id.trim();
+    if id.is_empty() {
+        return Err("配方 ID 不能为空".to_string());
+    }
+
     let existing_builtin: Option<i64> = conn
         .query_row(
             "SELECT is_builtin FROM tyre_presets WHERE id = ?1",
@@ -314,5 +328,100 @@ mod tests {
         let after_delete =
             delete_custom_preset_db(&conn, "custom_hoosier_r7").expect("delete custom");
         assert_eq!(after_delete.len(), 10);
+    }
+
+    #[test]
+    fn test_all_builtin_presets_sanity_and_metrology() {
+        use std::collections::HashSet;
+
+        let builtins = parse_builtin_presets().expect("parse builtin presets");
+        assert_eq!(builtins.len(), 10);
+
+        let mut ids = HashSet::new();
+        for p in &builtins {
+            assert!(!p.id.trim().is_empty());
+            assert!(ids.insert(p.id.as_str()), "duplicate preset id: {}", p.id);
+            assert!(!p.name.trim().is_empty());
+            assert!(!p.category.trim().is_empty());
+            assert!(p.is_builtin);
+
+            // Strict SI bounds and realistic motorsport windows
+            assert!(p.cold_ref_bar.is_finite() && p.cold_ref_bar > 0.3 && p.cold_ref_bar < 3.0);
+            assert!(p.hot_min_bar.is_finite() && p.hot_min_bar > p.cold_ref_bar);
+            assert!(p.hot_target_bar >= p.hot_min_bar && p.hot_target_bar <= p.hot_max_bar);
+            assert!(p.hot_max_bar < 3.5);
+            assert!(p.temp_min_c > 0.0 && p.temp_min_c < p.temp_max_c && p.temp_max_c <= 150.0);
+            assert!(p.k_factor > 0.0 && p.k_factor <= 0.02);
+
+            // Strictly bar & °C (never psi / °F)
+            let combined = format!("{} {} {}", p.name, p.category, p.notes);
+            assert!(!combined.to_ascii_lowercase().contains("psi"));
+            assert!(!combined.contains("°F"));
+        }
+    }
+
+    #[test]
+    fn test_custom_preset_validation_edges_trim_and_update() {
+        let conn = setup_mem_db();
+
+        let base = TyrePreset {
+            id: "  custom_edge  ".to_string(),
+            name: "  Custom Edge  ".to_string(),
+            category: "   ".to_string(), // defaults to "Custom"
+            hot_target_bar: 2.00,
+            hot_min_bar: 1.95,
+            hot_max_bar: 2.05,
+            cold_ref_bar: 1.60,
+            temp_min_c: 70.0,
+            temp_max_c: 90.0,
+            k_factor: 0.0, // allowed zero compensation
+            is_builtin: true,
+            notes: "edge test".to_string(),
+        };
+
+        let list = upsert_custom_preset_db(&conn, base.clone()).expect("valid custom");
+        let saved = list.iter().find(|p| p.id == "custom_edge").unwrap();
+        assert_eq!(saved.name, "Custom Edge");
+        assert_eq!(saved.category, "Custom");
+        assert!(!saved.is_builtin);
+
+        // Updating existing custom preset works and keeps is_builtin = false
+        let mut updated = saved.clone();
+        updated.notes = "updated notes".to_string();
+        updated.is_builtin = true;
+        let list2 = upsert_custom_preset_db(&conn, updated).expect("update custom");
+        assert_eq!(list2.len(), 11);
+        let resaved = list2.iter().find(|p| p.id == "custom_edge").unwrap();
+        assert_eq!(resaved.notes, "updated notes");
+        assert!(!resaved.is_builtin);
+
+        // Validation error cases
+        let invalid_cases: Vec<TyrePreset> = vec![
+            TyrePreset { id: "   ".to_string(), ..base.clone() },
+            TyrePreset { name: "".to_string(), ..base.clone() },
+            TyrePreset { hot_min_bar: 0.0, ..base.clone() },
+            TyrePreset { cold_ref_bar: -1.0, ..base.clone() },
+            TyrePreset { hot_max_bar: 16.0, ..base.clone() },
+            TyrePreset { cold_ref_bar: 16.0, ..base.clone() },
+            TyrePreset { hot_min_bar: 2.10, hot_target_bar: 2.00, hot_max_bar: 2.20, ..base.clone() },
+            TyrePreset { temp_min_c: 90.0, temp_max_c: 90.0, ..base.clone() },
+            TyrePreset { temp_min_c: 95.0, temp_max_c: 90.0, ..base.clone() },
+            TyrePreset { temp_min_c: -60.0, ..base.clone() },
+            TyrePreset { temp_max_c: 350.0, ..base.clone() },
+            TyrePreset { k_factor: -0.001, ..base.clone() },
+            TyrePreset { k_factor: 0.06, ..base.clone() },
+            TyrePreset { hot_target_bar: f64::NAN, ..base.clone() },
+            TyrePreset { k_factor: f64::INFINITY, ..base.clone() },
+        ];
+        for case in invalid_cases {
+            assert!(upsert_custom_preset_db(&conn, case).is_err());
+        }
+
+        // Delete trims whitespace, protects built-ins with whitespace, rejects empty/missing
+        assert!(delete_custom_preset_db(&conn, "   ").is_err());
+        assert!(delete_custom_preset_db(&conn, "  pirelli_gt3_dhf  ").is_err());
+        assert!(delete_custom_preset_db(&conn, "does_not_exist").is_err());
+        let after_del = delete_custom_preset_db(&conn, "  custom_edge  ").expect("trimmed delete");
+        assert_eq!(after_del.len(), 10);
     }
 }

@@ -1,6 +1,6 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Flame, Minus, Plus, Thermometer } from "lucide-react";
-import { calcOmiDiagnosis } from "../api/tauri";
+import { calcOmiDiagnosis, isTauriRuntime } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
@@ -18,9 +18,65 @@ export interface OmiThermalTabProps {
   workbench: WorkbenchState;
   activePreset: TyrePreset;
   onUpdateWorkbench: (updater: (prev: WorkbenchState) => WorkbenchState) => void;
+  onNotify?: (type: "success" | "error" | "info", message: string) => void;
 }
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
+
+function normalizeDisplayZero(n: number, eps = 0.05): number {
+  return Math.abs(n) < eps ? 0 : n;
+}
+
+function OmiNumericInput({
+  value,
+  ariaLabel,
+  className,
+  onCommit,
+}: {
+  value: number;
+  ariaLabel: string;
+  className: string;
+  onCommit: (next: number) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => String(value));
+
+  useEffect(() => {
+    if (!focused) setDraft(String(value));
+  }, [value, focused]);
+
+  return (
+    <input
+      type="number"
+      step="1"
+      min="0"
+      max="180"
+      aria-label={ariaLabel}
+      value={focused ? draft : String(value)}
+      onFocus={() => {
+        setDraft(String(value));
+        setFocused(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        if (Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+      className={className}
+    />
+  );
+}
 
 interface WheelColumnSpec {
   key: "tempO" | "tempM" | "tempI";
@@ -158,8 +214,11 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
   workbench,
   activePreset,
   onUpdateWorkbench,
+  onNotify,
 }) => {
   const { dict, fmt, presetName } = useI18n();
+  const ipcErrorNotifiedRef = useRef(false);
+
   const inputs = useMemo<FourWheelValues<OmiInput>>(() => {
     const build = (w: WheelId): OmiInput => ({
       tempI: workbench.wheels[w].tempI,
@@ -176,39 +235,80 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
     };
   }, [workbench.wheels, activePreset.tempMinC, activePreset.tempMaxC]);
 
-  const [outputs, setOutputs] = useState<FourWheelValues<OmiOutput>>(() => ({
-    fl: localFallbackOmi(inputs.fl),
-    fr: localFallbackOmi(inputs.fr),
-    rl: localFallbackOmi(inputs.rl),
-    rr: localFallbackOmi(inputs.rr),
-  }));
+  const inputSig = useMemo(
+    () =>
+      [
+        activePreset.tempMinC.toFixed(1),
+        activePreset.tempMaxC.toFixed(1),
+        ...WHEEL_IDS.map((w) =>
+          [inputs[w].tempI, inputs[w].tempM, inputs[w].tempO]
+            .map((v) => v.toFixed(1))
+            .join(",")
+        ),
+      ].join("|"),
+    [activePreset.tempMinC, activePreset.tempMaxC, inputs]
+  );
+
+  const fallbackOutputs = useMemo<FourWheelValues<OmiOutput>>(
+    () => ({
+      fl: localFallbackOmi(inputs.fl),
+      fr: localFallbackOmi(inputs.fr),
+      rl: localFallbackOmi(inputs.rl),
+      rr: localFallbackOmi(inputs.rr),
+    }),
+    [inputs]
+  );
+
+  const [ipcState, setIpcState] = useState<{
+    sig: string;
+    data: FourWheelValues<OmiOutput>;
+  } | null>(null);
 
   useEffect(() => {
     let cancelled = false;
+    const sig = inputSig;
     const run = async () => {
+      let hadError = false;
+      let firstErr: unknown = null;
       const entries = await Promise.all(
         WHEEL_IDS.map(async (w) => {
           try {
             const res = await calcOmiDiagnosis(inputs[w]);
             return [w, res] as const;
-          } catch {
+          } catch (err) {
+            hadError = true;
+            if (firstErr === null) firstErr = err;
             return [w, localFallbackOmi(inputs[w])] as const;
           }
         })
       );
+      if (hadError && isTauriRuntime()) {
+        console.error("calc_omi_diagnosis failed:", firstErr);
+        if (!ipcErrorNotifiedRef.current) {
+          ipcErrorNotifiedRef.current = true;
+          onNotify?.("error", `IPC Error: ${String(firstErr)}`);
+        }
+      } else if (!hadError) {
+        ipcErrorNotifiedRef.current = false;
+      }
       if (cancelled) return;
-      setOutputs({
-        fl: entries[0][1],
-        fr: entries[1][1],
-        rl: entries[2][1],
-        rr: entries[3][1],
+      setIpcState({
+        sig,
+        data: {
+          fl: entries[0][1],
+          fr: entries[1][1],
+          rl: entries[2][1],
+          rr: entries[3][1],
+        },
       });
     };
     run();
     return () => {
       cancelled = true;
     };
-  }, [inputs]);
+  }, [inputs, inputSig, onNotify]);
+
+  const outputs = ipcState?.sig === inputSig ? ipcState.data : fallbackOutputs;
 
   const updateTemp = (
     w: WheelId,
@@ -222,10 +322,32 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
         ...prev.wheels,
         [w]: {
           ...prev.wheels[w],
-          [field]: clamped,
+          [field]: Math.abs(clamped) < 1e-9 ? 0 : clamped,
         },
       },
     }));
+  };
+
+  const stepTemp = (
+    w: WheelId,
+    field: "tempI" | "tempM" | "tempO",
+    delta: number
+  ) => {
+    onUpdateWorkbench((prev) => {
+      const clamped =
+        Math.round(Math.min(180, Math.max(0, prev.wheels[w][field] + delta)) * 10) /
+        10;
+      return {
+        ...prev,
+        wheels: {
+          ...prev.wheels,
+          [w]: {
+            ...prev.wheels[w],
+            [field]: Math.abs(clamped) < 1e-9 ? 0 : clamped,
+          },
+        },
+      };
+    });
   };
 
   return (
@@ -302,6 +424,8 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
           const pAdvice = dict.omi.pressureAdvice[out.pressureDiagnosis];
           const cLabel = dict.omi.camberDiag[out.camberDiagnosis];
           const cAdvice = dict.omi.camberAdvice[out.camberDiagnosis];
+          const displayDeltaTm = normalizeDisplayZero(out.deltaTmC);
+          const displayDeltaTio = normalizeDisplayZero(out.deltaTioC);
 
           return (
             <div key={w} className="telemetry-card rounded-lg p-4 space-y-3.5">
@@ -326,15 +450,15 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                     ΔTm:{" "}
                     <strong
                       className={
-                        Math.abs(out.deltaTmC) <= 2.0
+                        Math.abs(displayDeltaTm) <= 2.0
                           ? "text-emerald-400"
-                          : out.deltaTmC > 2.0
+                          : displayDeltaTm > 2.0
                             ? "text-red-400"
                             : "text-cyan-400"
                       }
                     >
-                      {out.deltaTmC >= 0 ? "+" : ""}
-                      {out.deltaTmC.toFixed(1)} {dict.common.units.celsius}
+                      {displayDeltaTm >= 0 ? "+" : ""}
+                      {displayDeltaTm.toFixed(1)} {dict.common.units.celsius}
                     </strong>
                   </span>
                   <span className="text-slate-600">|</span>
@@ -342,13 +466,13 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                     ΔTio:{" "}
                     <strong
                       className={
-                        out.deltaTioC >= 5.0 && out.deltaTioC <= 10.0
+                        displayDeltaTio >= 5.0 && displayDeltaTio <= 10.0
                           ? "text-emerald-400"
                           : "text-amber-400"
                       }
                     >
-                      {out.deltaTioC >= 0 ? "+" : ""}
-                      {out.deltaTioC.toFixed(1)} {dict.common.units.celsius}
+                      {displayDeltaTio >= 0 ? "+" : ""}
+                      {displayDeltaTio.toFixed(1)} {dict.common.units.celsius}
                     </strong>
                   </span>
                 </div>
@@ -362,8 +486,8 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                     background: `linear-gradient(90deg, ${colColors[0]} 0%, ${colColors[1]} 50%, ${colColors[2]} 100%)`,
                   }}
                 >
-                  <div className="absolute inset-0 bg-gradient-to-b from-white/10 to-black/25 pointer-events-none" />
-                  <div className="relative h-full grid grid-cols-3 text-[11px] font-mono font-bold text-white drop-shadow">
+                  <div className="absolute inset-0 bg-gradient-to-b from-black/25 to-black/45 pointer-events-none" />
+                  <div className="relative h-full grid grid-cols-3 text-[11px] font-mono font-bold text-white telemetry-ribbon-text">
                     {side.columns.map((c) => (
                       <div
                         key={c.key}
@@ -405,29 +529,23 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                       <div className="flex items-center gap-1">
                         <button
                           type="button"
-                          onClick={() => updateTemp(w, col.key, val - 1)}
+                          aria-label={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]}) -1 ${dict.common.units.celsius}`}
+                          onClick={() => stepTemp(w, col.key, -1)}
                           className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
                           title={`-1 ${dict.common.units.celsius}`}
                         >
                           <Minus className="w-3 h-3" />
                         </button>
-                        <input
-                          type="number"
-                          step="1"
-                          min="0"
-                          max="180"
+                        <OmiNumericInput
                           value={val}
-                          onChange={(e) => {
-                            const parsed = parseFloat(e.target.value);
-                            if (Number.isFinite(parsed)) {
-                              updateTemp(w, col.key, parsed);
-                            }
-                          }}
+                          ariaLabel={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]})`}
+                          onCommit={(parsed) => updateTemp(w, col.key, parsed)}
                           className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-slate-100 outline-none"
                         />
                         <button
                           type="button"
-                          onClick={() => updateTemp(w, col.key, val + 1)}
+                          aria-label={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]}) +1 ${dict.common.units.celsius}`}
+                          onClick={() => stepTemp(w, col.key, 1)}
                           className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
                           title={`+1 ${dict.common.units.celsius}`}
                         >

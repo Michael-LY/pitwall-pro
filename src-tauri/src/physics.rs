@@ -154,6 +154,14 @@ pub struct OmiOutput {
     pub camber_advice: String,
 }
 
+fn normalize_zero(v: f64) -> f64 {
+    if v == 0.0 {
+        0.0
+    } else {
+        v
+    }
+}
+
 pub fn compute_ideal_gas(input: &IdealGasInput) -> Result<IdealGasOutput, String> {
     if !input.input_pressure_bar.is_finite()
         || !input.cold_temp_c.is_finite()
@@ -165,6 +173,10 @@ pub fn compute_ideal_gas(input: &IdealGasInput) -> Result<IdealGasOutput, String
     if input.atm_pressure_bar <= 0.0 {
         return Err("当地大气压 (atmPressureBar) 必须大于 0 bar".to_string());
     }
+    let input_abs = input.input_pressure_bar + input.atm_pressure_bar;
+    if !input_abs.is_finite() || input_abs < 0.0 {
+        return Err("输入胎压对应的绝对压力不能小于 0 bar".to_string());
+    }
 
     let t_cold_k = (input.cold_temp_c + KELVIN_OFFSET).max(1.0);
     let t_hot_k = (input.hot_temp_c + KELVIN_OFFSET).max(1.0);
@@ -172,19 +184,25 @@ pub fn compute_ideal_gas(input: &IdealGasInput) -> Result<IdealGasOutput, String
     let (cold_pressure_bar, hot_pressure_bar) = match input.direction {
         CalcDirection::HotToCold => {
             let p_hot = input.input_pressure_bar;
-            let p_cold =
-                (p_hot + input.atm_pressure_bar) * t_cold_k / t_hot_k - input.atm_pressure_bar;
+            let p_cold = input_abs * (t_cold_k / t_hot_k) - input.atm_pressure_bar;
             (p_cold, p_hot)
         }
         CalcDirection::ColdToHot => {
             let p_cold = input.input_pressure_bar;
-            let p_hot =
-                (p_cold + input.atm_pressure_bar) * t_hot_k / t_cold_k - input.atm_pressure_bar;
+            let p_hot = input_abs * (t_hot_k / t_cold_k) - input.atm_pressure_bar;
             (p_cold, p_hot)
         }
     };
 
     let delta_p_bar = hot_pressure_bar - cold_pressure_bar;
+    if !cold_pressure_bar.is_finite() || !hot_pressure_bar.is_finite() || !delta_p_bar.is_finite() {
+        return Err("计算结果超出有效浮点数范围".to_string());
+    }
+
+    let cold_pressure_bar = normalize_zero(cold_pressure_bar);
+    let hot_pressure_bar = normalize_zero(hot_pressure_bar);
+    let delta_p_bar = normalize_zero(delta_p_bar);
+
     let mut warnings = Vec::new();
     if input.hot_temp_c <= input.cold_temp_c {
         warnings.push(PressureWarning::TempInversion);
@@ -218,15 +236,23 @@ pub fn compute_trial_correction(
         return Err("当地大气压 (atmPressureBar) 必须大于 0 bar".to_string());
     }
 
+    let cold_old_abs = input.cold_old_bar + input.atm_pressure_bar;
+    let hot_target_abs = input.hot_target_bar + input.atm_pressure_bar;
+    if !cold_old_abs.is_finite()
+        || !hot_target_abs.is_finite()
+        || cold_old_abs < 0.0
+        || hot_target_abs < 0.0
+    {
+        return Err("冷态或目标热态胎压对应的绝对压力不能小于 0 bar".to_string());
+    }
+
     let denom_abs = input.hot_actual_bar + input.atm_pressure_bar;
-    if denom_abs <= 0.01 {
+    if !denom_abs.is_finite() || denom_abs <= 0.01 {
         return Err("实际热胎压与大气压之和过低，无法进行比例反算".to_string());
     }
 
-    let cold_new_proportional_bar = (input.cold_old_bar + input.atm_pressure_bar)
-        * (input.hot_target_bar + input.atm_pressure_bar)
-        / denom_abs
-        - input.atm_pressure_bar;
+    let cold_new_proportional_bar =
+        cold_old_abs * (hot_target_abs / denom_abs) - input.atm_pressure_bar;
     let adjustment_proportional_bar = cold_new_proportional_bar - input.cold_old_bar;
 
     let cold_new_linear_bar = input.cold_old_bar + (input.hot_target_bar - input.hot_actual_bar);
@@ -234,13 +260,29 @@ pub fn compute_trial_correction(
 
     let bleed_or_add_bar = input.hot_target_bar - input.hot_actual_bar;
 
-    let hot_action_guidance = if input.hot_actual_bar > input.hot_target_bar + 0.004 {
+    if !cold_new_proportional_bar.is_finite()
+        || !adjustment_proportional_bar.is_finite()
+        || !cold_new_linear_bar.is_finite()
+        || !adjustment_linear_bar.is_finite()
+        || !bleed_or_add_bar.is_finite()
+    {
+        return Err("计算结果超出有效浮点数范围".to_string());
+    }
+
+    let cold_new_proportional_bar = normalize_zero(cold_new_proportional_bar);
+    let adjustment_proportional_bar = normalize_zero(adjustment_proportional_bar);
+    let cold_new_linear_bar = normalize_zero(cold_new_linear_bar);
+    let adjustment_linear_bar = normalize_zero(adjustment_linear_bar);
+    let bleed_or_add_bar = normalize_zero(bleed_or_add_bar);
+
+    // Deadband of 0.005 bar matches {:.2} rounding so guidance never prints "0.00 bar" actions
+    let hot_action_guidance = if input.hot_actual_bar > input.hot_target_bar + 0.005 {
         let bleed = input.hot_actual_bar - input.hot_target_bar;
         format!(
             "若本节继续跑，请在热态直接放气 {bleed:.2} bar 至 {:.2} bar（切勿放至冷胎压）",
             input.hot_target_bar
         )
-    } else if input.hot_actual_bar < input.hot_target_bar - 0.004 {
+    } else if input.hot_actual_bar < input.hot_target_bar - 0.005 {
         let add = input.hot_target_bar - input.hot_actual_bar;
         format!(
             "热胎压偏低，需补气 {add:.2} bar 至 {:.2} bar，或下节提高冷胎压至 {cold_new_proportional_bar:.2} bar",
@@ -274,10 +316,13 @@ pub fn compute_temp_compensation(input: &TempCompInput) -> Result<TempCompOutput
 
     let delta_cold_bar = -input.k_factor * (input.new_temp_c - input.base_temp_c);
     let cold_adjusted_bar = input.cold_base_bar + delta_cold_bar;
+    if !delta_cold_bar.is_finite() || !cold_adjusted_bar.is_finite() {
+        return Err("计算结果超出有效浮点数范围".to_string());
+    }
 
     Ok(TempCompOutput {
-        delta_cold_bar,
-        cold_adjusted_bar,
+        delta_cold_bar: normalize_zero(delta_cold_bar),
+        cold_adjusted_bar: normalize_zero(cold_adjusted_bar),
     })
 }
 
@@ -300,21 +345,31 @@ pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
     {
         return Err("输入数值包含无效浮点数".to_string());
     }
+    if input.window_min_c > input.window_max_c {
+        return Err("工作温窗下限不能高于上限".to_string());
+    }
 
-    let ideal_mid_c = (input.temp_i + input.temp_o) / 2.0;
+    let ideal_mid_c = input.temp_i * 0.5 + input.temp_o * 0.5;
     let delta_tm_c = input.temp_m - ideal_mid_c;
     let delta_tio_c = input.temp_i - input.temp_o;
+    if !ideal_mid_c.is_finite() || !delta_tm_c.is_finite() || !delta_tio_c.is_finite() {
+        return Err("计算结果超出有效浮点数范围".to_string());
+    }
+    let ideal_mid_c = normalize_zero(ideal_mid_c);
+    let delta_tm_c = normalize_zero(delta_tm_c);
+    let delta_tio_c = normalize_zero(delta_tio_c);
 
     let zone_status_i = classify_zone(input.temp_i, input.window_min_c, input.window_max_c);
     let zone_status_m = classify_zone(input.temp_m, input.window_min_c, input.window_max_c);
     let zone_status_o = classify_zone(input.temp_o, input.window_min_c, input.window_max_c);
 
-    let (pressure_diagnosis, pressure_advice) = if delta_tm_c > 2.0 {
+    const EPS: f64 = 1e-9;
+    let (pressure_diagnosis, pressure_advice) = if delta_tm_c > 2.0 + EPS {
         (
             OmiPressureDiagnosis::OverInflated,
             "胎面中部温度偏高（过压/鼓包），建议降低 0.03 ~ 0.05 bar".to_string(),
         )
-    } else if delta_tm_c < -2.0 {
+    } else if delta_tm_c < -(2.0 + EPS) {
         (
             OmiPressureDiagnosis::UnderInflated,
             "胎面中部温度偏低（欠压/凹陷），建议升高 0.03 ~ 0.05 bar".to_string(),
@@ -326,12 +381,12 @@ pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
         )
     };
 
-    let (camber_diagnosis, camber_advice) = if delta_tio_c > 10.0 {
+    let (camber_diagnosis, camber_advice) = if delta_tio_c > 10.0 + EPS {
         (
             OmiCamberDiagnosis::ExcessiveNegative,
             "内侧过热，负外倾角偏大，建议适当减小负外倾角".to_string(),
         )
-    } else if delta_tio_c < 5.0 {
+    } else if delta_tio_c < 5.0 - EPS {
         (
             OmiCamberDiagnosis::InsufficientNegative,
             "内外温差不足，负外倾偏小或不足，建议适当增大负外倾角".to_string(),
@@ -583,5 +638,461 @@ mod tests {
             under_press_low_camber.camber_diagnosis,
             OmiCamberDiagnosis::InsufficientNegative
         );
+    }
+
+    #[test]
+    fn test_ideal_gas_rejects_degenerate_and_overflow_inputs() {
+        for bad_val in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(compute_ideal_gas(&IdealGasInput {
+                direction: CalcDirection::HotToCold,
+                input_pressure_bar: bad_val,
+                cold_temp_c: 20.0,
+                hot_temp_c: 80.0,
+                atm_pressure_bar: 1.013,
+            })
+            .is_err());
+            assert!(compute_ideal_gas(&IdealGasInput {
+                direction: CalcDirection::ColdToHot,
+                input_pressure_bar: 1.5,
+                cold_temp_c: bad_val,
+                hot_temp_c: 80.0,
+                atm_pressure_bar: 1.013,
+            })
+            .is_err());
+            assert!(compute_ideal_gas(&IdealGasInput {
+                direction: CalcDirection::ColdToHot,
+                input_pressure_bar: 1.5,
+                cold_temp_c: 20.0,
+                hot_temp_c: bad_val,
+                atm_pressure_bar: 1.013,
+            })
+            .is_err());
+            assert!(compute_ideal_gas(&IdealGasInput {
+                direction: CalcDirection::ColdToHot,
+                input_pressure_bar: 1.5,
+                cold_temp_c: 20.0,
+                hot_temp_c: 80.0,
+                atm_pressure_bar: bad_val,
+            })
+            .is_err());
+        }
+
+        // Zero or negative atmospheric pressure rejected
+        for atm in [0.0, -0.5, -1.013] {
+            assert!(compute_ideal_gas(&IdealGasInput {
+                direction: CalcDirection::ColdToHot,
+                input_pressure_bar: 1.5,
+                cold_temp_c: 20.0,
+                hot_temp_c: 80.0,
+                atm_pressure_bar: atm,
+            })
+            .is_err());
+        }
+
+        // Negative absolute pressure (< -atm) rejected
+        assert!(compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: -1.5,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .is_err());
+
+        // Exact vacuum (P_gauge == -P_atm) is valid limiting case and stays -P_atm
+        let vacuum = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: -1.013,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(approx_eq(vacuum.hot_pressure_bar, -1.013, 1e-12));
+        assert!(vacuum.warnings.contains(&PressureWarning::LowPressureRisk));
+
+        // Zero gauge pressure is valid and triggers LowPressureRisk
+        let zero_gauge = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 0.0,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(zero_gauge.hot_pressure_bar > 0.0);
+        assert!(zero_gauge.warnings.contains(&PressureWarning::LowPressureRisk));
+
+        // Huge finite value that would overflow intermediate product still succeeds cleanly when ratio <= 1
+        let safe_large = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::HotToCold,
+            input_pressure_bar: 1e307,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(safe_large.cold_pressure_bar.is_finite());
+
+        // True output overflow returns Err instead of Inf/NaN
+        assert!(compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 1e308,
+            cold_temp_c: 20.0,
+            hot_temp_c: 1000.0,
+            atm_pressure_bar: 1.013,
+        })
+        .is_err());
+
+        // Equal temperatures trigger TempInversion and delta_p is positive zero (not -0.0)
+        let equal_t = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 1.50,
+            cold_temp_c: 25.0,
+            hot_temp_c: 25.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(equal_t.warnings.contains(&PressureWarning::TempInversion));
+        assert_eq!(equal_t.delta_p_bar.to_bits(), 0.0_f64.to_bits());
+    }
+
+    #[test]
+    fn test_ideal_gas_warning_exact_boundaries_and_roundtrip_property() {
+        let low_exact = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 0.40,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(!low_exact.warnings.contains(&PressureWarning::LowPressureRisk));
+
+        let low_below = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 0.399,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(low_below.warnings.contains(&PressureWarning::LowPressureRisk));
+
+        let high_exact = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 3.50,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(!high_exact.warnings.contains(&PressureWarning::HighPressureRisk));
+
+        let high_above = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::ColdToHot,
+            input_pressure_bar: 3.501,
+            cold_temp_c: 20.0,
+            hot_temp_c: 80.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(high_above.warnings.contains(&PressureWarning::HighPressureRisk));
+
+        // Exact Kelvin offset (273.15) property sweep across pressures, temps, and altitudes
+        for p_hot in [0.82, 1.50, 1.85, 2.20, 3.10] {
+            for t_cold in [-5.0, 10.0, 20.0, 35.0] {
+                for t_hot in [50.0, 80.0, 95.0, 120.0] {
+                    for atm in [0.65, 0.795, 1.013, 1.05] {
+                        let out = compute_ideal_gas(&IdealGasInput {
+                            direction: CalcDirection::HotToCold,
+                            input_pressure_bar: p_hot,
+                            cold_temp_c: t_cold,
+                            hot_temp_c: t_hot,
+                            atm_pressure_bar: atm,
+                        })
+                        .unwrap();
+                        let back = compute_ideal_gas(&IdealGasInput {
+                            direction: CalcDirection::ColdToHot,
+                            input_pressure_bar: out.cold_pressure_bar,
+                            cold_temp_c: t_cold,
+                            hot_temp_c: t_hot,
+                            atm_pressure_bar: atm,
+                        })
+                        .unwrap();
+                        assert!(approx_eq(back.hot_pressure_bar, p_hot, 1e-12));
+                        assert!(out.cold_pressure_bar < out.hot_pressure_bar);
+                        // ±0.01 bar rounding roundtrip check
+                        let cold_rounded = (out.cold_pressure_bar * 100.0).round() / 100.0;
+                        let hot_from_rounded = compute_ideal_gas(&IdealGasInput {
+                            direction: CalcDirection::ColdToHot,
+                            input_pressure_bar: cold_rounded,
+                            cold_temp_c: t_cold,
+                            hot_temp_c: t_hot,
+                            atm_pressure_bar: atm,
+                        })
+                        .unwrap();
+                        assert!((hot_from_rounded.hot_pressure_bar - p_hot).abs() <= 0.012);
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn test_ideal_gas_kelvin_exact_zero_and_below() {
+        let at_abs_zero = compute_ideal_gas(&IdealGasInput {
+            direction: CalcDirection::HotToCold,
+            input_pressure_bar: 1.85,
+            cold_temp_c: -273.15,
+            hot_temp_c: 85.0,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        // Clamped to 1.0 K
+        let expected = (1.85 + 1.013) * (1.0 / (85.0 + 273.15)) - 1.013;
+        assert!(approx_eq(at_abs_zero.cold_pressure_bar, expected, 1e-12));
+        assert!(at_abs_zero.warnings.contains(&PressureWarning::LowPressureRisk));
+    }
+
+    #[test]
+    fn test_trial_correction_edges_and_rounding_deadband() {
+        // Near-zero denominator rejected
+        assert!(compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_actual_bar: -1.005,
+            atm_pressure_bar: 1.013,
+        })
+        .is_err());
+
+        // Negative atmospheric pressure and negative absolute cold/target rejected
+        assert!(compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_actual_bar: 1.90,
+            atm_pressure_bar: 0.0,
+        })
+        .is_err());
+        assert!(compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: -1.5,
+            hot_target_bar: 1.85,
+            hot_actual_bar: 1.90,
+            atm_pressure_bar: 1.013,
+        })
+        .is_err());
+        assert!(compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.44,
+            hot_target_bar: -1.5,
+            hot_actual_bar: 1.90,
+            atm_pressure_bar: 1.013,
+        })
+        .is_err());
+
+        // NaN/Inf rejected
+        for bad in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
+            assert!(compute_trial_correction(&TrialCorrectionInput {
+                cold_old_bar: bad,
+                hot_target_bar: 1.85,
+                hot_actual_bar: 1.90,
+                atm_pressure_bar: 1.013,
+            })
+            .is_err());
+        }
+
+        // Large finite values must not overflow intermediate multiplication
+        let large = compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1e200,
+            hot_target_bar: 1e200,
+            hot_actual_bar: 1e200,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(large.cold_new_proportional_bar.is_finite());
+
+        // 0.0045 bar diff must NOT print "放气 0.00 bar" or "补气 0.00 bar"
+        let tiny_over = compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_actual_bar: 1.8545,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(tiny_over.hot_action_guidance.contains("精准命中目标窗口"));
+        assert!(!tiny_over.hot_action_guidance.contains("0.00 bar"));
+
+        let tiny_under = compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_actual_bar: 1.8455,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(tiny_under.hot_action_guidance.contains("精准命中目标窗口"));
+        assert!(!tiny_under.hot_action_guidance.contains("0.00 bar"));
+
+        // Exact hit gives zero adjustments
+        let exact = compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_actual_bar: 1.85,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(approx_eq(exact.cold_new_proportional_bar, 1.44, 1e-12));
+        assert!(approx_eq(exact.adjustment_proportional_bar, 0.0, 1e-12));
+        assert!(approx_eq(exact.bleed_or_add_bar, 0.0, 1e-12));
+        assert_eq!(exact.bleed_or_add_bar.to_bits(), 0.0_f64.to_bits());
+
+        // Proportional vs linear diverge meaningfully on large corrections
+        let big = compute_trial_correction(&TrialCorrectionInput {
+            cold_old_bar: 1.40,
+            hot_target_bar: 1.85,
+            hot_actual_bar: 2.35,
+            atm_pressure_bar: 1.013,
+        })
+        .unwrap();
+        assert!(big.cold_new_proportional_bar > big.cold_new_linear_bar);
+    }
+
+    #[test]
+    fn test_temp_compensation_edges_and_sign() {
+        // Cooling ambient increases cold pressure
+        let cooler = compute_temp_compensation(&TempCompInput {
+            cold_base_bar: 1.45,
+            base_temp_c: 30.0,
+            new_temp_c: 15.0,
+            k_factor: 0.0065,
+        })
+        .unwrap();
+        assert!(approx_eq(cooler.delta_cold_bar, 0.0975, 1e-12));
+        assert!(approx_eq(cooler.cold_adjusted_bar, 1.5475, 1e-12));
+
+        // Same temperature yields positive zero (not -0.0)
+        let same = compute_temp_compensation(&TempCompInput {
+            cold_base_bar: 1.45,
+            base_temp_c: 25.0,
+            new_temp_c: 25.0,
+            k_factor: 0.0065,
+        })
+        .unwrap();
+        assert_eq!(same.delta_cold_bar.to_bits(), 0.0_f64.to_bits());
+
+        // Zero k_factor gives zero shift
+        let zero_k = compute_temp_compensation(&TempCompInput {
+            cold_base_bar: 1.45,
+            base_temp_c: 20.0,
+            new_temp_c: 40.0,
+            k_factor: 0.0,
+        })
+        .unwrap();
+        assert_eq!(zero_k.delta_cold_bar.to_bits(), 0.0_f64.to_bits());
+        assert!(approx_eq(zero_k.cold_adjusted_bar, 1.45, 1e-12));
+
+        // Non-finite and overflow rejected
+        assert!(compute_temp_compensation(&TempCompInput {
+            cold_base_bar: f64::NAN,
+            base_temp_c: 20.0,
+            new_temp_c: 30.0,
+            k_factor: 0.0065,
+        })
+        .is_err());
+        assert!(compute_temp_compensation(&TempCompInput {
+            cold_base_bar: 1.45,
+            base_temp_c: 0.0,
+            new_temp_c: 100.0,
+            k_factor: 1e308,
+        })
+        .is_err());
+    }
+
+    #[test]
+    fn test_omi_diagnosis_boundaries_and_invalid_inputs() {
+        // Exact thresholds stay Optimal (including decimal float edge 92.1 / 90.1 / 84.1)
+        let exact_upper_tm = compute_omi_diagnosis(&OmiInput {
+            temp_i: 92.1,
+            temp_m: 90.1,
+            temp_o: 84.1,
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .unwrap();
+        assert_eq!(exact_upper_tm.pressure_diagnosis, OmiPressureDiagnosis::Optimal);
+
+        let exact_lower_tm = compute_omi_diagnosis(&OmiInput {
+            temp_i: 90.0,
+            temp_m: 85.5,
+            temp_o: 85.0,
+            window_min_c: 85.0,
+            window_max_c: 90.0,
+        })
+        .unwrap();
+        assert_eq!(exact_lower_tm.zone_status_i, OmiZoneStatus::Optimal);
+        assert_eq!(exact_lower_tm.zone_status_o, OmiZoneStatus::Optimal);
+        assert_eq!(exact_lower_tm.pressure_diagnosis, OmiPressureDiagnosis::Optimal);
+        assert_eq!(exact_lower_tm.camber_diagnosis, OmiCamberDiagnosis::Optimal);
+
+        let exact_upper_tio = compute_omi_diagnosis(&OmiInput {
+            temp_i: 95.0,
+            temp_m: 90.0,
+            temp_o: 85.0,
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .unwrap();
+        assert_eq!(exact_upper_tio.camber_diagnosis, OmiCamberDiagnosis::Optimal);
+
+        // Just past thresholds trigger diagnosis
+        let just_over_tm = compute_omi_diagnosis(&OmiInput {
+            temp_i: 92.0,
+            temp_m: 90.01,
+            temp_o: 84.0,
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .unwrap();
+        assert_eq!(just_over_tm.pressure_diagnosis, OmiPressureDiagnosis::OverInflated);
+
+        let just_under_tio = compute_omi_diagnosis(&OmiInput {
+            temp_i: 89.99,
+            temp_m: 87.5,
+            temp_o: 85.0,
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .unwrap();
+        assert_eq!(just_under_tio.camber_diagnosis, OmiCamberDiagnosis::InsufficientNegative);
+
+        // Inverted window rejected
+        assert!(compute_omi_diagnosis(&OmiInput {
+            temp_i: 90.0,
+            temp_m: 88.0,
+            temp_o: 84.0,
+            window_min_c: 100.0,
+            window_max_c: 80.0,
+        })
+        .is_err());
+
+        // Non-finite rejected
+        assert!(compute_omi_diagnosis(&OmiInput {
+            temp_i: f64::INFINITY,
+            temp_m: 88.0,
+            temp_o: 84.0,
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .is_err());
+
+        // Large finite values do not overflow midpoint average
+        let large = compute_omi_diagnosis(&OmiInput {
+            temp_i: 1e308,
+            temp_m: 1e308,
+            temp_o: 1e308,
+            window_min_c: 0.0,
+            window_max_c: 1e308,
+        })
+        .unwrap();
+        assert!(large.ideal_mid_c.is_finite());
+        assert_eq!(large.delta_tm_c.to_bits(), 0.0_f64.to_bits());
     }
 }

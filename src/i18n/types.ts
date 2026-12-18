@@ -278,6 +278,12 @@ export interface TranslationSchema {
     filterKeywordLabel: string;
     filterKeywordPlaceholder: string;
     loadingLogs: string;
+    loadErrorTitle: string;
+    invalidDateRange: string;
+    sortLabel: string;
+    sortNewest: string;
+    sortOldest: string;
+    showMoreLogs: string;
     emptyFilteredTitle: string;
     emptyAllTitle: string;
     emptyFilteredDesc: string;
@@ -324,6 +330,7 @@ export interface TranslationSchema {
     slopeRaw: string;
     insufficientTempDiff: string;
     insufficientTempDiffHint: string;
+    loadErrorTitle: string;
     emptyTitlePrefix: string;
     emptyTitleSuffix: string;
     emptyDesc: string;
@@ -433,6 +440,7 @@ export interface TranslationSchema {
     allTracksPlaceholder: string;
     startDateLabel: string;
     endDateLabel: string;
+    invalidDateRange: string;
     refAmbientTempLabel: string;
     useCurrentTemp: string;
     engineerSummaryLabel: string;
@@ -483,9 +491,14 @@ export interface TranslationSchema {
     trackRequired: string;
     setCodeRequired: string;
     sessionRequired: string;
+    recordDateTimeRequired: string;
+    recordEnvInvalid: string;
+    recordWheelInvalid: string;
     savedRecord: string;
     saveRecordFailed: string;
     presetNameRequired: string;
+    presetNameDuplicate: string;
+    presetNumbersInvalid: string;
     presetPressureRangeInvalid: string;
     presetTempRangeInvalid: string;
     presetKFactorInvalid: string;
@@ -495,6 +508,8 @@ export interface TranslationSchema {
     deletePresetFailed: string;
     reportPreviewFailed: string;
     reportPreviewNotReady: string;
+    reportTempInvalid: string;
+    reportPrintFailed: string;
     savedReportHtml: string;
     saveReportHtmlFailed: string;
   };

@@ -252,6 +252,12 @@ export const jaJP: TranslationSchema = {
     filterKeywordLabel: "キーワード (銘柄/メモ)",
     filterKeywordPlaceholder: "メモ・コンパウンド検索...",
     loadingLogs: "SQLite テレメトリDBを検索中...",
+    loadErrorTitle: "計測履歴を読み込めません",
+    invalidDateRange: "開始日が終了日より後になっています。日付範囲を調整してください",
+    sortLabel: "並び順",
+    sortNewest: "新しい順",
+    sortOldest: "古い順",
+    showMoreLogs: "さらに表示（{shown} / {total} 件）",
     emptyFilteredTitle: "条件に一致するログがありません",
     emptyAllTitle: "計測ログがまだありません",
     emptyFilteredDesc:
@@ -301,6 +307,7 @@ export const jaJP: TranslationSchema = {
     insufficientTempDiff: "サンプル温度差不足",
     insufficientTempDiffHint:
       "異なる路面/外気温のサンプルが2組以上必要です",
+    loadErrorTitle: "トレンド分析データを読み込めません",
     emptyTitlePrefix: "セット {code} の温間トレンドノードが不足しています（現在",
     emptyTitleSuffix: "/ 最低2組必要）",
     emptyDesc:
@@ -419,6 +426,7 @@ export const jaJP: TranslationSchema = {
     allTracksPlaceholder: "全サーキット",
     startDateLabel: "開始日",
     endDateLabel: "終了日",
+    invalidDateRange: "開始日が終了日より後です",
     refAmbientTempLabel: "次回走行基準外気温 (°C)",
     useCurrentTemp: "現在気温を使用 ({temp}°C)",
     engineerSummaryLabel: "エンジニア総括コメント",
@@ -434,7 +442,7 @@ export const jaJP: TranslationSchema = {
     summaryAvgTemps: "平均外気 / 路面",
     previewErrorTitle: "レポートプレビューを生成できません",
     retryBtn: "再描画",
-    iframeTitle: "PitWall Pro Event Report Preview",
+    iframeTitle: "PitWall Pro 走行後レポートプレビュー",
     footerHint:
       "ヒント：「A4 PDF 出力 / 印刷」から印刷ダイアログで「PDFとして保存」を選ぶとベクターグラフのまま保存できます。",
     closeBtn: "閉じる",
@@ -536,9 +544,17 @@ export const jaJP: TranslationSchema = {
     trackRequired: "サーキット名を入力してください",
     setCodeRequired: "タイヤセット番号を入力してください",
     sessionRequired: "セッション名を入力または選択してください",
+    recordDateTimeRequired: "有効な計測日時を入力してください",
+    recordEnvInvalid:
+      "環境値が無効です（温度 > -273.15 °C、大気圧は 0～5.0 bar）",
+    recordWheelInvalid:
+      "{code} の空気圧または温度が無効です（圧力 > 0 bar、温度 > -273.15 °C）",
     savedRecord: "計測ログ #{id} ({session} · {stage}) を保存しました",
     saveRecordFailed: "計測ログの保存に失敗しました: {err}",
     presetNameRequired: "プリセット名を入力してください",
+    presetNameDuplicate: "同名のプリセット「{name}」が既に存在します",
+    presetNumbersInvalid:
+      "有効なプリセット数値を入力してください（圧力 > 0 bar、温度 > -273.15 °C）",
     presetPressureRangeInvalid:
       "温間下限 ≤ 目標温間 ≤ 温間上限 (bar) となるよう入力してください",
     presetTempRangeInvalid:
@@ -552,6 +568,9 @@ export const jaJP: TranslationSchema = {
     reportPreviewFailed: "レポートプレビュー生成に失敗しました: {err}",
     reportPreviewNotReady:
       "レポートプレビューが未準備です。先にプレビューを更新してください",
+    reportTempInvalid:
+      "基準外気温は -273.15 °C より大きい有効な数値で入力してください",
+    reportPrintFailed: "印刷ダイアログを開けません: {err}",
     savedReportHtml: "走行後レポート HTML ファイルを保存しました",
     saveReportHtmlFailed: "HTML レポートの保存に失敗しました: {err}",
   },

@@ -10,7 +10,7 @@ import {
   Snowflake,
   Thermometer,
 } from "lucide-react";
-import { calcFourWheelIdealGas, calcIdealGas } from "../api/tauri";
+import { calcFourWheelIdealGas, isTauriRuntime } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type {
   CalcDirection,
@@ -41,8 +41,87 @@ const AXLE_MATES: Record<WheelId, WheelId> = {
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
+function round1(n: number): number {
+  const r = Math.round(n * 10) / 10;
+  return Math.abs(r) < 1e-9 ? 0 : r;
+}
+
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Math.abs(r) < 1e-9 ? 0 : r;
+}
+
+function normalizeDisplayZero(n: number, eps = 0.005): number {
+  return Math.abs(n) < eps ? 0 : n;
+}
+
+interface NumericDraftInputProps {
+  value: number;
+  decimals?: number;
+  min: number;
+  max: number;
+  step: number | string;
+  className: string;
+  ariaLabel?: string;
+  onCommit: (next: number) => void;
+}
+
+function NumericDraftInput({
+  value,
+  decimals,
+  min,
+  max,
+  step,
+  className,
+  ariaLabel,
+  onCommit,
+}: NumericDraftInputProps) {
+  const formatVal = (n: number) =>
+    decimals !== undefined ? n.toFixed(decimals) : String(n);
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => formatVal(value));
+
+  useEffect(() => {
+    if (!focused) {
+      setDraft(formatVal(value));
+    }
+  }, [value, decimals, focused]);
+
+  return (
+    <input
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      aria-label={ariaLabel}
+      value={focused ? draft : formatVal(value)}
+      onFocus={() => {
+        setDraft(formatVal(value));
+        setFocused(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        if (Number.isFinite(parsed)) {
+          onCommit(parsed);
+        }
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) {
+          onCommit(parsed);
+        }
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+      className={className}
+    />
+  );
 }
 
 function localFallbackIdealGas(input: IdealGasInput): IdealGasOutput {
@@ -90,50 +169,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   onNotify,
 }) => {
   const { dict, fmt, presetName, categoryLabel } = useI18n();
-  const [results, setResults] = useState<FourWheelValues<IdealGasOutput>>(() => ({
-    fl: localFallbackIdealGas({
-      direction: workbench.calcDirection,
-      inputPressureBar:
-        workbench.calcDirection === "HotToCold"
-          ? workbench.wheels.fl.hotTargetBar
-          : workbench.wheels.fl.coldBar,
-      coldTempC: workbench.coldTempC,
-      hotTempC: workbench.wheels.fl.hotTempC,
-      atmPressureBar: workbench.atmPressureBar,
-    }),
-    fr: localFallbackIdealGas({
-      direction: workbench.calcDirection,
-      inputPressureBar:
-        workbench.calcDirection === "HotToCold"
-          ? workbench.wheels.fr.hotTargetBar
-          : workbench.wheels.fr.coldBar,
-      coldTempC: workbench.coldTempC,
-      hotTempC: workbench.wheels.fr.hotTempC,
-      atmPressureBar: workbench.atmPressureBar,
-    }),
-    rl: localFallbackIdealGas({
-      direction: workbench.calcDirection,
-      inputPressureBar:
-        workbench.calcDirection === "HotToCold"
-          ? workbench.wheels.rl.hotTargetBar
-          : workbench.wheels.rl.coldBar,
-      coldTempC: workbench.coldTempC,
-      hotTempC: workbench.wheels.rl.hotTempC,
-      atmPressureBar: workbench.atmPressureBar,
-    }),
-    rr: localFallbackIdealGas({
-      direction: workbench.calcDirection,
-      inputPressureBar:
-        workbench.calcDirection === "HotToCold"
-          ? workbench.wheels.rr.hotTargetBar
-          : workbench.wheels.rr.coldBar,
-      coldTempC: workbench.coldTempC,
-      hotTempC: workbench.wheels.rr.hotTempC,
-      atmPressureBar: workbench.atmPressureBar,
-    }),
-  }));
-
-  const lastInputSigRef = useRef<string>("");
+  const ipcErrorNotifiedRef = useRef(false);
 
   const inputPayload = useMemo<FourWheelValues<IdealGasInput>>(() => {
     const build = (w: WheelId): IdealGasInput => ({
@@ -163,36 +199,52 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     () =>
       [
         workbench.calcDirection,
-        workbench.coldTempC.toFixed(1),
+        workbench.coldTempC.toFixed(2),
         workbench.atmPressureBar.toFixed(3),
         ...WHEEL_IDS.map(
           (w) =>
-            `${inputPayload[w].inputPressureBar.toFixed(2)}@${inputPayload[w].hotTempC.toFixed(1)}`
+            `${inputPayload[w].inputPressureBar.toFixed(2)}@${inputPayload[w].hotTempC.toFixed(2)}`
         ),
       ].join("|"),
     [workbench.calcDirection, workbench.coldTempC, workbench.atmPressureBar, inputPayload]
   );
 
+  const fallbackResults = useMemo<FourWheelValues<IdealGasOutput>>(
+    () => ({
+      fl: localFallbackIdealGas(inputPayload.fl),
+      fr: localFallbackIdealGas(inputPayload.fr),
+      rl: localFallbackIdealGas(inputPayload.rl),
+      rr: localFallbackIdealGas(inputPayload.rr),
+    }),
+    [inputPayload]
+  );
+
+  const [ipcState, setIpcState] = useState<{
+    sig: string;
+    data: FourWheelValues<IdealGasOutput>;
+  } | null>(null);
+
   useEffect(() => {
-    if (lastInputSigRef.current === inputSig) return;
-    lastInputSigRef.current = inputSig;
     let cancelled = false;
+    const sig = inputSig;
 
     const runCalc = async () => {
       let out: FourWheelValues<IdealGasOutput>;
       try {
         out = await calcFourWheelIdealGas(inputPayload);
-      } catch {
-        // Fallback if invoked outside Tauri runtime preview
-        out = {
-          fl: localFallbackIdealGas(inputPayload.fl),
-          fr: localFallbackIdealGas(inputPayload.fr),
-          rl: localFallbackIdealGas(inputPayload.rl),
-          rr: localFallbackIdealGas(inputPayload.rr),
-        };
+        ipcErrorNotifiedRef.current = false;
+      } catch (err) {
+        if (isTauriRuntime()) {
+          console.error("calc_four_wheel_ideal_gas failed:", err);
+          if (!ipcErrorNotifiedRef.current) {
+            ipcErrorNotifiedRef.current = true;
+            onNotify("error", `IPC Error: ${String(err)}`);
+          }
+        }
+        out = fallbackResults;
       }
       if (cancelled) return;
-      setResults(out);
+      setIpcState({ sig, data: out });
 
       // Sync computed cold/hotPredicted back to workbench state when changed
       onUpdateWorkbench((prev) => {
@@ -232,7 +284,9 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [inputSig, inputPayload, onUpdateWorkbench]);
+  }, [inputSig, inputPayload, fallbackResults, onUpdateWorkbench, onNotify]);
+
+  const results = ipcState?.sig === inputSig ? ipcState.data : fallbackResults;
 
   const selectedWheel = workbench.selectedWheel;
   const selectedState = workbench.wheels[selectedWheel];
@@ -273,43 +327,49 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     onUpdateWorkbench((prev) => ({ ...prev, calcDirection: direction }));
   };
 
-  const handleSelectedPressureChange = async (nextVal: number) => {
-    const clamped = round2(Math.min(5.0, Math.max(0.1, nextVal)));
-    const w = selectedWheel;
-    const singleInput: IdealGasInput = {
-      direction: workbench.calcDirection,
-      inputPressureBar: clamped,
-      coldTempC: workbench.coldTempC,
-      hotTempC: workbench.wheels[w].hotTempC,
-      atmPressureBar: workbench.atmPressureBar,
-    };
+  const updateSelectedPressure = (computeNext: (cur: number) => number) => {
+    onUpdateWorkbench((prev) => {
+      const w = prev.selectedWheel;
+      const cur =
+        prev.calcDirection === "HotToCold"
+          ? prev.wheels[w].hotTargetBar
+          : prev.wheels[w].coldBar;
+      const clamped = round2(Math.min(5.0, Math.max(0.1, computeNext(cur))));
+      const singleOut = localFallbackIdealGas({
+        direction: prev.calcDirection,
+        inputPressureBar: clamped,
+        coldTempC: prev.coldTempC,
+        hotTempC: prev.wheels[w].hotTempC,
+        atmPressureBar: prev.atmPressureBar,
+      });
 
-    let singleOut: IdealGasOutput;
-    try {
-      singleOut = await calcIdealGas(singleInput);
-    } catch {
-      singleOut = localFallbackIdealGas(singleInput);
-    }
-
-    setResults((prev) => ({ ...prev, [w]: singleOut }));
-    onUpdateWorkbench((prev) => ({
-      ...prev,
-      wheels: {
-        ...prev.wheels,
-        [w]: {
-          ...prev.wheels[w],
-          coldBar:
-            prev.calcDirection === "HotToCold"
-              ? round2(singleOut.coldPressureBar)
-              : clamped,
-          hotTargetBar:
-            prev.calcDirection === "HotToCold"
-              ? clamped
-              : prev.wheels[w].hotTargetBar,
-          hotPredictedBar: round2(singleOut.hotPressureBar),
+      return {
+        ...prev,
+        wheels: {
+          ...prev.wheels,
+          [w]: {
+            ...prev.wheels[w],
+            coldBar:
+              prev.calcDirection === "HotToCold"
+                ? round2(singleOut.coldPressureBar)
+                : clamped,
+            hotTargetBar:
+              prev.calcDirection === "HotToCold"
+                ? clamped
+                : prev.wheels[w].hotTargetBar,
+            hotPredictedBar: round2(singleOut.hotPressureBar),
+          },
         },
-      },
-    }));
+      };
+    });
+  };
+
+  const handleSelectedPressureChange = (nextVal: number) => {
+    updateSelectedPressure(() => nextVal);
+  };
+
+  const handleStepSelectedPressure = (delta: number) => {
+    updateSelectedPressure((cur) => cur + delta);
   };
 
   const handleSyncAllWheels = () => {
@@ -392,17 +452,36 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   };
 
   const handleSelectedHotTempChange = (nextTemp: number) => {
-    const clamped = Math.min(160, Math.max(-10, nextTemp));
+    const clamped = round1(Math.min(160, Math.max(-10, nextTemp)));
     onUpdateWorkbench((prev) => ({
       ...prev,
       wheels: {
         ...prev.wheels,
-        [selectedWheel]: {
-          ...prev.wheels[selectedWheel],
+        [prev.selectedWheel]: {
+          ...prev.wheels[prev.selectedWheel],
           hotTempC: clamped,
         },
       },
     }));
+  };
+
+  const handleStepSelectedHotTemp = (delta: number) => {
+    onUpdateWorkbench((prev) => {
+      const w = prev.selectedWheel;
+      const clamped = round1(
+        Math.min(160, Math.max(-10, prev.wheels[w].hotTempC + delta))
+      );
+      return {
+        ...prev,
+        wheels: {
+          ...prev.wheels,
+          [w]: {
+            ...prev.wheels[w],
+            hotTempC: clamped,
+          },
+        },
+      };
+    });
   };
 
   const handleSyncHotTempAll = () => {
@@ -436,12 +515,14 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
       out.hotPressureBar >= activePreset.hotMinBar - 0.001 &&
       out.hotPressureBar <= activePreset.hotMaxBar + 0.001;
 
-    const deltaPct = Math.min(100, Math.max(0, (out.deltaPBar / 0.8) * 100));
+    const displayDeltaP = normalizeDisplayZero(out.deltaPBar);
+    const deltaPct = Math.min(100, Math.max(0, (displayDeltaP / 0.8) * 100));
 
     return (
       <button
         key={w}
         type="button"
+        aria-pressed={isSelected}
         onClick={() => handleSelectWheel(w)}
         className={`w-full text-left rounded-lg p-3 transition-all border ${
           isSelected
@@ -526,17 +607,20 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             <span className="text-slate-400">{dict.idealGas.deltaPLabel}</span>
             <span
               className={`font-mono tabular-nums font-semibold ${
-                out.deltaPBar < 0 ? "text-red-400" : "text-cyan-400"
+                displayDeltaP < 0 ? "text-red-400" : "text-cyan-400"
               }`}
             >
-              {out.deltaPBar >= 0 ? "+" : ""}
-              {out.deltaPBar.toFixed(2)} {dict.common.units.bar}
+              {displayDeltaP >= 0 ? "+" : ""}
+              {displayDeltaP.toFixed(2)} {dict.common.units.bar}
             </span>
           </div>
-          <div className="h-1.5 w-full rounded-full bg-[#090C10] border border-[#1F2937] overflow-hidden">
+          <div
+            aria-hidden="true"
+            className="h-1.5 w-full rounded-full bg-[#090C10] border border-[#1F2937] overflow-hidden"
+          >
             <div
               className={`h-full transition-all duration-200 ${
-                out.deltaPBar < 0
+                displayDeltaP < 0
                   ? "bg-red-500"
                   : isSelected
                     ? "bg-amber-500"
@@ -549,7 +633,10 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
 
         {/* Warning LEDs */}
         {hasWarning && (
-          <div className="mt-2 pt-2 border-t border-red-500/20 space-y-1">
+          <div
+            role="alert"
+            className="mt-2 pt-2 border-t border-red-500/20 space-y-1"
+          >
             {out.warnings.map((warn) => (
               <div
                 key={warn}
@@ -661,6 +748,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="grid grid-cols-2 gap-1.5 p-1 rounded-lg bg-[#090C10] border border-[#1F2937]">
             <button
               type="button"
+              aria-pressed={workbench.calcDirection === "HotToCold"}
               onClick={() => handleDirectionChange("HotToCold")}
               className={`py-1.5 px-2 rounded text-xs font-medium transition-colors ${
                 workbench.calcDirection === "HotToCold"
@@ -672,6 +760,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             </button>
             <button
               type="button"
+              aria-pressed={workbench.calcDirection === "ColdToHot"}
               onClick={() => handleDirectionChange("ColdToHot")}
               className={`py-1.5 px-2 rounded text-xs font-medium transition-colors ${
                 workbench.calcDirection === "ColdToHot"
@@ -700,38 +789,36 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           <div className="flex items-center gap-1.5">
             <button
               type="button"
-              onClick={() =>
-                handleSelectedPressureChange(activeInputPressure - 0.01)
-              }
+              aria-label={`${selectedWheelMeta.code} -0.01 ${dict.common.units.bar}`}
+              onClick={() => handleStepSelectedPressure(-0.01)}
               className="w-10 h-9 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-200 transition-colors"
               title={`-0.01 ${dict.common.units.bar}`}
             >
               <Minus className="w-4 h-4" />
             </button>
             <div className="flex-1 relative">
-              <input
-                type="number"
+              <NumericDraftInput
+                value={activeInputPressure}
+                decimals={2}
                 step="0.01"
-                min="0.10"
-                max="5.00"
-                value={activeInputPressure.toFixed(2)}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value);
-                  if (Number.isFinite(val)) {
-                    handleSelectedPressureChange(val);
-                  }
-                }}
+                min={0.1}
+                max={5.0}
+                ariaLabel={`${selectedWheelMeta.code} ${
+                  workbench.calcDirection === "HotToCold"
+                    ? dict.idealGas.hotTargetInputLabel
+                    : dict.idealGas.coldSetInputLabel
+                }`}
+                onCommit={handleSelectedPressureChange}
                 className="w-full h-9 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded px-3 pr-10 text-center font-mono tabular-nums text-base font-bold text-amber-400 outline-none"
               />
-              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400">
+              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[11px] text-slate-400 pointer-events-none">
                 {dict.common.units.bar}
               </span>
             </div>
             <button
               type="button"
-              onClick={() =>
-                handleSelectedPressureChange(activeInputPressure + 0.01)
-              }
+              aria-label={`${selectedWheelMeta.code} +0.01 ${dict.common.units.bar}`}
+              onClick={() => handleStepSelectedPressure(0.01)}
               className="w-10 h-9 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-200 transition-colors"
               title={`+0.01 ${dict.common.units.bar}`}
             >
@@ -765,34 +852,38 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label={`${dict.idealGas.coldTempLabel} -1`}
                   onClick={() =>
                     onUpdateWorkbench((prev) => ({
                       ...prev,
-                      coldTempC: Math.max(-20, prev.coldTempC - 1),
+                      coldTempC: round1(Math.max(-20, prev.coldTempC - 1)),
                     }))
                   }
                   className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <input
-                  type="number"
-                  step="1"
+                <NumericDraftInput
                   value={workbench.coldTempC}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) {
-                      onUpdateWorkbench((prev) => ({ ...prev, coldTempC: v }));
-                    }
-                  }}
+                  step="1"
+                  min={-20}
+                  max={120}
+                  ariaLabel={dict.idealGas.coldTempLabel}
+                  onCommit={(v) =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      coldTempC: round1(Math.min(120, Math.max(-20, v))),
+                    }))
+                  }
                   className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
                 />
                 <button
                   type="button"
+                  aria-label={`${dict.idealGas.coldTempLabel} +1`}
                   onClick={() =>
                     onUpdateWorkbench((prev) => ({
                       ...prev,
-                      coldTempC: Math.min(120, prev.coldTempC + 1),
+                      coldTempC: round1(Math.min(120, prev.coldTempC + 1)),
                     }))
                   }
                   className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
@@ -814,33 +905,27 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
-                  onClick={() =>
-                    handleSelectedHotTempChange(selectedState.hotTempC - 1)
-                  }
+                  aria-label={`${fmt(dict.idealGas.wheelHotTempLabel, { code: selectedWheelMeta.code })} -1`}
+                  onClick={() => handleStepSelectedHotTemp(-1)}
                   className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
                 >
                   <Minus className="w-3 h-3" />
                 </button>
-                <input
-                  type="number"
+                <NumericDraftInput
+                  value={selectedState.hotTempC}
                   step="1"
-                  aria-label={fmt(dict.idealGas.wheelHotTempLabel, {
+                  min={-10}
+                  max={160}
+                  ariaLabel={fmt(dict.idealGas.wheelHotTempLabel, {
                     code: selectedWheelMeta.code,
                   })}
-                  value={selectedState.hotTempC}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) {
-                      handleSelectedHotTempChange(v);
-                    }
-                  }}
+                  onCommit={handleSelectedHotTempChange}
                   className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
                 />
                 <button
                   type="button"
-                  onClick={() =>
-                    handleSelectedHotTempChange(selectedState.hotTempC + 1)
-                  }
+                  aria-label={`${fmt(dict.idealGas.wheelHotTempLabel, { code: selectedWheelMeta.code })} +1`}
+                  onClick={() => handleStepSelectedHotTemp(1)}
                   className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
                 >
                   <Plus className="w-3 h-3" />
@@ -862,10 +947,14 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         {/* Track Name & Tyre Set Code */}
         <div className="grid grid-cols-2 gap-2.5">
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
+            <label
+              htmlFor="ideal-track-input"
+              className="block text-[11px] text-slate-400 mb-1"
+            >
               {dict.idealGas.trackLabel}
             </label>
             <input
+              id="ideal-track-input"
               type="text"
               value={workbench.trackName}
               onChange={(e) =>
@@ -879,10 +968,14 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             />
           </div>
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
+            <label
+              htmlFor="ideal-set-input"
+              className="block text-[11px] text-slate-400 mb-1"
+            >
               {dict.idealGas.tyreSetLabel}
             </label>
             <input
+              id="ideal-set-input"
               type="text"
               value={workbench.tyreSetCode}
               onChange={(e) =>

@@ -189,8 +189,8 @@ export const enUS: TranslationSchema = {
     title: "O-M-I Pyrometer Thermal Diagnostics",
     subtitleLeft: "Physical probe order matching pit-lane pyrometer sweep: Left",
     subtitleLeftDir: "(Outer→Mid→Inner), Right",
-    subtitleRightDir: "(Inner→Mid→Outer); Center crown ΔTm =",
-    subtitleCamber: ", Camber spread ΔTio =",
+    subtitleRightDir: "(Inner→Mid→Outer); Center crown",
+    subtitleCamber: ", Camber spread",
     windowLabel: "{name} Operating Window",
     orientationLeft: "O - M - I (Left)",
     orientationRight: "I - M - O (Right)",
@@ -254,6 +254,12 @@ export const enUS: TranslationSchema = {
     filterKeywordLabel: "Keyword (Compound / Notes)",
     filterKeywordPlaceholder: "Search notes, compound...",
     loadingLogs: "Querying SQLite telemetry database...",
+    loadErrorTitle: "Unable to load telemetry logs",
+    invalidDateRange: "Start date is after end date; adjust the date range",
+    sortLabel: "Sort",
+    sortNewest: "Newest first",
+    sortOldest: "Oldest first",
+    showMoreLogs: "Show more ({shown} of {total})",
     emptyFilteredTitle: "No matching telemetry logs",
     emptyAllTitle: "No telemetry logs recorded yet",
     emptyFilteredDesc:
@@ -303,6 +309,7 @@ export const enUS: TranslationSchema = {
     insufficientTempDiff: "Insufficient Temp Spread",
     insufficientTempDiffHint:
       "Requires ≥ 2 sessions at different track/ambient temps",
+    loadErrorTitle: "Unable to load trend analytics",
     emptyTitlePrefix: "Tyre set {code} needs more heat-cycle nodes (current",
     emptyTitleSuffix: "/ min 2 required)",
     emptyDesc:
@@ -421,6 +428,7 @@ export const enUS: TranslationSchema = {
     allTracksPlaceholder: "All circuits",
     startDateLabel: "Start Date",
     endDateLabel: "End Date",
+    invalidDateRange: "Start date is after end date",
     refAmbientTempLabel: "Next Session Ref Ambient (°C)",
     useCurrentTemp: "Use Current ({temp}°C)",
     engineerSummaryLabel: "Engineer Post-Session Summary",
@@ -537,9 +545,18 @@ export const enUS: TranslationSchema = {
     trackRequired: "Please enter a circuit name",
     setCodeRequired: "Please enter a tyre set code",
     sessionRequired: "Please enter or select a session name",
+    recordDateTimeRequired: "Please select a valid measurement date and time",
+    recordEnvInvalid:
+      "Invalid environment values (temp > -273.15 °C, P_atm within 0–5.0 bar)",
+    recordWheelInvalid:
+      "{code} has invalid pressure or temp values (pressures > 0 bar, temps > -273.15 °C)",
     savedRecord: "Saved telemetry record #{id} ({session} · {stage})",
     saveRecordFailed: "Failed to save telemetry record: {err}",
     presetNameRequired: "Please enter a preset name",
+    presetNameDuplicate:
+      "A preset named '{name}' already exists; choose a different name",
+    presetNumbersInvalid:
+      "Please enter valid preset numbers (pressures > 0 bar, temps > -273.15 °C)",
     presetPressureRangeInvalid:
       "Ensure Hot Min ≤ Hot Target ≤ Hot Max (bar)",
     presetTempRangeInvalid: "Ensure Temp Min < Temp Max (°C)",
@@ -551,6 +568,9 @@ export const enUS: TranslationSchema = {
     deletePresetFailed: "Failed to delete preset: {err}",
     reportPreviewFailed: "Failed to generate report preview: {err}",
     reportPreviewNotReady: "Report preview not ready; refresh preview first",
+    reportTempInvalid:
+      "Reference ambient temperature must be a valid number above -273.15 °C",
+    reportPrintFailed: "Failed to open print dialog: {err}",
     savedReportHtml: "Saved post-event engineering report HTML",
     saveReportHtmlFailed: "Failed to save HTML report: {err}",
   },

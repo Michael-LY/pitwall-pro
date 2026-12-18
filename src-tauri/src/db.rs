@@ -1,12 +1,19 @@
-use std::fs;
 use std::path::Path;
 
+use chrono::{NaiveDate, NaiveTime};
 use rusqlite::{params, params_from_iter, types::Value, Connection, Row};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::presets::seed_builtin_presets;
+use crate::storage::atomic_write_bytes;
 use crate::AppState;
+
+const MIN_TEMP_C: f64 = -273.15;
+const MAX_TEMP_C: f64 = 500.0;
+const MIN_ATM_BAR: f64 = 0.1;
+const MAX_ATM_BAR: f64 = 3.0;
+const MAX_TYRE_PRESSURE_BAR: f64 = 20.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -117,6 +124,7 @@ pub fn init_db(conn: &Connection) -> Result<(), String> {
     conn.execute_batch(
         "
         PRAGMA journal_mode = WAL;
+        PRAGMA busy_timeout = 5000;
         PRAGMA foreign_keys = ON;
 
         CREATE TABLE IF NOT EXISTS tyre_presets (
@@ -178,30 +186,97 @@ pub fn init_db(conn: &Connection) -> Result<(), String> {
             rr_temp_i REAL,
             rr_temp_m REAL,
             rr_temp_o REAL,
-            notes TEXT NOT NULL DEFAULT ''
+            notes TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (tyre_set_code) REFERENCES tyre_sets(set_code)
+                ON UPDATE CASCADE
+                ON DELETE RESTRICT
         );
 
         CREATE INDEX IF NOT EXISTS idx_logs_date_time ON measurement_logs(log_date, log_time);
         CREATE INDEX IF NOT EXISTS idx_logs_tyre_set ON measurement_logs(tyre_set_code);
         CREATE INDEX IF NOT EXISTS idx_logs_track ON measurement_logs(track_name);
+        CREATE INDEX IF NOT EXISTS idx_logs_session ON measurement_logs(session_name);
+        CREATE INDEX IF NOT EXISTS idx_logs_set_date_time ON measurement_logs(tyre_set_code, log_date, log_time, id);
+        CREATE INDEX IF NOT EXISTS idx_logs_set_stage ON measurement_logs(tyre_set_code, stage);
         ",
     )
     .map_err(|e| format!("初始化 SQLite 表结构失败: {e}"))?;
 
+    let user_version: i64 = conn
+        .query_row("PRAGMA user_version;", [], |row| row.get(0))
+        .map_err(|e| format!("读取数据库版本失败: {e}"))?;
+    if user_version < 1 {
+        conn.execute_batch(
+            "
+            SAVEPOINT sp_schema_v1;
+            INSERT OR IGNORE INTO tyre_sets (set_code, compound, created_date, notes)
+            SELECT tyre_set_code, COALESCE(MAX(tyre_compound), ''), MIN(log_date), ''
+            FROM measurement_logs
+            WHERE TRIM(tyre_set_code) <> ''
+            GROUP BY tyre_set_code;
+            PRAGMA user_version = 1;
+            RELEASE SAVEPOINT sp_schema_v1;
+            ",
+        )
+        .map_err(|e| {
+            let _ = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT sp_schema_v1; RELEASE SAVEPOINT sp_schema_v1;",
+            );
+            format!("执行数据库迁移 v1 失败: {e}")
+        })?;
+    }
+
     seed_builtin_presets(conn)?;
     Ok(())
+}
+
+fn ensure_no_nul(label: &str, value: &str) -> Result<(), String> {
+    if value.contains('\0') {
+        return Err(format!("{label} 包含非法空字符"));
+    }
+    Ok(())
+}
+
+fn is_valid_iso_date(s: &str) -> bool {
+    let b = s.as_bytes();
+    b.len() == 10
+        && b[4] == b'-'
+        && b[7] == b'-'
+        && NaiveDate::parse_from_str(s, "%Y-%m-%d").is_ok()
+}
+
+fn is_valid_iso_time(s: &str) -> bool {
+    let b = s.as_bytes();
+    if b.len() == 5 && b[2] == b':' {
+        NaiveTime::parse_from_str(s, "%H:%M").is_ok()
+    } else if b.len() == 8 && b[2] == b':' && b[5] == b':' {
+        NaiveTime::parse_from_str(s, "%H:%M:%S").is_ok()
+    } else {
+        false
+    }
 }
 
 fn validate_wheel_measurement(label: &str, w: &WheelMeasurement) -> Result<(), String> {
     if !w.cold_bar.is_finite() || !w.hot_target_bar.is_finite() {
         return Err(format!("{label} 冷态或目标热态胎压包含无效数字"));
     }
-    if w.cold_bar <= 0.0 || w.hot_target_bar <= 0.0 {
-        return Err(format!("{label} 冷态和目标热态胎压必须大于 0 bar"));
+    if w.cold_bar <= 0.0
+        || w.cold_bar > MAX_TYRE_PRESSURE_BAR
+        || w.hot_target_bar <= 0.0
+        || w.hot_target_bar > MAX_TYRE_PRESSURE_BAR
+    {
+        return Err(format!(
+            "{label} 冷态和目标热态胎压必须在 (0, {MAX_TYRE_PRESSURE_BAR}] bar 范围内"
+        ));
     }
     if let Some(v) = w.hot_actual_bar {
         if !v.is_finite() {
             return Err(format!("{label} 实际热胎压包含无效数字"));
+        }
+        if !(0.0..=MAX_TYRE_PRESSURE_BAR).contains(&v) {
+            return Err(format!(
+                "{label} 实际热胎压必须在 [0, {MAX_TYRE_PRESSURE_BAR}] bar 范围内"
+            ));
         }
     }
     for (name, opt) in [("内温", w.temp_i), ("中温", w.temp_m), ("外温", w.temp_o)] {
@@ -209,17 +284,39 @@ fn validate_wheel_measurement(label: &str, w: &WheelMeasurement) -> Result<(), S
             if !v.is_finite() {
                 return Err(format!("{label} {name} 包含无效数字"));
             }
+            if !(MIN_TEMP_C..=MAX_TEMP_C).contains(&v) {
+                return Err(format!(
+                    "{label} {name} 超出合理温度范围 ({MIN_TEMP_C} ~ {MAX_TEMP_C} °C)"
+                ));
+            }
         }
     }
     Ok(())
 }
 
 fn validate_new_log(log: &NewMeasurementLog) -> Result<(), String> {
+    ensure_no_nul("测量日期", &log.log_date)?;
+    ensure_no_nul("测量时间", &log.log_time)?;
+    ensure_no_nul("赛道名称", &log.track_name)?;
+    ensure_no_nul("节次名称", &log.session_name)?;
+    ensure_no_nul("轮胎编号", &log.tyre_set_code)?;
+    ensure_no_nul("轮胎配方", &log.tyre_compound)?;
+    ensure_no_nul("备注", &log.notes)?;
+
     if log.log_date.trim().is_empty() {
         return Err("测量日期不能为空".to_string());
     }
+    if !is_valid_iso_date(&log.log_date) {
+        return Err(format!("测量日期格式无效，应为 YYYY-MM-DD: {}", log.log_date));
+    }
     if log.log_time.trim().is_empty() {
         return Err("测量时间不能为空".to_string());
+    }
+    if !is_valid_iso_time(&log.log_time) {
+        return Err(format!(
+            "测量时间格式无效，应为 HH:MM 或 HH:MM:SS: {}",
+            log.log_time
+        ));
     }
     if log.track_name.trim().is_empty() {
         return Err("赛道名称不能为空".to_string());
@@ -236,8 +333,17 @@ fn validate_new_log(log: &NewMeasurementLog) -> Result<(), String> {
     {
         return Err("环境参数包含无效浮点数".to_string());
     }
-    if log.atm_pressure_bar <= 0.0 {
-        return Err("当地大气压必须大于 0 bar".to_string());
+    if !(MIN_TEMP_C..=MAX_TEMP_C).contains(&log.ambient_temp_c)
+        || !(MIN_TEMP_C..=MAX_TEMP_C).contains(&log.track_temp_c)
+    {
+        return Err(format!(
+            "环境温度或赛道温度超出合理范围 ({MIN_TEMP_C} ~ {MAX_TEMP_C} °C)"
+        ));
+    }
+    if !(MIN_ATM_BAR..=MAX_ATM_BAR).contains(&log.atm_pressure_bar) {
+        return Err(format!(
+            "当地大气压必须在 {MIN_ATM_BAR} ~ {MAX_ATM_BAR} bar 范围内"
+        ));
     }
 
     validate_wheel_measurement("FL", &log.fl)?;
@@ -328,72 +434,105 @@ pub fn save_measurement_log_db(
 
     validate_new_log(&log)?;
 
-    conn.execute(
-        "INSERT OR IGNORE INTO tyre_sets (set_code, compound, created_date, notes)
-         VALUES (?1, ?2, ?3, '')",
-        params![log.tyre_set_code, log.tyre_compound, log.log_date],
-    )
-    .map_err(|e| format!("自动登记轮胎编号失败: {e}"))?;
+    conn.execute_batch("SAVEPOINT sp_save_measurement_log;")
+        .map_err(|e| format!("开启数据库事务失败: {e}"))?;
 
-    conn.execute(
-        "INSERT INTO measurement_logs (
-            log_date, log_time, track_name, session_name, stage, tyre_set_code, tyre_compound,
-            ambient_temp_c, track_temp_c, atm_pressure_bar,
-            fl_cold_bar, fl_hot_target_bar, fl_hot_actual_bar, fl_temp_i, fl_temp_m, fl_temp_o,
-            fr_cold_bar, fr_hot_target_bar, fr_hot_actual_bar, fr_temp_i, fr_temp_m, fr_temp_o,
-            rl_cold_bar, rl_hot_target_bar, rl_hot_actual_bar, rl_temp_i, rl_temp_m, rl_temp_o,
-            rr_cold_bar, rr_hot_target_bar, rr_hot_actual_bar, rr_temp_i, rr_temp_m, rr_temp_o,
-            notes
-        ) VALUES (
-            ?1, ?2, ?3, ?4, ?5, ?6, ?7,
-            ?8, ?9, ?10,
-            ?11, ?12, ?13, ?14, ?15, ?16,
-            ?17, ?18, ?19, ?20, ?21, ?22,
-            ?23, ?24, ?25, ?26, ?27, ?28,
-            ?29, ?30, ?31, ?32, ?33, ?34,
-            ?35
-        )",
-        params![
-            log.log_date,
-            log.log_time,
-            log.track_name,
-            log.session_name,
-            log.stage.as_str(),
-            log.tyre_set_code,
-            log.tyre_compound,
-            log.ambient_temp_c,
-            log.track_temp_c,
-            log.atm_pressure_bar,
-            log.fl.cold_bar,
-            log.fl.hot_target_bar,
-            log.fl.hot_actual_bar,
-            log.fl.temp_i,
-            log.fl.temp_m,
-            log.fl.temp_o,
-            log.fr.cold_bar,
-            log.fr.hot_target_bar,
-            log.fr.hot_actual_bar,
-            log.fr.temp_i,
-            log.fr.temp_m,
-            log.fr.temp_o,
-            log.rl.cold_bar,
-            log.rl.hot_target_bar,
-            log.rl.hot_actual_bar,
-            log.rl.temp_i,
-            log.rl.temp_m,
-            log.rl.temp_o,
-            log.rr.cold_bar,
-            log.rr.hot_target_bar,
-            log.rr.hot_actual_bar,
-            log.rr.temp_i,
-            log.rr.temp_m,
-            log.rr.temp_o,
-            log.notes,
-        ],
-    )
-    .map_err(|e| format!("保存测量记录失败: {e}"))?;
+    let insert_res: Result<i64, String> = (|| {
+        conn.execute(
+            "INSERT OR IGNORE INTO tyre_sets (set_code, compound, created_date, notes)
+             VALUES (?1, ?2, ?3, '')",
+            params![log.tyre_set_code, log.tyre_compound, log.log_date],
+        )
+        .map_err(|e| format!("自动登记轮胎编号失败: {e}"))?;
 
-    let id = conn.last_insert_rowid();
+        if !log.tyre_compound.is_empty() {
+            conn.execute(
+                "UPDATE tyre_sets
+                 SET compound = ?2
+                 WHERE set_code = ?1 AND TRIM(compound) = ''",
+                params![log.tyre_set_code, log.tyre_compound],
+            )
+            .map_err(|e| format!("补全轮胎配方信息失败: {e}"))?;
+        }
+
+        conn.execute(
+            "INSERT INTO measurement_logs (
+                log_date, log_time, track_name, session_name, stage, tyre_set_code, tyre_compound,
+                ambient_temp_c, track_temp_c, atm_pressure_bar,
+                fl_cold_bar, fl_hot_target_bar, fl_hot_actual_bar, fl_temp_i, fl_temp_m, fl_temp_o,
+                fr_cold_bar, fr_hot_target_bar, fr_hot_actual_bar, fr_temp_i, fr_temp_m, fr_temp_o,
+                rl_cold_bar, rl_hot_target_bar, rl_hot_actual_bar, rl_temp_i, rl_temp_m, rl_temp_o,
+                rr_cold_bar, rr_hot_target_bar, rr_hot_actual_bar, rr_temp_i, rr_temp_m, rr_temp_o,
+                notes
+            ) VALUES (
+                ?1, ?2, ?3, ?4, ?5, ?6, ?7,
+                ?8, ?9, ?10,
+                ?11, ?12, ?13, ?14, ?15, ?16,
+                ?17, ?18, ?19, ?20, ?21, ?22,
+                ?23, ?24, ?25, ?26, ?27, ?28,
+                ?29, ?30, ?31, ?32, ?33, ?34,
+                ?35
+            )",
+            params![
+                log.log_date,
+                log.log_time,
+                log.track_name,
+                log.session_name,
+                log.stage.as_str(),
+                log.tyre_set_code,
+                log.tyre_compound,
+                log.ambient_temp_c,
+                log.track_temp_c,
+                log.atm_pressure_bar,
+                log.fl.cold_bar,
+                log.fl.hot_target_bar,
+                log.fl.hot_actual_bar,
+                log.fl.temp_i,
+                log.fl.temp_m,
+                log.fl.temp_o,
+                log.fr.cold_bar,
+                log.fr.hot_target_bar,
+                log.fr.hot_actual_bar,
+                log.fr.temp_i,
+                log.fr.temp_m,
+                log.fr.temp_o,
+                log.rl.cold_bar,
+                log.rl.hot_target_bar,
+                log.rl.hot_actual_bar,
+                log.rl.temp_i,
+                log.rl.temp_m,
+                log.rl.temp_o,
+                log.rr.cold_bar,
+                log.rr.hot_target_bar,
+                log.rr.hot_actual_bar,
+                log.rr.temp_i,
+                log.rr.temp_m,
+                log.rr.temp_o,
+                log.notes,
+            ],
+        )
+        .map_err(|e| format!("保存测量记录失败: {e}"))?;
+
+        Ok(conn.last_insert_rowid())
+    })();
+
+    let id = match insert_res {
+        Ok(id) => {
+            if let Err(e) = conn.execute_batch("RELEASE SAVEPOINT sp_save_measurement_log;") {
+                let _ = conn.execute_batch(
+                    "ROLLBACK TO SAVEPOINT sp_save_measurement_log; RELEASE SAVEPOINT sp_save_measurement_log;",
+                );
+                return Err(format!("提交数据库事务失败: {e}"));
+            }
+            id
+        }
+        Err(err) => {
+            let _ = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT sp_save_measurement_log; RELEASE SAVEPOINT sp_save_measurement_log;",
+            );
+            return Err(err);
+        }
+    };
 
     Ok(MeasurementLog {
         id,
@@ -488,6 +627,9 @@ pub fn query_measurement_logs_db(
 }
 
 pub fn delete_measurement_log_db(conn: &Connection, id: i64) -> Result<(), String> {
+    if id <= 0 {
+        return Err(format!("无效的测量记录 ID: {id}"));
+    }
     let affected = conn
         .execute("DELETE FROM measurement_logs WHERE id = ?1", params![id])
         .map_err(|e| format!("删除测量记录失败: {e}"))?;
@@ -533,6 +675,44 @@ pub fn get_tyre_sets_summary_db(conn: &Connection) -> Result<Vec<TyreSetSummary>
     Ok(result)
 }
 
+fn is_plain_signed_decimal(s: &str) -> bool {
+    let Some(rest) = s.strip_prefix('+').or_else(|| s.strip_prefix('-')) else {
+        return false;
+    };
+    if rest.is_empty() {
+        return false;
+    }
+    let mut has_digit = false;
+    let mut has_dot = false;
+    for b in rest.bytes() {
+        match b {
+            b'0'..=b'9' => has_digit = true,
+            b'.' if !has_dot => has_dot = true,
+            _ => return false,
+        }
+    }
+    has_digit
+}
+
+fn needs_csv_formula_guard(field: &str) -> bool {
+    let Some(first) = field.chars().next() else {
+        return false;
+    };
+    match first {
+        '=' | '@' | '\t' | '\r' => true,
+        '+' | '-' => !is_plain_signed_decimal(field),
+        ' ' => {
+            let trimmed = field.trim_start_matches(' ');
+            match trimmed.chars().next() {
+                Some('=' | '@') => true,
+                Some('+' | '-') => !is_plain_signed_decimal(trimmed),
+                _ => false,
+            }
+        }
+        _ => false,
+    }
+}
+
 fn csv_escape(field: &str) -> String {
     if field.contains(',') || field.contains('"') || field.contains('\n') || field.contains('\r') {
         let escaped = field.replace('"', "\"\"");
@@ -542,16 +722,33 @@ fn csv_escape(field: &str) -> String {
     }
 }
 
+fn csv_escape_text(field: &str) -> String {
+    if needs_csv_formula_guard(field) {
+        let guarded = format!("'{field}");
+        csv_escape(&guarded)
+    } else {
+        csv_escape(field)
+    }
+}
+
+fn fmt_num(n: f64, decimals: usize) -> String {
+    if !n.is_finite() {
+        return String::new();
+    }
+    let normalized = if n == 0.0 { 0.0 } else { n };
+    format!("{normalized:.decimals$}")
+}
+
 fn fmt_opt_num(v: Option<f64>, decimals: usize) -> String {
     match v {
-        Some(n) => format!("{n:.decimals$}"),
+        Some(n) => fmt_num(n, decimals),
         None => String::new(),
     }
 }
 
 fn push_wheel_csv_cells(cells: &mut Vec<String>, w: &WheelMeasurement) {
-    cells.push(format!("{:.3}", w.cold_bar));
-    cells.push(format!("{:.3}", w.hot_target_bar));
+    cells.push(fmt_num(w.cold_bar, 3));
+    cells.push(fmt_num(w.hot_target_bar, 3));
     cells.push(fmt_opt_num(w.hot_actual_bar, 3));
     cells.push(fmt_opt_num(w.temp_i, 1));
     cells.push(fmt_opt_num(w.temp_m, 1));
@@ -689,47 +886,71 @@ impl CsvLocale {
     }
 }
 
+fn validate_csv_export_path(file_path: &Path) -> Result<(), String> {
+    let raw = file_path.to_string_lossy();
+    if raw.trim().is_empty() {
+        return Err("CSV 导出路径不能为空".to_string());
+    }
+    if raw.contains('\0') {
+        return Err("CSV 导出路径包含非法空字符".to_string());
+    }
+    if file_path.is_dir() {
+        return Err(format!("CSV 导出路径是目录: {}", file_path.display()));
+    }
+    let is_csv = file_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("csv"));
+    if !is_csv {
+        return Err("CSV 导出文件路径必须以 .csv 结尾".to_string());
+    }
+    Ok(())
+}
+
 pub fn export_logs_csv_to_path(
     conn: &Connection,
     filter: &LogQueryFilter,
     file_path: &Path,
 ) -> Result<usize, String> {
+    validate_csv_export_path(file_path)?;
+
     let logs = query_measurement_logs_db(conn, filter)?;
     let locale = CsvLocale::from_opt(filter.locale.as_deref());
 
-    let mut out = String::from("\u{FEFF}");
-    let headers = locale.headers();
+    let mut out = String::with_capacity(3 + 512 + logs.len() * 256);
+    out.push('\u{FEFF}');
+    let headers: Vec<String> = locale
+        .headers()
+        .into_iter()
+        .map(|h| csv_escape(&h))
+        .collect();
     out.push_str(&headers.join(","));
     out.push_str("\r\n");
 
+    let mut cells: Vec<String> = Vec::with_capacity(36);
     for log in &logs {
-        let mut cells: Vec<String> = Vec::with_capacity(36);
+        cells.clear();
         cells.push(log.id.to_string());
-        cells.push(csv_escape(&log.log_date));
-        cells.push(csv_escape(&log.log_time));
-        cells.push(csv_escape(&log.track_name));
-        cells.push(csv_escape(&log.session_name));
-        cells.push(csv_escape(log.stage.as_str()));
-        cells.push(csv_escape(&log.tyre_set_code));
-        cells.push(csv_escape(&log.tyre_compound));
-        cells.push(format!("{:.1}", log.ambient_temp_c));
-        cells.push(format!("{:.1}", log.track_temp_c));
-        cells.push(format!("{:.3}", log.atm_pressure_bar));
+        cells.push(csv_escape_text(&log.log_date));
+        cells.push(csv_escape_text(&log.log_time));
+        cells.push(csv_escape_text(&log.track_name));
+        cells.push(csv_escape_text(&log.session_name));
+        cells.push(csv_escape_text(log.stage.as_str()));
+        cells.push(csv_escape_text(&log.tyre_set_code));
+        cells.push(csv_escape_text(&log.tyre_compound));
+        cells.push(fmt_num(log.ambient_temp_c, 1));
+        cells.push(fmt_num(log.track_temp_c, 1));
+        cells.push(fmt_num(log.atm_pressure_bar, 3));
         push_wheel_csv_cells(&mut cells, &log.fl);
         push_wheel_csv_cells(&mut cells, &log.fr);
         push_wheel_csv_cells(&mut cells, &log.rl);
         push_wheel_csv_cells(&mut cells, &log.rr);
-        cells.push(csv_escape(&log.notes));
+        cells.push(csv_escape_text(&log.notes));
         out.push_str(&cells.join(","));
         out.push_str("\r\n");
     }
 
-    if let Some(parent) = file_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|e| format!("创建 CSV 导出目录失败: {e}"))?;
-        }
-    }
-    fs::write(file_path, out.as_bytes()).map_err(|e| format!("写入 CSV 文件失败: {e}"))?;
+    atomic_write_bytes(file_path, out.as_bytes())?;
 
     Ok(logs.len())
 }
@@ -792,6 +1013,79 @@ pub fn export_logs_csv(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
+    use std::sync::atomic::{AtomicU64, Ordering};
+
+    static TEST_COUNTER: AtomicU64 = AtomicU64::new(0);
+
+    struct TempDirGuard(std::path::PathBuf);
+
+    impl TempDirGuard {
+        fn new(prefix: &str) -> Self {
+            let seq = TEST_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "{prefix}_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).expect("create temp dir");
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    fn parse_rfc4180(input: &str) -> Vec<Vec<String>> {
+        let mut rows = Vec::new();
+        let mut row = Vec::new();
+        let mut field = String::new();
+        let mut chars = input.chars().peekable();
+        let mut in_quotes = false;
+
+        while let Some(c) = chars.next() {
+            if in_quotes {
+                if c == '"' {
+                    if chars.peek() == Some(&'"') {
+                        chars.next();
+                        field.push('"');
+                    } else {
+                        in_quotes = false;
+                    }
+                } else {
+                    field.push(c);
+                }
+            } else {
+                match c {
+                    '"' => in_quotes = true,
+                    ',' => {
+                        row.push(std::mem::take(&mut field));
+                    }
+                    '\r' => {
+                        if chars.peek() == Some(&'\n') {
+                            chars.next();
+                        }
+                        row.push(std::mem::take(&mut field));
+                        rows.push(std::mem::take(&mut row));
+                    }
+                    '\n' => {
+                        row.push(std::mem::take(&mut field));
+                        rows.push(std::mem::take(&mut row));
+                    }
+                    other => field.push(other),
+                }
+            }
+        }
+        if !field.is_empty() || !row.is_empty() {
+            row.push(field);
+            rows.push(row);
+        }
+        rows
+    }
 
     fn sample_wheel(cold: f64, hot_actual: Option<f64>) -> WheelMeasurement {
         WheelMeasurement {
@@ -961,5 +1255,486 @@ mod tests {
         }
 
         let _ = fs::remove_file(&csv_path);
+    }
+
+    #[test]
+    fn test_schema_foreign_keys_indexes_and_legacy_migration() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        let fk_on: i64 = conn
+            .query_row("PRAGMA foreign_keys;", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fk_on, 1);
+
+        // Direct insert without tyre_set must fail FK constraint
+        let orphan_insert = conn.execute(
+            "INSERT INTO measurement_logs (
+                log_date, log_time, track_name, session_name, stage, tyre_set_code, tyre_compound,
+                ambient_temp_c, track_temp_c, atm_pressure_bar,
+                fl_cold_bar, fl_hot_target_bar, fr_cold_bar, fr_hot_target_bar,
+                rl_cold_bar, rl_hot_target_bar, rr_cold_bar, rr_hot_target_bar, notes
+            ) VALUES (
+                '2026-05-01', '10:00', 'Spa', 'FP1', 'COLD_SET', 'ORPHAN', 'Slick',
+                20.0, 28.0, 1.013, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, ''
+            )",
+            [],
+        );
+        assert!(orphan_insert.is_err());
+
+        save_measurement_log_db(
+            &conn,
+            sample_log("2026-05-01", "10:00", "FP1", MeasurementStage::ColdSet, "SET-FK", ""),
+        )
+        .unwrap();
+        // Deleting a referenced tyre_set must fail (ON DELETE RESTRICT)
+        assert!(conn
+            .execute("DELETE FROM tyre_sets WHERE set_code = 'SET-FK'", [])
+            .is_err());
+
+        let indexes: Vec<String> = conn
+            .prepare("SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'measurement_logs'")
+            .unwrap()
+            .query_map([], |r| r.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap();
+        for expected in [
+            "idx_logs_date_time",
+            "idx_logs_tyre_set",
+            "idx_logs_track",
+            "idx_logs_session",
+            "idx_logs_set_date_time",
+            "idx_logs_set_stage",
+        ] {
+            assert!(indexes.iter().any(|idx| idx == expected), "missing {expected}");
+        }
+
+        // Legacy DB without FK and with orphan row gets backfilled on init_db
+        let legacy = Connection::open_in_memory().unwrap();
+        legacy
+            .execute_batch(
+                "
+                CREATE TABLE tyre_sets (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    set_code TEXT NOT NULL UNIQUE,
+                    compound TEXT NOT NULL,
+                    created_date TEXT NOT NULL,
+                    notes TEXT NOT NULL DEFAULT ''
+                );
+                CREATE TABLE measurement_logs (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    log_date TEXT NOT NULL, log_time TEXT NOT NULL,
+                    track_name TEXT NOT NULL, session_name TEXT NOT NULL,
+                    stage TEXT NOT NULL, tyre_set_code TEXT NOT NULL, tyre_compound TEXT NOT NULL,
+                    ambient_temp_c REAL NOT NULL, track_temp_c REAL NOT NULL, atm_pressure_bar REAL NOT NULL,
+                    fl_cold_bar REAL NOT NULL, fl_hot_target_bar REAL NOT NULL, fl_hot_actual_bar REAL, fl_temp_i REAL, fl_temp_m REAL, fl_temp_o REAL,
+                    fr_cold_bar REAL NOT NULL, fr_hot_target_bar REAL NOT NULL, fr_hot_actual_bar REAL, fr_temp_i REAL, fr_temp_m REAL, fr_temp_o REAL,
+                    rl_cold_bar REAL NOT NULL, rl_hot_target_bar REAL NOT NULL, rl_hot_actual_bar REAL, rl_temp_i REAL, rl_temp_m REAL, rl_temp_o REAL,
+                    rr_cold_bar REAL NOT NULL, rr_hot_target_bar REAL NOT NULL, rr_hot_actual_bar REAL, rr_temp_i REAL, rr_temp_m REAL, rr_temp_o REAL,
+                    notes TEXT NOT NULL DEFAULT ''
+                );
+                INSERT INTO measurement_logs (
+                    log_date, log_time, track_name, session_name, stage, tyre_set_code, tyre_compound,
+                    ambient_temp_c, track_temp_c, atm_pressure_bar,
+                    fl_cold_bar, fl_hot_target_bar, fr_cold_bar, fr_hot_target_bar,
+                    rl_cold_bar, rl_hot_target_bar, rr_cold_bar, rr_hot_target_bar, notes
+                ) VALUES (
+                    '2025-10-01', '09:00', 'Monza', 'FP1', 'COLD_SET', 'LEGACY-01', 'Legacy Slick',
+                    20.0, 28.0, 1.013, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, ''
+                );
+                ",
+            )
+            .unwrap();
+
+        init_db(&legacy).expect("migrate legacy db");
+        init_db(&legacy).expect("idempotent re-init");
+        let uv: i64 = legacy
+            .query_row("PRAGMA user_version;", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(uv, 1);
+        let sets = get_tyre_sets_summary_db(&legacy).unwrap();
+        assert_eq!(sets.len(), 1);
+        assert_eq!(sets[0].set_code, "LEGACY-01");
+        assert_eq!(sets[0].compound, "Legacy Slick");
+        assert_eq!(sets[0].total_logs, 1);
+    }
+
+    #[test]
+    fn test_save_transaction_atomicity_and_compound_backfill() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+
+        conn.execute_batch(
+            "CREATE TRIGGER fail_log_insert
+             BEFORE INSERT ON measurement_logs
+             BEGIN
+                 SELECT RAISE(ABORT, 'simulated failure');
+             END;",
+        )
+        .unwrap();
+
+        let res = save_measurement_log_db(
+            &conn,
+            sample_log("2026-05-01", "09:00", "FP1", MeasurementStage::ColdSet, "SET-ROLLBACK", ""),
+        );
+        assert!(res.is_err());
+
+        // Savepoint rollback must leave zero orphan rows in tyre_sets
+        let count: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM tyre_sets WHERE set_code = 'SET-ROLLBACK'",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(count, 0);
+
+        conn.execute_batch("DROP TRIGGER fail_log_insert;").unwrap();
+
+        let mut l1 = sample_log("2026-05-01", "09:00", "FP1", MeasurementStage::ColdSet, "SET-BF", "");
+        l1.tyre_compound = "   ".to_string();
+        save_measurement_log_db(&conn, l1).unwrap();
+
+        let mut l2 = sample_log("2026-05-01", "10:00", "FP1", MeasurementStage::HotPitIn, "SET-BF", "");
+        l2.tyre_compound = "Michelin Cup 2 R".to_string();
+        save_measurement_log_db(&conn, l2).unwrap();
+
+        let mut l3 = sample_log("2026-05-01", "11:00", "FP2", MeasurementStage::HotPitIn, "SET-BF", "");
+        l3.tyre_compound = "Should Not Overwrite".to_string();
+        save_measurement_log_db(&conn, l3).unwrap();
+
+        let sets = get_tyre_sets_summary_db(&conn).unwrap();
+        assert_eq!(sets[0].compound, "Michelin Cup 2 R");
+    }
+
+    #[test]
+    fn test_validation_dates_times_bounds_and_nul() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+
+        // Leap year + HH:MM:SS accepted, hot_actual = 0.0 (flat tyre) accepted
+        let mut ok_log = sample_log("2024-02-29", "09:30:45", "FP1", MeasurementStage::HotPitIn, "SET-OK", "");
+        ok_log.fl.hot_actual_bar = Some(0.0);
+        assert!(save_measurement_log_db(&conn, ok_log).is_ok());
+
+        let base = sample_log("2026-05-01", "09:00", "FP1", MeasurementStage::HotPitIn, "SET-V", "");
+
+        for bad_date in ["", "2026-13-45", "2026-5-1", "2026-02-29", "not-a-date"] {
+            let mut l = base.clone();
+            l.log_date = bad_date.to_string();
+            assert!(save_measurement_log_db(&conn, l).is_err(), "date {bad_date} should fail");
+        }
+        for bad_time in ["", "25:00", "9:30", "12:60", "12:30:99"] {
+            let mut l = base.clone();
+            l.log_time = bad_time.to_string();
+            assert!(save_measurement_log_db(&conn, l).is_err(), "time {bad_time} should fail");
+        }
+
+        let mut bad_nan = base.clone();
+        bad_nan.ambient_temp_c = f64::NAN;
+        assert!(save_measurement_log_db(&conn, bad_nan).is_err());
+
+        let mut bad_inf = base.clone();
+        bad_inf.fr.temp_m = Some(f64::INFINITY);
+        assert!(save_measurement_log_db(&conn, bad_inf).is_err());
+
+        for bad_atm in [0.0, -1.0, 1013.0, f64::NEG_INFINITY] {
+            let mut l = base.clone();
+            l.atm_pressure_bar = bad_atm;
+            assert!(save_measurement_log_db(&conn, l).is_err());
+        }
+
+        let mut below_abs_zero = base.clone();
+        below_abs_zero.track_temp_c = -274.0;
+        assert!(save_measurement_log_db(&conn, below_abs_zero).is_err());
+
+        let mut too_hot = base.clone();
+        too_hot.fl.temp_i = Some(501.0);
+        assert!(save_measurement_log_db(&conn, too_hot).is_err());
+
+        let mut neg_hot = base.clone();
+        neg_hot.rl.hot_actual_bar = Some(-0.1);
+        assert!(save_measurement_log_db(&conn, neg_hot).is_err());
+
+        let mut over_press = base.clone();
+        over_press.rr.cold_bar = 25.0;
+        assert!(save_measurement_log_db(&conn, over_press).is_err());
+
+        let mut nul_notes = base.clone();
+        nul_notes.notes = "hello\0world".to_string();
+        assert!(save_measurement_log_db(&conn, nul_notes).is_err());
+
+        assert!(delete_measurement_log_db(&conn, 0).is_err());
+        assert!(delete_measurement_log_db(&conn, -5).is_err());
+        assert!(delete_measurement_log_db(&conn, 99999).is_err());
+    }
+
+    #[test]
+    fn test_query_parameterization_wildcards_unicode_and_sorting() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+
+        let sqli = "' OR '1'='1; DROP TABLE measurement_logs; --";
+        let mut l1 = sample_log("2026-05-01", "09:00", "FP1", MeasurementStage::ColdSet, "S1", sqli);
+        l1.track_name = "Nürburgring 🏎️ 鈴鹿".to_string();
+        save_measurement_log_db(&conn, l1).unwrap();
+
+        let l2 = sample_log("2026-05-02", "10:00", "FP2", MeasurementStage::HotPitIn, "S2", "100%_wet\\line");
+        save_measurement_log_db(&conn, l2).unwrap();
+
+        let l3 = sample_log("2026-05-02", "10:00", "FP2", MeasurementStage::PostBleed, "S2", "plain note");
+        save_measurement_log_db(&conn, l3).unwrap();
+
+        // Empty / whitespace filter returns all in DESC order (date, time, id)
+        let all = query_measurement_logs_db(
+            &conn,
+            &LogQueryFilter {
+                keyword: Some("   ".to_string()),
+                track_name: Some("".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(all[0].stage, MeasurementStage::PostBleed);
+        assert_eq!(all[1].stage, MeasurementStage::HotPitIn);
+        assert_eq!(all[2].stage, MeasurementStage::ColdSet);
+
+        // SQLi payload is treated literally
+        let sqli_res = query_measurement_logs_db(
+            &conn,
+            &LogQueryFilter {
+                keyword: Some(sqli.to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(sqli_res.len(), 1);
+        assert_eq!(sqli_res[0].track_name, "Nürburgring 🏎️ 鈴鹿");
+
+        // Wildcards %, _, \ match only literal characters (note l1's sqli contains '_' in measurement_logs)
+        for (wc, expected_count) in [("%", 1), ("_", 2), ("\\", 1), ("100%_wet\\line", 1)] {
+            let wc_res = query_measurement_logs_db(
+                &conn,
+                &LogQueryFilter {
+                    keyword: Some(wc.to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(
+                wc_res.len(),
+                expected_count,
+                "wildcard {wc} should only match rows with literal character"
+            );
+            assert!(
+                wc_res.iter().all(|r| r.notes != "plain note"),
+                "wildcard {wc} must not match unrelated plain note"
+            );
+        }
+
+        // Unicode / emoji search
+        let uni_res = query_measurement_logs_db(
+            &conn,
+            &LogQueryFilter {
+                keyword: Some("🏎️".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(uni_res.len(), 1);
+
+        // Reversed date range & invalid date string return empty cleanly
+        assert!(query_measurement_logs_db(
+            &conn,
+            &LogQueryFilter {
+                start_date: Some("2026-06-01".to_string()),
+                end_date: Some("2026-05-01".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .is_empty());
+        assert!(query_measurement_logs_db(
+            &conn,
+            &LogQueryFilter {
+                start_date: Some("invalid-date".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap()
+        .is_empty());
+    }
+
+    #[test]
+    fn test_corrupt_rows_return_err_without_panicking() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+        conn.execute(
+            "INSERT INTO tyre_sets (set_code, compound, created_date, notes) VALUES ('BAD', 'X', '2026-05-01', '')",
+            [],
+        )
+        .unwrap();
+
+        conn.execute(
+            "INSERT INTO measurement_logs (
+                log_date, log_time, track_name, session_name, stage, tyre_set_code, tyre_compound,
+                ambient_temp_c, track_temp_c, atm_pressure_bar,
+                fl_cold_bar, fl_hot_target_bar, fr_cold_bar, fr_hot_target_bar,
+                rl_cold_bar, rl_hot_target_bar, rr_cold_bar, rr_hot_target_bar, notes
+            ) VALUES (
+                '2026-05-01', '09:00', 'Spa', 'FP1', 'BOGUS_STAGE', 'BAD', 'X',
+                20.0, 28.0, 1.013, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, ''
+            )",
+            [],
+        )
+        .unwrap();
+        assert!(query_measurement_logs_db(&conn, &LogQueryFilter::default()).is_err());
+
+        conn.execute("DELETE FROM measurement_logs", []).unwrap();
+        conn.execute(
+            "INSERT INTO measurement_logs (
+                log_date, log_time, track_name, session_name, stage, tyre_set_code, tyre_compound,
+                ambient_temp_c, track_temp_c, atm_pressure_bar,
+                fl_cold_bar, fl_hot_target_bar, fr_cold_bar, fr_hot_target_bar,
+                rl_cold_bar, rl_hot_target_bar, rr_cold_bar, rr_hot_target_bar, notes
+            ) VALUES (
+                '2026-05-01', '09:00', 'Spa', 'FP1', 'COLD_SET', 'BAD', 'X',
+                'corrupt-text', 28.0, 1.013, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, 1.4, 1.8, ''
+            )",
+            [],
+        )
+        .unwrap();
+        assert!(query_measurement_logs_db(&conn, &LogQueryFilter::default()).is_err());
+    }
+
+    #[test]
+    fn test_heat_cycle_ledger_and_delete_behavior() {
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+
+        let l_cold = save_measurement_log_db(
+            &conn,
+            sample_log("2026-05-01", "09:00", "FP1", MeasurementStage::ColdSet, "LEDGER", ""),
+        )
+        .unwrap();
+        let l_bleed = save_measurement_log_db(
+            &conn,
+            sample_log("2026-05-01", "09:30", "FP1", MeasurementStage::PostBleed, "LEDGER", ""),
+        )
+        .unwrap();
+        let l_hot = save_measurement_log_db(
+            &conn,
+            sample_log("2026-05-01", "10:00", "FP1", MeasurementStage::HotPitIn, "LEDGER", ""),
+        )
+        .unwrap();
+
+        let s = get_tyre_sets_summary_db(&conn).unwrap();
+        assert_eq!(s[0].heat_cycles, 1);
+        assert_eq!(s[0].total_logs, 3);
+        assert_eq!(s[0].last_used_date.as_deref(), Some("2026-05-01"));
+
+        delete_measurement_log_db(&conn, l_hot.id).unwrap();
+        let s = get_tyre_sets_summary_db(&conn).unwrap();
+        assert_eq!(s[0].heat_cycles, 0);
+        assert_eq!(s[0].total_logs, 2);
+
+        delete_measurement_log_db(&conn, l_cold.id).unwrap();
+        delete_measurement_log_db(&conn, l_bleed.id).unwrap();
+        let s = get_tyre_sets_summary_db(&conn).unwrap();
+        assert_eq!(s.len(), 1);
+        assert_eq!(s[0].heat_cycles, 0);
+        assert_eq!(s[0].total_logs, 0);
+        assert_eq!(s[0].last_used_date, None);
+    }
+
+    #[test]
+    fn test_csv_formula_injection_rfc4180_numeric_safety_and_4_locale_alignment() {
+        let dir = TempDirGuard::new("pitwall_csv_security");
+        let csv_path = dir.0.join("export.csv");
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+
+        let notes_cases = [
+            ("=CMD|' /C calc'!A0", "'=CMD|' /C calc'!A0"),
+            ("+1+1", "'+1+1"),
+            ("-1+1", "'-1+1"),
+            ("-0.05", "-0.05"),
+            ("+0.05", "+0.05"),
+            ("@SUM(1,2)", "'@SUM(1,2)"),
+            ("\t=1+1", "'\t=1+1"),
+            ("\r=1+1", "'\r=1+1"),
+            ("  =1+1", "'  =1+1"),
+            ("line1\nline2, \"quoted\"", "line1\nline2, \"quoted\""),
+        ];
+
+        for (i, (note, _)) in notes_cases.iter().enumerate() {
+            let mut l = sample_log(
+                "2026-05-01",
+                &format!("09:{i:02}"),
+                "FP1",
+                MeasurementStage::HotPitIn,
+                "SEC",
+                note,
+            );
+            l.ambient_temp_c = -5.5;
+            l.track_name = "Nürburgring 🏁 鈴鹿".to_string();
+            save_measurement_log_db(&conn, l).unwrap();
+        }
+
+        for locale in ["zh-CN", "en-US", "ja-JP", "de-DE"] {
+            let count = export_logs_csv_to_path(
+                &conn,
+                &LogQueryFilter {
+                    locale: Some(locale.to_string()),
+                    ..Default::default()
+                },
+                &csv_path,
+            )
+            .unwrap();
+            assert_eq!(count, notes_cases.len());
+
+            let bytes = fs::read(&csv_path).unwrap();
+            assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
+            let text = std::str::from_utf8(&bytes[3..]).unwrap();
+            assert!(text.ends_with("\r\n"));
+            assert!(!text.to_ascii_lowercase().contains("psi"));
+            assert!(!text.contains("°F"));
+
+            let rows = parse_rfc4180(text);
+            assert_eq!(rows.len(), notes_cases.len() + 1);
+            assert_eq!(rows[0].len(), 36);
+            for (row_idx, row) in rows[1..].iter().enumerate() {
+                assert_eq!(row.len(), 36, "locale {locale} row {row_idx} col mismatch");
+                assert_eq!(row[8], "-5.5", "numeric negative temp must not be prefixed");
+                assert_eq!(row[3], "Nürburgring 🏁 鈴鹿");
+            }
+
+            // Query returns DESC by time so reverse to align with notes_cases order
+            for (idx, (_, expected)) in notes_cases.iter().enumerate() {
+                let row = &rows[rows.len() - 1 - idx];
+                assert_eq!(&row[35], expected, "locale {locale} case {idx}");
+            }
+        }
+
+        // Reject invalid export paths
+        assert!(export_logs_csv_to_path(&conn, &LogQueryFilter::default(), Path::new("")).is_err());
+        assert!(export_logs_csv_to_path(&conn, &LogQueryFilter::default(), Path::new("   ")).is_err());
+        assert!(export_logs_csv_to_path(&conn, &LogQueryFilter::default(), Path::new("a\0b.csv")).is_err());
+        assert!(export_logs_csv_to_path(&conn, &LogQueryFilter::default(), &dir.0).is_err());
+        assert!(export_logs_csv_to_path(&conn, &LogQueryFilter::default(), &dir.0.join("bad.txt")).is_err());
+
+        // No leftover .tmp files in dir
+        let files: Vec<String> = fs::read_dir(&dir.0)
+            .unwrap()
+            .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(files, vec!["export.csv".to_string()]);
+
+        // Numeric formatting safety
+        assert_eq!(fmt_num(-0.0, 3), "0.000");
+        assert_eq!(fmt_num(f64::NAN, 3), "");
+        assert_eq!(fmt_num(f64::INFINITY, 1), "");
     }
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
   CheckCircle2,
@@ -8,7 +8,7 @@ import {
   RotateCcw,
   Wind,
 } from "lucide-react";
-import { calcTrialCorrection } from "../api/tauri";
+import { calcTrialCorrection, isTauriRuntime } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
@@ -23,12 +23,73 @@ export interface TrialCorrectionTabProps {
   onUpdateWorkbench: (updater: (prev: WorkbenchState) => WorkbenchState) => void;
   onApplyProportionalCold: (newColdBars: FourWheelValues<number>) => void;
   onOpenRecordHotModal: () => void;
+  onNotify?: (type: "success" | "error" | "info", message: string) => void;
 }
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Math.abs(r) < 1e-9 ? 0 : r;
+}
+
+function clampBar(n: number): number {
+  return round2(Math.min(5.0, Math.max(0.1, n)));
+}
+
+function normalizeDisplayZero(n: number, eps = 0.005): number {
+  return Math.abs(n) < eps ? 0 : n;
+}
+
+function TrialNumericInput({
+  value,
+  ariaLabel,
+  className,
+  onCommit,
+}: {
+  value: number;
+  ariaLabel: string;
+  className: string;
+  onCommit: (next: number) => void;
+}) {
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => value.toFixed(2));
+
+  useEffect(() => {
+    if (!focused) setDraft(value.toFixed(2));
+  }, [value, focused]);
+
+  return (
+    <input
+      type="number"
+      step="0.01"
+      min="0.10"
+      max="5.00"
+      aria-label={ariaLabel}
+      value={focused ? draft : value.toFixed(2)}
+      onFocus={() => {
+        setDraft(value.toFixed(2));
+        setFocused(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        if (Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+      className={className}
+    />
+  );
 }
 
 function localFallbackTrialCorrection(
@@ -61,8 +122,10 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
   onUpdateWorkbench,
   onApplyProportionalCold,
   onOpenRecordHotModal,
+  onNotify,
 }) => {
   const { dict, fmt } = useI18n();
+  const ipcErrorNotifiedRef = useRef(false);
   const inputs = useMemo<FourWheelValues<TrialCorrectionInput>>(() => {
     const build = (w: WheelId): TrialCorrectionInput => ({
       coldOldBar: workbench.wheels[w].coldBar,
@@ -112,16 +175,29 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     let cancelled = false;
     const sig = inputSig;
     const run = async () => {
+      let hadError = false;
+      let firstErr: unknown = null;
       const entries = await Promise.all(
         WHEEL_IDS.map(async (w) => {
           try {
             const res = await calcTrialCorrection(inputs[w]);
             return [w, res] as const;
-          } catch {
+          } catch (err) {
+            hadError = true;
+            if (firstErr === null) firstErr = err;
             return [w, localFallbackTrialCorrection(inputs[w])] as const;
           }
         })
       );
+      if (hadError && isTauriRuntime()) {
+        console.error("calc_trial_correction failed:", firstErr);
+        if (!ipcErrorNotifiedRef.current) {
+          ipcErrorNotifiedRef.current = true;
+          onNotify?.("error", `IPC Error: ${String(firstErr)}`);
+        }
+      } else if (!hadError) {
+        ipcErrorNotifiedRef.current = false;
+      }
       if (cancelled) return;
       setIpcState({
         sig,
@@ -137,7 +213,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [inputs, inputSig]);
+  }, [inputs, inputSig, onNotify]);
 
   const outputs = ipcState?.sig === inputSig ? ipcState.data : fallbackOutputs;
 
@@ -146,7 +222,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     field: "coldBar" | "hotTargetBar" | "hotActualBar",
     val: number
   ) => {
-    const clamped = round2(Math.min(5.0, Math.max(0.1, val)));
+    const clamped = clampBar(val);
     onUpdateWorkbench((prev) => ({
       ...prev,
       ...(field === "coldBar" ? { calcDirection: "ColdToHot" as const } : {}),
@@ -160,18 +236,38 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     }));
   };
 
+  const stepWheelField = (
+    w: WheelId,
+    field: "coldBar" | "hotTargetBar" | "hotActualBar",
+    delta: number
+  ) => {
+    onUpdateWorkbench((prev) => ({
+      ...prev,
+      ...(field === "coldBar" ? { calcDirection: "ColdToHot" as const } : {}),
+      wheels: {
+        ...prev.wheels,
+        [w]: {
+          ...prev.wheels[w],
+          [field]: clampBar(prev.wheels[w][field] + delta),
+        },
+      },
+    }));
+  };
+
   const handleApplyAll = () => {
     onApplyProportionalCold({
-      fl: round2(outputs.fl.coldNewProportionalBar),
-      fr: round2(outputs.fr.coldNewProportionalBar),
-      rl: round2(outputs.rl.coldNewProportionalBar),
-      rr: round2(outputs.rr.coldNewProportionalBar),
+      fl: clampBar(outputs.fl.coldNewProportionalBar),
+      fr: clampBar(outputs.fr.coldNewProportionalBar),
+      rl: clampBar(outputs.rl.coldNewProportionalBar),
+      rr: clampBar(outputs.rr.coldNewProportionalBar),
     });
   };
 
   const renderStepperInput = (
     val: number,
-    onChange: (next: number) => void,
+    onCommit: (next: number) => void,
+    onStep: (delta: number) => void,
+    ariaLabel: string,
     highlight: "cyan" | "amber" | "slate"
   ) => {
     const textColor =
@@ -185,27 +281,23 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
       <div className="inline-flex items-center gap-1">
         <button
           type="button"
-          onClick={() => onChange(val - 0.01)}
+          aria-label={`${ariaLabel} -0.01 ${dict.common.units.bar}`}
+          onClick={() => onStep(-0.01)}
           className="w-7 h-7 flex items-center justify-center rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 transition-colors"
           title={`-0.01 ${dict.common.units.bar}`}
         >
           <Minus className="w-3 h-3" />
         </button>
-        <input
-          type="number"
-          step="0.01"
-          min="0.10"
-          max="5.00"
-          value={val.toFixed(2)}
-          onChange={(e) => {
-            const parsed = parseFloat(e.target.value);
-            if (Number.isFinite(parsed)) onChange(parsed);
-          }}
+        <TrialNumericInput
+          value={val}
+          ariaLabel={ariaLabel}
+          onCommit={onCommit}
           className={`w-16 h-7 bg-[#090C10] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs font-semibold outline-none ${textColor}`}
         />
         <button
           type="button"
-          onClick={() => onChange(val + 0.01)}
+          aria-label={`${ariaLabel} +0.01 ${dict.common.units.bar}`}
+          onClick={() => onStep(0.01)}
           className="w-7 h-7 flex items-center justify-center rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 transition-colors"
           title={`+0.01 ${dict.common.units.bar}`}
         >
@@ -265,17 +357,17 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           <table className="w-full text-left border-collapse">
             <thead>
               <tr className="bg-[#0B0F15] border-b border-[#1F2937] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                <th className="py-3 px-3.5">{dict.trial.colWheel}</th>
-                <th className="py-3 px-2.5">{dict.trial.colColdOld}</th>
-                <th className="py-3 px-2.5">{dict.trial.colHotTarget}</th>
-                <th className="py-3 px-2.5 text-amber-400">
+                <th scope="col" className="py-3 px-3.5">{dict.trial.colWheel}</th>
+                <th scope="col" className="py-3 px-2.5">{dict.trial.colColdOld}</th>
+                <th scope="col" className="py-3 px-2.5">{dict.trial.colHotTarget}</th>
+                <th scope="col" className="py-3 px-2.5 text-amber-400">
                   {dict.trial.colHotActual}
                 </th>
-                <th className="py-3 px-2.5 text-emerald-400">
+                <th scope="col" className="py-3 px-2.5 text-emerald-400">
                   {dict.trial.colPropNewCold}
                 </th>
-                <th className="py-3 px-2.5">{dict.trial.colLinearRef}</th>
-                <th className="py-3 px-3.5 text-right">{dict.trial.colHotDiff}</th>
+                <th scope="col" className="py-3 px-2.5">{dict.trial.colLinearRef}</th>
+                <th scope="col" className="py-3 px-3.5 text-right">{dict.trial.colHotDiff}</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[#1F2937]">
@@ -283,8 +375,11 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                 const wheelMeta = dict.common.wheels[w];
                 const state = workbench.wheels[w];
                 const out = outputs[w];
-                const propDelta = out.adjustmentProportionalBar;
-                const hotDiff = state.hotActualBar - state.hotTargetBar;
+                const propDelta = normalizeDisplayZero(out.adjustmentProportionalBar);
+                const linearDelta = normalizeDisplayZero(out.adjustmentLinearBar);
+                const hotDiff = normalizeDisplayZero(
+                  state.hotActualBar - state.hotTargetBar
+                );
 
                 return (
                   <tr
@@ -306,6 +401,8 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                       {renderStepperInput(
                         state.coldBar,
                         (v) => updateWheelField(w, "coldBar", v),
+                        (d) => stepWheelField(w, "coldBar", d),
+                        `${wheelMeta.code} ${dict.trial.colColdOld}`,
                         "cyan"
                       )}
                     </td>
@@ -314,6 +411,8 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                       {renderStepperInput(
                         state.hotTargetBar,
                         (v) => updateWheelField(w, "hotTargetBar", v),
+                        (d) => stepWheelField(w, "hotTargetBar", d),
+                        `${wheelMeta.code} ${dict.trial.colHotTarget}`,
                         "slate"
                       )}
                     </td>
@@ -322,6 +421,8 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                       {renderStepperInput(
                         state.hotActualBar,
                         (v) => updateWheelField(w, "hotActualBar", v),
+                        (d) => stepWheelField(w, "hotActualBar", d),
+                        `${wheelMeta.code} ${dict.trial.colHotActual}`,
                         "amber"
                       )}
                     </td>
@@ -350,8 +451,8 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                       <div className="flex items-center gap-1.5 font-mono tabular-nums text-xs text-slate-400">
                         <span>{out.coldNewLinearBar.toFixed(2)}</span>
                         <span className="text-[11px] text-slate-500">
-                          ({out.adjustmentLinearBar >= 0 ? "+" : ""}
-                          {out.adjustmentLinearBar.toFixed(2)})
+                          ({linearDelta >= 0 ? "+" : ""}
+                          {linearDelta.toFixed(2)})
                         </span>
                       </div>
                     </td>

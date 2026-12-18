@@ -13,6 +13,7 @@ import {
   Square,
   X,
 } from "lucide-react";
+import { isTauriRuntime } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type { TyrePreset } from "../types/telemetry";
 
@@ -25,7 +26,7 @@ export interface TitleBarProps {
   onOpenPresetManager: () => void;
   onOpenRecordModal: () => void;
   onOpenReportModal: () => void;
-  onCopySetupSheet: () => void;
+  onCopySetupSheet: () => void | boolean | Promise<boolean | void>;
 }
 
 const ALTITUDE_PRESETS = [
@@ -34,7 +35,7 @@ const ALTITUDE_PRESETS = [
   { key: "highland" as const, bar: 0.795 },
 ];
 
-export const TitleBar: React.FC<TitleBarProps> = ({
+export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   presets,
   activePresetId,
   atmPressureBar,
@@ -53,6 +54,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   const [copied, setCopied] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const langPopoverRef = useRef<HTMLDivElement | null>(null);
+  const atmValueRef = useRef<number>(atmPressureBar);
+  const copiedTimerRef = useRef<number | null>(null);
 
   const currentLocaleMeta = useMemo(
     () => locales.find((l) => l.code === locale) ?? locales[0],
@@ -60,8 +63,17 @@ export const TitleBar: React.FC<TitleBarProps> = ({
   );
 
   useEffect(() => {
+    atmValueRef.current = atmPressureBar;
     setAtmDraft(atmPressureBar.toFixed(3));
   }, [atmPressureBar]);
+
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+    };
+  }, []);
 
   useEffect(() => {
     if (!atmOpen && !langOpen) return;
@@ -71,6 +83,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         popoverRef.current &&
         !popoverRef.current.contains(e.target as Node)
       ) {
+        setAtmDraft(atmValueRef.current.toFixed(3));
         setAtmOpen(false);
       }
       if (
@@ -83,6 +96,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
+        setAtmDraft(atmValueRef.current.toFixed(3));
         setAtmOpen(false);
         setLangOpen(false);
       }
@@ -108,17 +122,23 @@ export const TitleBar: React.FC<TitleBarProps> = ({
 
   const clampAtm = (val: number): number => {
     if (!Number.isFinite(val)) return 1.013;
-    return Math.min(1.2, Math.max(0.5, Number(val.toFixed(3))));
+    const rounded = Math.round(val * 1000) / 1000;
+    const clamped = Math.min(1.2, Math.max(0.5, rounded));
+    return Math.abs(clamped) < 1e-9 ? 0 : clamped;
   };
 
   const applyAtm = (val: number) => {
     const clamped = clampAtm(val);
+    const changed = Math.abs(clamped - atmValueRef.current) > 1e-6;
+    atmValueRef.current = clamped;
     setAtmDraft(clamped.toFixed(3));
-    onChangeAtmPressure(clamped);
+    if (changed) {
+      onChangeAtmPressure(clamped);
+    }
   };
 
   const handleStepAtm = (delta: number) => {
-    applyAtm(atmPressureBar + delta);
+    applyAtm(atmValueRef.current + delta);
   };
 
   const handleDraftBlurOrCommit = () => {
@@ -126,37 +146,47 @@ export const TitleBar: React.FC<TitleBarProps> = ({
     if (Number.isFinite(parsed)) {
       applyAtm(parsed);
     } else {
-      setAtmDraft(atmPressureBar.toFixed(3));
+      setAtmDraft(atmValueRef.current.toFixed(3));
     }
   };
 
-  const handleCopyClick = () => {
-    onCopySetupSheet();
+  const handleCopyClick = async () => {
+    const res = await onCopySetupSheet();
+    if (res === false) {
+      setCopied(false);
+      return;
+    }
     setCopied(true);
-    window.setTimeout(() => setCopied(false), 1600);
+    if (copiedTimerRef.current !== null) {
+      window.clearTimeout(copiedTimerRef.current);
+    }
+    copiedTimerRef.current = window.setTimeout(() => {
+      setCopied(false);
+      copiedTimerRef.current = null;
+    }, 1600);
   };
 
   const handleMinimize = async () => {
     try {
       await getCurrentWindow().minimize();
-    } catch {
-      // Ignore in non-Tauri browser preview
+    } catch (err) {
+      if (isTauriRuntime()) console.error("Failed to minimize window:", err);
     }
   };
 
   const handleToggleMaximize = async () => {
     try {
       await getCurrentWindow().toggleMaximize();
-    } catch {
-      // Ignore in non-Tauri browser preview
+    } catch (err) {
+      if (isTauriRuntime()) console.error("Failed to toggle maximize:", err);
     }
   };
 
   const handleClose = async () => {
     try {
       await getCurrentWindow().close();
-    } catch {
-      // Ignore in non-Tauri browser preview
+    } catch (err) {
+      if (isTauriRuntime()) console.error("Failed to close window:", err);
     }
   };
 
@@ -166,7 +196,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       className="min-h-12 bg-[#0B0F15] border-b border-[#1F2937] flex flex-wrap min-[1180px]:flex-nowrap items-center justify-between px-2.5 min-[1180px]:px-3 py-1.5 min-[1180px]:py-0 gap-x-1.5 min-[1180px]:gap-x-2 gap-y-1.5 select-none shrink-0 z-40"
     >
       {/* Left: Brand Badge + Preset Selector + Manage Presets */}
-      <div className="flex items-center gap-1.5 min-[1180px]:gap-2 flex-1">
+      <div className="flex items-center gap-1.5 min-[1180px]:gap-2 flex-1 min-w-0">
         <div
           data-tauri-drag-region
           className="flex items-center gap-2 pr-2 border-r border-[#1F2937] shrink-0 whitespace-nowrap"
@@ -222,6 +252,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         <button
           type="button"
           onClick={() => setAtmOpen((prev) => !prev)}
+          aria-expanded={atmOpen}
+          aria-haspopup="dialog"
           className={`flex items-center gap-1.5 px-2 min-[1180px]:px-2.5 py-1 rounded border text-xs transition-colors shrink-0 whitespace-nowrap ${
             atmOpen
               ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
@@ -238,7 +270,11 @@ export const TitleBar: React.FC<TitleBarProps> = ({
         </button>
 
         {atmOpen && (
-          <div className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50">
+          <div
+            role="dialog"
+            aria-label={dict.titleBar.atmPopoverTitle}
+            className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50"
+          >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-200">
                 {dict.titleBar.atmPopoverTitle}
@@ -276,18 +312,23 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             </div>
 
             <div className="pt-2 border-t border-[#1F2937]">
-              <label className="block text-[11px] text-slate-400 mb-1.5">
+              <label
+                htmlFor="titlebar-atm-input"
+                className="block text-[11px] text-slate-400 mb-1.5"
+              >
                 {dict.titleBar.customAtmLabel}
               </label>
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label={`${dict.titleBar.atmLabel} -0.001 ${dict.common.units.bar}`}
                   onClick={() => handleStepAtm(-0.001)}
                   className="px-2 py-1 rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 font-mono text-xs"
                 >
                   -0.001
                 </button>
                 <input
+                  id="titlebar-atm-input"
                   type="number"
                   step="0.001"
                   min="0.500"
@@ -305,6 +346,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
                 />
                 <button
                   type="button"
+                  aria-label={`${dict.titleBar.atmLabel} +0.001 ${dict.common.units.bar}`}
                   onClick={() => handleStepAtm(0.001)}
                   className="px-2 py-1 rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 font-mono text-xs"
                 >
@@ -359,6 +401,7 @@ export const TitleBar: React.FC<TitleBarProps> = ({
             onClick={() => setLangOpen((prev) => !prev)}
             aria-label={dict.titleBar.languageSelectTitle}
             aria-expanded={langOpen}
+            aria-haspopup="menu"
             title={dict.titleBar.languageSelectTitle}
             className={`flex items-center gap-1 px-2 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap ${
               langOpen
@@ -374,13 +417,19 @@ export const TitleBar: React.FC<TitleBarProps> = ({
           </button>
 
           {langOpen && (
-            <div className="absolute right-0 top-full mt-2 min-w-[196px] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50">
+            <div
+              role="menu"
+              aria-label={dict.titleBar.languageSelectTitle}
+              className="absolute right-0 top-full mt-2 min-w-[196px] max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50"
+            >
               {locales.map((opt) => {
                 const isActive = opt.code === locale;
                 return (
                   <button
                     key={opt.code}
                     type="button"
+                    role="menuitemradio"
+                    aria-checked={isActive}
                     onClick={() => {
                       setLocale(opt.code);
                       setLangOpen(false);
@@ -436,6 +485,8 @@ export const TitleBar: React.FC<TitleBarProps> = ({
       </div>
     </header>
   );
-};
+});
+
+TitleBar.displayName = "TitleBar";
 
 export default TitleBar;
