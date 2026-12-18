@@ -109,6 +109,35 @@ function Set-JsonVersion {
     return $regex.Replace($JsonContent, ('${1}' + $NewVersion + '${3}'), 1)
 }
 
+function Get-PackageLockVersions {
+    param([Parameter(Mandatory = $true)][string]$JsonContent)
+    $rootMatch = [regex]::Match($JsonContent, '(?m)^(\s*"version"\s*:\s*")([^"]+)(")')
+    if (-not $rootMatch.Success) {
+        throw "Could not find top-level `"version`" field in package-lock.json."
+    }
+    $pkgMatch = [regex]::Match($JsonContent, '(?ms)("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")([^"]+)(")')
+    if (-not $pkgMatch.Success) {
+        throw "Could not find packages[`"`"].version field in package-lock.json."
+    }
+    return @{
+        Root = $rootMatch.Groups[2].Value
+        Package = $pkgMatch.Groups[2].Value
+    }
+}
+
+function Set-PackageLockVersion {
+    param(
+        [Parameter(Mandatory = $true)][string]$JsonContent,
+        [Parameter(Mandatory = $true)][string]$NewVersion
+    )
+    $updated = Set-JsonVersion -JsonContent $JsonContent -NewVersion $NewVersion
+    $pkgRootRegex = [regex]'(?ms)("packages"\s*:\s*\{\s*""\s*:\s*\{[^{}]*?"version"\s*:\s*")([^"]+)(")'
+    if (-not $pkgRootRegex.IsMatch($updated)) {
+        throw "Could not find packages[`"`"].version field in package-lock.json."
+    }
+    return $pkgRootRegex.Replace($updated, ('${1}' + $NewVersion + '${3}'), 1)
+}
+
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $StagingDir = $null
 $PushedLocation = $false
@@ -147,15 +176,40 @@ try {
         }
     }
 
-    foreach ($cmd in @("git", "gh", "node", "npm", "cargo")) {
+    foreach ($cmd in @("git", "node", "npm", "cargo")) {
         Assert-CommandExists -Name $cmd
     }
 
-    Write-Host "==> Checking GitHub CLI authentication..."
-    Invoke-Native -FilePath "gh" -Arguments @("auth", "status")
+    $ghAvailable = [bool](Get-Command "gh" -ErrorAction SilentlyContinue)
+    $ghReady = $false
+    if (-not $ghAvailable) {
+        if ($DryRun) {
+            Write-Warning "[DRY-RUN] Required command 'gh' was not found in PATH (would abort in non-dry-run)."
+        }
+        else {
+            throw "Required command 'gh' was not found in PATH."
+        }
+    }
+    else {
+        Write-Host "==> Checking GitHub CLI authentication..."
+        if ($DryRun) {
+            $authExit = Invoke-NativeQuietStatus -FilePath "gh" -Arguments @("auth", "status")
+            if ($authExit -eq 0) {
+                $ghReady = $true
+            }
+            else {
+                Write-Warning "[DRY-RUN] GitHub CLI is not authenticated (would abort in non-dry-run). Run 'gh auth login'."
+            }
+        }
+        else {
+            Invoke-Native -FilePath "gh" -Arguments @("auth", "status")
+            $ghReady = $true
+        }
+    }
 
     # 2. Resolve & validate SemVer version
     $packageJsonPath = Join-Path $RepoRoot "package.json"
+    $packageLockPath = Join-Path $RepoRoot "package-lock.json"
     $tauriConfPath = Join-Path $RepoRoot "src-tauri\tauri.conf.json"
     $cargoTomlPath = Join-Path $RepoRoot "src-tauri\Cargo.toml"
 
@@ -191,20 +245,24 @@ try {
         }
     }
 
-    # 4. Sync version across package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml
+    # 4. Sync version across package.json, package-lock.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml
+    $packageLockRaw = [System.IO.File]::ReadAllText($packageLockPath, (New-Object System.Text.UTF8Encoding $false))
+    $packageLockVers = Get-PackageLockVersions -JsonContent $packageLockRaw
     $tauriConfRaw = [System.IO.File]::ReadAllText($tauriConfPath, (New-Object System.Text.UTF8Encoding $false))
     $tauriConfObj = $tauriConfRaw | ConvertFrom-Json
     $cargoTomlRaw = [System.IO.File]::ReadAllText($cargoTomlPath, (New-Object System.Text.UTF8Encoding $false))
 
     $pkgVer = [string]$packageJsonObj.version
+    $pkgLockRootVer = [string]$packageLockVers.Root
+    $pkgLockPkgVer = [string]$packageLockVers.Package
     $tauriVer = [string]$tauriConfObj.version
     $cargoVer = Get-CargoPackageVersion -CargoTomlContent $cargoTomlRaw
 
-    $needsSync = ($pkgVer -ne $Version) -or ($tauriVer -ne $Version) -or ($cargoVer -ne $Version)
+    $needsSync = ($pkgVer -ne $Version) -or ($pkgLockRootVer -ne $Version) -or ($pkgLockPkgVer -ne $Version) -or ($tauriVer -ne $Version) -or ($cargoVer -ne $Version)
     if ($needsSync) {
-        Write-Host "==> Version mismatch detected (package.json=$pkgVer, tauri.conf.json=$tauriVer, Cargo.toml=$cargoVer) -> syncing to $Version"
+        Write-Host "==> Version mismatch detected (package.json=$pkgVer, package-lock.json=$pkgLockRootVer/$pkgLockPkgVer, tauri.conf.json=$tauriVer, Cargo.toml=$cargoVer) -> syncing to $Version"
         if ($DryRun) {
-            Write-Host "[DRY-RUN] Would update package.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml to $Version"
+            Write-Host "[DRY-RUN] Would update package.json, package-lock.json, src-tauri/tauri.conf.json, src-tauri/Cargo.toml to $Version"
             Write-Host "[DRY-RUN] Would run: cargo check --manifest-path src-tauri/Cargo.toml"
             Write-Host "[DRY-RUN] Would commit: chore(release): bump version to $Tag"
         }
@@ -212,6 +270,10 @@ try {
             if ($pkgVer -ne $Version) {
                 $updatedPkg = Set-JsonVersion -JsonContent $packageJsonRaw -NewVersion $Version
                 Write-Utf8NoBom -Path $packageJsonPath -Content $updatedPkg
+            }
+            if (($pkgLockRootVer -ne $Version) -or ($pkgLockPkgVer -ne $Version)) {
+                $updatedLock = Set-PackageLockVersion -JsonContent $packageLockRaw -NewVersion $Version
+                Write-Utf8NoBom -Path $packageLockPath -Content $updatedLock
             }
             if ($tauriVer -ne $Version) {
                 $updatedTauri = Set-JsonVersion -JsonContent $tauriConfRaw -NewVersion $Version
@@ -223,7 +285,7 @@ try {
             }
             Write-Host "==> Refreshing Cargo.lock via cargo check..."
             Invoke-Native -FilePath "cargo" -Arguments @("check", "--manifest-path", "src-tauri/Cargo.toml")
-            Invoke-Native -FilePath "git" -Arguments @("add", "package.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock")
+            Invoke-Native -FilePath "git" -Arguments @("add", "package.json", "package-lock.json", "src-tauri/tauri.conf.json", "src-tauri/Cargo.toml", "src-tauri/Cargo.lock")
             Invoke-Native -FilePath "git" -Arguments @("commit", "-m", "chore(release): bump version to $Tag")
         }
     }
@@ -237,13 +299,19 @@ try {
     }
     elseif ($DryRun) {
         Write-Host "[DRY-RUN] Would run: cargo test --manifest-path src-tauri/Cargo.toml"
-        Write-Host "[DRY-RUN] Would run: npx tsc --noEmit"
+        Write-Host "[DRY-RUN] Would run: cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings"
+        Write-Host "[DRY-RUN] Would run: npm run typecheck"
+        Write-Host "[DRY-RUN] Would run: npm test"
     }
     else {
         Write-Host "==> Running Rust backend tests (cargo test)..."
         Invoke-Native -FilePath "cargo" -Arguments @("test", "--manifest-path", "src-tauri/Cargo.toml")
-        Write-Host "==> Running TypeScript typecheck (npx tsc --noEmit)..."
-        Invoke-Native -FilePath "npx" -Arguments @("tsc", "--noEmit")
+        Write-Host "==> Running Rust clippy (cargo clippy --all-targets -- -D warnings)..."
+        Invoke-Native -FilePath "cargo" -Arguments @("clippy", "--manifest-path", "src-tauri/Cargo.toml", "--all-targets", "--", "-D", "warnings")
+        Write-Host "==> Running TypeScript typecheck (npm run typecheck)..."
+        Invoke-Native -FilePath "npm" -Arguments @("run", "typecheck")
+        Write-Host "==> Running frontend tests (npm test)..."
+        Invoke-Native -FilePath "npm" -Arguments @("test")
     }
 
     # 6. Build
@@ -317,6 +385,31 @@ try {
     # 8. Tag & Push
     $tagCheckExit = Invoke-NativeQuietStatus -FilePath "git" -Arguments @("rev-parse", "-q", "--verify", "refs/tags/$Tag")
     $tagExists = ($tagCheckExit -eq 0)
+    $currentHead = (& git rev-parse HEAD).Trim()
+    if ($LASTEXITCODE -ne 0) {
+        throw "Failed to resolve HEAD commit SHA."
+    }
+    $currentBranch = (& git symbolic-ref --quiet --short HEAD 2>$null)
+    $isDetachedHead = ($LASTEXITCODE -ne 0) -or [string]::IsNullOrWhiteSpace($currentBranch)
+    if (-not $isDetachedHead) {
+        $currentBranch = $currentBranch.Trim()
+    }
+
+    if ($tagExists) {
+        $tagCommit = (& git rev-parse "refs/tags/$Tag^{commit}").Trim()
+        if ($LASTEXITCODE -ne 0) {
+            throw "Failed to resolve commit SHA for existing tag $Tag."
+        }
+        if ($tagCommit -ne $currentHead) {
+            $mismatchMsg = "Tag $Tag points to $tagCommit, which does not match HEAD ($currentHead)."
+            if ($DryRun) {
+                Write-Warning "[DRY-RUN] $mismatchMsg (would abort in non-dry-run)."
+            }
+            else {
+                throw $mismatchMsg
+            }
+        }
+    }
 
     if ($DryRun) {
         if ($tagExists) {
@@ -325,7 +418,12 @@ try {
         else {
             Write-Host "[DRY-RUN] Would create annotated tag: git tag -a $Tag -m `"Release PitWall Pro $Tag`""
         }
-        Write-Host "[DRY-RUN] Would run: git push origin HEAD"
+        if ($isDetachedHead) {
+            Write-Warning "[DRY-RUN] Detached HEAD detected; would push tag $Tag only (skipping branch push)."
+        }
+        else {
+            Write-Host "[DRY-RUN] Would run: git push origin $currentBranch"
+        }
         Write-Host "[DRY-RUN] Would run: git push origin $Tag"
     }
     else {
@@ -334,19 +432,31 @@ try {
             Invoke-Native -FilePath "git" -Arguments @("tag", "-a", $Tag, "-m", "Release PitWall Pro $Tag")
         }
         else {
-            Write-Host "==> Tag $Tag already exists locally; reusing."
+            Write-Host "==> Tag $Tag already exists locally at HEAD; reusing."
         }
-        Write-Host "==> Pushing current branch and tag $Tag to origin..."
-        Invoke-Native -FilePath "git" -Arguments @("push", "origin", "HEAD")
+        if ($isDetachedHead) {
+            Write-Warning "Detached HEAD detected; pushing tag $Tag without pushing a branch."
+        }
+        else {
+            Write-Host "==> Pushing branch $currentBranch to origin..."
+            Invoke-Native -FilePath "git" -Arguments @("push", "origin", $currentBranch)
+        }
+        Write-Host "==> Pushing tag $Tag to origin..."
         Invoke-Native -FilePath "git" -Arguments @("push", "origin", $Tag)
     }
 
     # 9. Create / update GitHub Release
-    $releaseCheckExit = Invoke-NativeQuietStatus -FilePath "gh" -Arguments @("release", "view", $Tag)
-    $releaseExists = ($releaseCheckExit -eq 0)
+    $releaseExists = $false
+    if ($ghReady) {
+        $releaseCheckExit = Invoke-NativeQuietStatus -FilePath "gh" -Arguments @("release", "view", $Tag)
+        $releaseExists = ($releaseCheckExit -eq 0)
+    }
 
     if ($DryRun) {
-        if ($releaseExists) {
+        if (-not $ghReady) {
+            Write-Host "[DRY-RUN] Skipping GitHub Release lookup (gh CLI unavailable or not authenticated)."
+        }
+        elseif ($releaseExists) {
             Write-Host "[DRY-RUN] GitHub Release $Tag already exists; would run: gh release upload $Tag <staged files...> --clobber"
         }
         else {

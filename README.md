@@ -2,7 +2,7 @@
 
 **PitWall Pro** is a desktop racing cold/hot tyre pressure engineering dashboard and telemetry management application built with **Rust + Tauri v2 + React + TypeScript + SQLite**.
 
-> **Metrology Standard:** All pressure calculations, logs, charts, and reports operate strictly in **bar** (2 decimal places, `±0.01 bar` steppers) and temperatures in **°C**, with dynamic local atmospheric pressure compensation (`P_atm` in `bar`).
+> **Metrology Standard:** All pressure calculations, logs, charts, and reports operate strictly in **bar** (UI displays and steppers use 2 decimal places, `±0.01 bar`; `P_atm` and CSV exports preserve 3 decimal places, `0.001 bar`) and temperatures in **°C**, with dynamic local atmospheric pressure compensation (`P_atm` in `bar`).
 
 ---
 
@@ -31,7 +31,7 @@
 - **Multi-Language Support (`zh-CN`, `en-US`, `ja-JP`, `de-DE`)**
   - Built-in Simplified Chinese (`zh-CN`), English (`en-US`), Japanese (`ja-JP`), and German (`de-DE`) UI localization via the top-bar language switcher, persisted across `localStorage` and `workbench_state.json`.
   - Localized 36-column UTF-8 BOM `.csv` export headers and localized A4 HTML/SVG + Print PDF engineering reports.
-  - Strict metrology enforcement across every locale: pressures are always rendered in **`bar`** (`2` decimals, `±0.01 bar` steppers; `P_atm` in `bar`) and temperatures in **`°C`** (never `psi` or `°F`).
+  - Strict metrology enforcement across every locale: pressures are always rendered in **`bar`** (UI displays and steppers use `2` decimals, `±0.01 bar`; `P_atm` and CSV exports use `3` decimals, `0.001 bar`) and temperatures in **`°C`** (never `psi` or `°F`).
 
 ### Adding a New Language
 
@@ -40,14 +40,14 @@ Contributors can add an additional UI locale under `src/i18n/locales/`:
 1. Add the new locale code to `LocaleCode` in `src/types/telemetry.ts`.
 2. Create `src/i18n/locales/<locale>.ts` implementing `TranslationSchema` (from `src/i18n/types.ts`), preserving `bar` and `°C` units in all strings.
 3. Register the new locale metadata (`LOCALE_OPTIONS`), translation dictionary (`TRANSLATIONS`), and `normalizeLocale` mapping in `src/i18n/index.ts`.
-4. Add corresponding localized CSV headers (`src-tauri/src/db.rs`) and A4 report templates (`src-tauri/src/report.rs`), then run `npx tsc --noEmit` and `cargo test`.
+4. Add corresponding localized CSV headers (`src-tauri/src/db.rs`) and A4 report templates (`src-tauri/src/report.rs`), then run `npm run typecheck`, `npm test`, and `cargo test`.
 
 ---
 
 ## Tech Stack
 
 - **Backend:** Rust, Tauri v2 (`tauri`, `tauri-plugin-dialog`), `rusqlite` (bundled SQLite), `serde` / `serde_json`
-- **Frontend:** React 18, TypeScript, Tailwind CSS v3.4, Recharts, Lucide Icons, Vite
+- **Frontend:** React 19, TypeScript 7, Tailwind CSS v3.4, Recharts 3, Lucide Icons, Vite 8, Vitest 5
 
 ---
 
@@ -55,7 +55,7 @@ Contributors can add an additional UI locale under `src/i18n/locales/`:
 
 ### Prerequisites
 
-- **Node.js** (18+) & **npm**
+- **Node.js** (22+, `>=22.22.2` required by dev dependencies such as `jsdom`) & **npm**
 - **Rust** (`stable`, `x86_64-pc-windows-msvc` on Windows)
 - **Visual Studio Build Tools** (MSVC C++ Build Tools & Windows 10 SDK on Windows)
 
@@ -65,8 +65,9 @@ Contributors can add an additional UI locale under `src/i18n/locales/`:
 # Install frontend dependencies
 npm install
 
-# Run frontend TypeScript check and Vite production bundle
+# Run frontend TypeScript check, tests, and Vite production bundle
 npm run typecheck
+npm test
 npm run build
 
 # Launch desktop app in development mode
@@ -107,10 +108,10 @@ npm run release -- -Version 0.2.0 -DryRun
 
 Available flags for `scripts/release.ps1` (compatible with both Windows PowerShell 5.1 and PowerShell 7):
 
-- `-Version <semver>`: Target version (`0.1.0` or `v0.1.0`; defaults to `package.json` `version`). Automatically syncs `package.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, refreshes `Cargo.lock`, and commits `chore(release): bump version to v<version>` when changed.
+- `-Version <semver>`: Target version (`0.1.0` or `v0.1.0`; defaults to `package.json` `version`). Automatically syncs `package.json`, `package-lock.json`, `src-tauri/tauri.conf.json`, and `src-tauri/Cargo.toml`, refreshes `Cargo.lock`, and commits `chore(release): bump version to v<version>` when changed.
 - `-NotesFile <path>`: Optional Markdown file for custom release notes (defaults to GitHub auto-generated notes plus asset summary).
 - `-SkipBuild`: Reuse existing binaries under `src-tauri/target/release/`.
-- `-SkipTests`: Skip preflight `cargo test` and `npx tsc --noEmit`.
+- `-SkipTests`: Skip preflight `cargo test`, `cargo clippy --all-targets -- -D warnings`, `npm run typecheck`, and `npm test`.
 - `-Draft`: Create the GitHub Release as a draft.
 - `-Prerelease`: Mark the GitHub Release as a prerelease.
 - `-DryRun`: Validate prerequisites, manifest versions, and asset paths without mutating git, files, tags, or GitHub Releases.
@@ -119,4 +120,4 @@ Each release publishes `PitWall Pro_<version>_x64-setup.exe`, `PitWall Pro_<vers
 
 ### CI Release Workflow (`.github/workflows/release.yml`)
 
-Pushing any version tag matching `v*.*.*` (or triggering **Actions -> Release -> Run workflow**) automatically runs `npx tsc --noEmit`, `cargo test`, `npm run tauri build` on `windows-latest`, generates `SHA256SUMS.txt`, and publishes all Windows x64 assets to GitHub Releases.
+Pushing any version tag matching `v*.*.*` (or triggering **Actions -> Release -> Run workflow**) automatically verifies manifest and tag version consistency, runs `npm run typecheck`, `npm test`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `npm run tauri build` on `windows-latest`, generates `SHA256SUMS.txt`, and publishes all Windows x64 assets to GitHub Releases.

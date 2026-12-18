@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { ClipboardCheck, X } from "lucide-react";
 import { saveMeasurementLog } from "../api/tauri";
 import { useI18n } from "../i18n";
@@ -75,6 +75,23 @@ function buildWheelsFromWorkbench(
   };
 }
 
+function parseNumericInput(raw: string): number {
+  if (raw.trim() === "") return Number.NaN;
+  return Number(raw);
+}
+
+function numericInputValue(val: number | null): string | number {
+  return typeof val === "number" && Number.isFinite(val) ? val : "";
+}
+
+function isValidPressure(val: number): boolean {
+  return Number.isFinite(val) && val > 0;
+}
+
+function isValidTemp(val: number): boolean {
+  return Number.isFinite(val) && val > -273.15;
+}
+
 export function RecordLogModal({
   isOpen,
   initialStage,
@@ -85,6 +102,11 @@ export function RecordLogModal({
   onNotify,
 }: RecordLogModalProps) {
   const { dict, fmt, presetName } = useI18n();
+  const baseId = useId();
+  const titleId = `${baseId}-title`;
+  const wasOpenRef = useRef(false);
+  const savingRef = useRef(false);
+
   const [logDate, setLogDate] = useState<string>("");
   const [logTime, setLogTime] = useState<string>("");
   const [stage, setStage] = useState<MeasurementStage>("COLD_SET");
@@ -102,21 +124,38 @@ export function RecordLogModal({
   const [saving, setSaving] = useState<boolean>(false);
 
   useEffect(() => {
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      const initStage: MeasurementStage = initialStage ?? "COLD_SET";
+      setLogDate(getLocalDateStr());
+      setLogTime(getLocalTimeStr());
+      setStage(initStage);
+      setSessionName("FP1");
+      setTrackName(workbench.trackName || "");
+      setTyreSetCode(workbench.tyreSetCode || "SET-01");
+      setTyreCompound(presetName(activePreset));
+      setAmbientTempC(Number(workbench.ambientTempC.toFixed(1)));
+      setTrackTempC(Number(workbench.trackTempC.toFixed(1)));
+      setAtmPressureBar(Number(workbench.atmPressureBar.toFixed(3)));
+      setNotes("");
+      setWheels(buildWheelsFromWorkbench(workbench, initStage));
+    }
+  }, [isOpen, initialStage, workbench, activePreset, presetName]);
+
+  useEffect(() => {
     if (!isOpen) return;
-    const initStage: MeasurementStage = initialStage ?? "COLD_SET";
-    setLogDate(getLocalDateStr());
-    setLogTime(getLocalTimeStr());
-    setStage(initStage);
-    setSessionName("FP1");
-    setTrackName(workbench.trackName || "");
-    setTyreSetCode(workbench.tyreSetCode || "SET-01");
-    setTyreCompound(presetName(activePreset));
-    setAmbientTempC(Number(workbench.ambientTempC.toFixed(1)));
-    setTrackTempC(Number(workbench.trackTempC.toFixed(1)));
-    setAtmPressureBar(Number(workbench.atmPressureBar.toFixed(3)));
-    setNotes("");
-    setWheels(buildWheelsFromWorkbench(workbench, initStage));
-  }, [isOpen, initialStage, workbench, activePreset]);
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape" && !savingRef.current) {
+        onClose();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -157,11 +196,11 @@ export function RecordLogModal({
   ) => {
     setWheels((prev) => {
       const nextVal =
-        nullable && raw.trim() === ""
-          ? null
-          : Number.isFinite(Number(raw))
-            ? Number(raw)
-            : prev[wheelId][field];
+        raw.trim() === ""
+          ? nullable
+            ? null
+            : Number.NaN
+          : Number(raw);
       return {
         ...prev,
         [wheelId]: {
@@ -174,6 +213,12 @@ export function RecordLogModal({
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (savingRef.current) return;
+
+    if (!logDate.trim() || !logTime.trim()) {
+      onNotify("error", dict.toasts.recordDateTimeRequired);
+      return;
+    }
     if (!trackName.trim()) {
       onNotify("error", dict.toasts.trackRequired);
       return;
@@ -186,10 +231,41 @@ export function RecordLogModal({
       onNotify("error", dict.toasts.sessionRequired);
       return;
     }
+    if (
+      !isValidTemp(ambientTempC) ||
+      !isValidTemp(trackTempC) ||
+      !Number.isFinite(atmPressureBar) ||
+      atmPressureBar <= 0 ||
+      atmPressureBar > 5.0
+    ) {
+      onNotify("error", dict.toasts.recordEnvInvalid);
+      return;
+    }
+
+    for (const id of WHEEL_IDS) {
+      const w = wheels[id];
+      const hotActualOk = w.hotActualBar === null || isValidPressure(w.hotActualBar);
+      const tempsOk =
+        (w.tempI === null || isValidTemp(w.tempI)) &&
+        (w.tempM === null || isValidTemp(w.tempM)) &&
+        (w.tempO === null || isValidTemp(w.tempO));
+      if (
+        !isValidPressure(w.coldBar) ||
+        !isValidPressure(w.hotTargetBar) ||
+        !hotActualOk ||
+        !tempsOk
+      ) {
+        onNotify(
+          "error",
+          fmt(dict.toasts.recordWheelInvalid, { code: dict.common.wheels[id].code })
+        );
+        return;
+      }
+    }
 
     const payload: NewMeasurementLog = {
-      logDate,
-      logTime,
+      logDate: logDate.trim(),
+      logTime: logTime.trim(),
       trackName: trackName.trim(),
       sessionName: sessionName.trim(),
       stage,
@@ -205,6 +281,7 @@ export function RecordLogModal({
       notes: notes.trim(),
     };
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const saved = await saveMeasurementLog(payload);
@@ -222,19 +299,34 @@ export function RecordLogModal({
       const msg = err instanceof Error ? err.message : String(err);
       onNotify("error", fmt(dict.toasts.saveRecordFailed, { err: msg }));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget && !savingRef.current) {
+      onClose();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={handleBackdropClick}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937]">
           <div className="flex items-center gap-2.5">
             <ClipboardCheck className="w-5 h-5 text-amber-400" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
+              <h2 id={titleId} className="text-sm font-semibold text-slate-100">
                 {dict.recordModal.title}
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -244,22 +336,32 @@ export function RecordLogModal({
           </div>
           <button
             type="button"
+            disabled={saving}
+            aria-label={dict.common.actions.close}
             onClick={onClose}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 transition-colors"
+            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 disabled:opacity-50 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Form Body */}
-        <form onSubmit={handleSubmit} className="flex-1 overflow-y-auto p-5 space-y-4">
+        <form
+          noValidate
+          onSubmit={handleSubmit}
+          className="flex-1 overflow-y-auto p-5 space-y-4"
+        >
           {/* Stage & Session Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
-              <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+              <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
                 {dict.recordModal.stageLabel}
-              </label>
-              <div className="grid grid-cols-3 gap-2">
+              </span>
+              <div
+                role="group"
+                aria-label={dict.recordModal.stageLabel}
+                className="grid grid-cols-3 gap-2"
+              >
                 {STAGE_IDS.map((stageId) => {
                   const st = dict.common.stages[stageId];
                   const active = stage === stageId;
@@ -267,6 +369,7 @@ export function RecordLogModal({
                     <button
                       key={stageId}
                       type="button"
+                      aria-pressed={active}
                       onClick={() => handleStageSwitch(stageId)}
                       className={`p-2 rounded border text-left transition-all ${
                         active
@@ -281,7 +384,7 @@ export function RecordLogModal({
                       <div className="text-[11px] font-mono font-bold">
                         {st.code}
                       </div>
-                      <div className="text-[10px] opacity-80 mt-0.5">
+                      <div className="text-[10px] opacity-80 mt-0.5 break-words leading-snug">
                         {st.desc}
                       </div>
                     </button>
@@ -291,7 +394,10 @@ export function RecordLogModal({
             </div>
 
             <div>
-              <label className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+              <label
+                htmlFor={`${baseId}-session`}
+                className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5"
+              >
                 {dict.recordModal.sessionLabel}
               </label>
               <div className="flex flex-wrap gap-1.5 mb-2">
@@ -299,6 +405,7 @@ export function RecordLogModal({
                   <button
                     key={cap}
                     type="button"
+                    aria-pressed={sessionName === cap}
                     onClick={() => setSessionName(cap)}
                     className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors ${
                       sessionName === cap
@@ -311,6 +418,7 @@ export function RecordLogModal({
                 ))}
               </div>
               <input
+                id={`${baseId}-session`}
                 type="text"
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
@@ -321,12 +429,16 @@ export function RecordLogModal({
           </div>
 
           {/* Metadata & Environment Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-carbon-900/70 border border-[#1F2937] rounded-lg p-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end bg-carbon-900/70 border border-[#1F2937] rounded-lg p-3.5">
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-date`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.dateLabel}
               </label>
               <input
+                id={`${baseId}-date`}
                 type="date"
                 value={logDate}
                 onChange={(e) => setLogDate(e.target.value)}
@@ -334,10 +446,14 @@ export function RecordLogModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-time`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.timeLabel}
               </label>
               <input
+                id={`${baseId}-time`}
                 type="time"
                 value={logTime}
                 onChange={(e) => setLogTime(e.target.value)}
@@ -345,10 +461,14 @@ export function RecordLogModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-track`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.trackLabel}
               </label>
               <input
+                id={`${baseId}-track`}
                 type="text"
                 value={trackName}
                 onChange={(e) => setTrackName(e.target.value)}
@@ -357,10 +477,14 @@ export function RecordLogModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-setCode`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.tyreSetLabel}
               </label>
               <input
+                id={`${baseId}-setCode`}
                 type="text"
                 value={tyreSetCode}
                 onChange={(e) => setTyreSetCode(e.target.value)}
@@ -370,10 +494,14 @@ export function RecordLogModal({
             </div>
 
             <div className="col-span-2 sm:col-span-1">
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-compound`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.compoundLabel}
               </label>
               <input
+                id={`${baseId}-compound`}
                 type="text"
                 value={tyreCompound}
                 onChange={(e) => setTyreCompound(e.target.value)}
@@ -381,38 +509,58 @@ export function RecordLogModal({
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-ambient`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.ambientTempLabel}
               </label>
               <input
+                id={`${baseId}-ambient`}
                 type="number"
-                step="0.5"
-                value={ambientTempC}
-                onChange={(e) => setAmbientTempC(Number(e.target.value))}
+                step="0.1"
+                value={numericInputValue(ambientTempC)}
+                onChange={(e) =>
+                  setAmbientTempC(parseNumericInput(e.target.value))
+                }
                 className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none focus:border-cyan-500"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-trackTemp`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.trackTempLabel}
               </label>
               <input
+                id={`${baseId}-trackTemp`}
                 type="number"
-                step="0.5"
-                value={trackTempC}
-                onChange={(e) => setTrackTempC(Number(e.target.value))}
+                step="0.1"
+                value={numericInputValue(trackTempC)}
+                onChange={(e) =>
+                  setTrackTempC(parseNumericInput(e.target.value))
+                }
                 className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-amber-300 outline-none focus:border-amber-500"
               />
             </div>
             <div>
-              <label className="block text-[11px] text-slate-400 mb-1">
+              <label
+                htmlFor={`${baseId}-atm`}
+                className="block text-[11px] text-slate-400 mb-1"
+              >
                 {dict.recordModal.atmPressureLabel}
               </label>
               <input
+                id={`${baseId}-atm`}
                 type="number"
                 step="0.001"
-                value={atmPressureBar}
-                onChange={(e) => setAtmPressureBar(Number(e.target.value))}
+                min="0.001"
+                max="5"
+                value={numericInputValue(atmPressureBar)}
+                onChange={(e) =>
+                  setAtmPressureBar(parseNumericInput(e.target.value))
+                }
                 className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-cyan-300 outline-none focus:border-cyan-500"
               />
             </div>
@@ -435,6 +583,12 @@ export function RecordLogModal({
               {WHEEL_IDS.map((id) => {
                 const w = wheels[id];
                 const wheelMeta = dict.common.wheels[id];
+                const deltaP =
+                  w.hotActualBar !== null &&
+                  Number.isFinite(w.hotActualBar) &&
+                  Number.isFinite(w.coldBar)
+                    ? w.hotActualBar - w.coldBar
+                    : null;
                 return (
                   <div
                     key={id}
@@ -444,24 +598,28 @@ export function RecordLogModal({
                       <span className="text-xs font-mono font-bold text-slate-200">
                         {wheelMeta.code} {wheelMeta.short}
                       </span>
-                      {w.hotActualBar !== null && (
+                      {deltaP !== null && (
                         <span className="text-[11px] font-mono tabular-nums text-cyan-400">
-                          {dict.common.units.deltaP} {(w.hotActualBar - w.coldBar) >= 0 ? "+" : ""}
-                          {(w.hotActualBar - w.coldBar).toFixed(2)} {dict.common.units.bar}
+                          {dict.common.units.deltaP} {deltaP >= 0 ? "+" : ""}
+                          {deltaP.toFixed(2)} {dict.common.units.bar}
                         </span>
                       )}
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2 items-end">
                       <div>
-                        <label className="block text-[10px] text-slate-400 mb-0.5">
+                        <label
+                          htmlFor={`${baseId}-${id}-cold`}
+                          className="block text-[10px] text-slate-400 mb-0.5"
+                        >
                           {dict.recordModal.coldBarLabel}
                         </label>
                         <input
+                          id={`${baseId}-${id}-cold`}
                           type="number"
                           step="0.01"
-                          required
-                          value={w.coldBar}
+                          min="0.01"
+                          value={numericInputValue(w.coldBar)}
                           onChange={(e) =>
                             updateWheelField(id, "coldBar", e.target.value, false)
                           }
@@ -469,14 +627,18 @@ export function RecordLogModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-400 mb-0.5">
+                        <label
+                          htmlFor={`${baseId}-${id}-hotTarget`}
+                          className="block text-[10px] text-slate-400 mb-0.5"
+                        >
                           {dict.recordModal.hotTargetBarLabel}
                         </label>
                         <input
+                          id={`${baseId}-${id}-hotTarget`}
                           type="number"
                           step="0.01"
-                          required
-                          value={w.hotTargetBar}
+                          min="0.01"
+                          value={numericInputValue(w.hotTargetBar)}
                           onChange={(e) =>
                             updateWheelField(
                               id,
@@ -489,14 +651,19 @@ export function RecordLogModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-400 mb-0.5">
+                        <label
+                          htmlFor={`${baseId}-${id}-hotActual`}
+                          className="block text-[10px] text-slate-400 mb-0.5"
+                        >
                           {dict.recordModal.hotActualBarLabel}
                         </label>
                         <input
+                          id={`${baseId}-${id}-hotActual`}
                           type="number"
                           step="0.01"
+                          min="0.01"
                           placeholder={dict.recordModal.hotActualPlaceholder}
-                          value={w.hotActualBar ?? ""}
+                          value={numericInputValue(w.hotActualBar)}
                           onChange={(e) =>
                             updateWheelField(
                               id,
@@ -510,16 +677,20 @@ export function RecordLogModal({
                       </div>
                     </div>
 
-                    <div className="grid grid-cols-3 gap-2">
+                    <div className="grid grid-cols-3 gap-2 items-end">
                       <div>
-                        <label className="block text-[10px] text-slate-400 mb-0.5">
+                        <label
+                          htmlFor={`${baseId}-${id}-tempI`}
+                          className="block text-[10px] text-slate-400 mb-0.5"
+                        >
                           {dict.recordModal.tempILabel}
                         </label>
                         <input
+                          id={`${baseId}-${id}-tempI`}
                           type="number"
-                          step="1"
+                          step="0.1"
                           placeholder="—"
-                          value={w.tempI ?? ""}
+                          value={numericInputValue(w.tempI)}
                           onChange={(e) =>
                             updateWheelField(id, "tempI", e.target.value, true)
                           }
@@ -527,14 +698,18 @@ export function RecordLogModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-400 mb-0.5">
+                        <label
+                          htmlFor={`${baseId}-${id}-tempM`}
+                          className="block text-[10px] text-slate-400 mb-0.5"
+                        >
                           {dict.recordModal.tempMLabel}
                         </label>
                         <input
+                          id={`${baseId}-${id}-tempM`}
                           type="number"
-                          step="1"
+                          step="0.1"
                           placeholder="—"
-                          value={w.tempM ?? ""}
+                          value={numericInputValue(w.tempM)}
                           onChange={(e) =>
                             updateWheelField(id, "tempM", e.target.value, true)
                           }
@@ -542,14 +717,18 @@ export function RecordLogModal({
                         />
                       </div>
                       <div>
-                        <label className="block text-[10px] text-slate-400 mb-0.5">
+                        <label
+                          htmlFor={`${baseId}-${id}-tempO`}
+                          className="block text-[10px] text-slate-400 mb-0.5"
+                        >
                           {dict.recordModal.tempOLabel}
                         </label>
                         <input
+                          id={`${baseId}-${id}-tempO`}
                           type="number"
-                          step="1"
+                          step="0.1"
                           placeholder="—"
-                          value={w.tempO ?? ""}
+                          value={numericInputValue(w.tempO)}
                           onChange={(e) =>
                             updateWheelField(id, "tempO", e.target.value, true)
                           }
@@ -565,10 +744,14 @@ export function RecordLogModal({
 
           {/* Notes */}
           <div>
-            <label className="block text-[11px] text-slate-400 mb-1">
+            <label
+              htmlFor={`${baseId}-notes`}
+              className="block text-[11px] text-slate-400 mb-1"
+            >
               {dict.recordModal.notesLabel}
             </label>
             <textarea
+              id={`${baseId}-notes`}
               rows={2}
               value={notes}
               onChange={(e) => setNotes(e.target.value)}

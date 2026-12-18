@@ -1,0 +1,585 @@
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { save } from "@tauri-apps/plugin-dialog";
+import {
+  deleteMeasurementLog,
+  exportLogsCsv,
+  getTyreSetsSummary,
+  getTyreSetTrendReport,
+  queryMeasurementLogs,
+  seedDemoTrendLogs,
+} from "../api/tauri";
+import { HistoryLogTab } from "../components/HistoryLogTab";
+import { TrendAnalyticsTab } from "../components/TrendAnalyticsTab";
+import { I18nProvider } from "../i18n";
+import type {
+  MeasurementLog,
+  TrendNode,
+  TyrePreset,
+  TyreSetSummary,
+  TyreSetTrendReport,
+} from "../types/telemetry";
+
+vi.mock("@tauri-apps/plugin-dialog", () => ({
+  save: vi.fn(),
+}));
+
+vi.mock("../api/tauri", () => ({
+  queryMeasurementLogs: vi.fn(),
+  getTyreSetsSummary: vi.fn(),
+  deleteMeasurementLog: vi.fn(),
+  exportLogsCsv: vi.fn(),
+  getTyreSetTrendReport: vi.fn(),
+  seedDemoTrendLogs: vi.fn(),
+}));
+
+const mockedSave = vi.mocked(save);
+const mockedQueryLogs = vi.mocked(queryMeasurementLogs);
+const mockedGetSets = vi.mocked(getTyreSetsSummary);
+const mockedDeleteLog = vi.mocked(deleteMeasurementLog);
+const mockedExportCsv = vi.mocked(exportLogsCsv);
+const mockedGetTrend = vi.mocked(getTyreSetTrendReport);
+const mockedSeedDemo = vi.mocked(seedDemoTrendLogs);
+
+const TEST_PRESET: TyrePreset = {
+  id: "pirelli_gt3_dhf",
+  name: "Pirelli P Zero DHF",
+  category: "Slick",
+  hotTargetBar: 1.85,
+  hotMinBar: 1.8,
+  hotMaxBar: 1.88,
+  coldRefBar: 1.44,
+  tempMinC: 80,
+  tempMaxC: 100,
+  kFactor: 0.0065,
+  isBuiltin: true,
+  notes: "GT3 slick",
+};
+
+function makeLog(overrides: Partial<MeasurementLog> = {}): MeasurementLog {
+  return {
+    id: 1,
+    logDate: "2026-12-10",
+    logTime: "10:00",
+    trackName: "Suzuka",
+    sessionName: "FP1",
+    stage: "HOT_PIT_IN",
+    tyreSetCode: "SET-01",
+    tyreCompound: "Pirelli P Zero DHF",
+    ambientTempC: 24.5,
+    trackTempC: 36.2,
+    atmPressureBar: 1.013,
+    fl: { coldBar: 1.42, hotTargetBar: 1.85, hotActualBar: 1.86, tempI: 90, tempM: 86, tempO: 82 },
+    fr: { coldBar: 1.44, hotTargetBar: 1.85, hotActualBar: 1.84, tempI: 89, tempM: 85, tempO: 81 },
+    rl: { coldBar: 1.4, hotTargetBar: 1.85, hotActualBar: 1.82, tempI: 88, tempM: 84, tempO: 80 },
+    rr: { coldBar: 1.41, hotTargetBar: 1.85, hotActualBar: 1.83, tempI: 87, tempM: 83, tempO: 79 },
+    notes: "Balanced car",
+    ...overrides,
+  };
+}
+
+function makeSet(overrides: Partial<TyreSetSummary> = {}): TyreSetSummary {
+  return {
+    id: 1,
+    setCode: "SET-01",
+    compound: "Pirelli P Zero DHF",
+    createdDate: "2026-12-01",
+    notes: "",
+    heatCycles: 3,
+    totalLogs: 6,
+    lastUsedDate: "2026-12-10",
+    ...overrides,
+  };
+}
+
+function makeTrendNode(index: number, overrides: Partial<TrendNode> = {}): TrendNode {
+  const pt = (offset = 0) => ({
+    coldBar: 1.44 + offset,
+    hotTargetBar: 1.85,
+    hotActualBar: 1.84 + offset,
+    deltaPBar: 0.4,
+    avgTyreTempC: 86,
+  });
+  return {
+    index,
+    heatCycleLabel: `HC${index + 1}`,
+    logDate: `2026-12-1${index % 10}`,
+    logTime: `1${index % 10}:00`,
+    trackName: "Suzuka",
+    sessionName: `FP${index + 1}`,
+    ambientTempC: 22 + index,
+    trackTempC: 32 + index * 3,
+    atmPressureBar: 1.013,
+    fl: pt(0.01),
+    fr: pt(0.0),
+    rl: pt(-0.01),
+    rr: pt(0.0),
+    avg: pt(0.0),
+    ...overrides,
+  };
+}
+
+function makeReport(overrides: Partial<TyreSetTrendReport> = {}): TyreSetTrendReport {
+  return {
+    tyreSetCode: "SET-01",
+    tyreCompound: "Pirelli P Zero DHF",
+    totalHeatCycles: 2,
+    avgDeltaPBar: 0.4,
+    windowHitRatePct: 80.0,
+    slopeBarPerC: 0.0082,
+    slopePer10CBar: 0.082,
+    nodes: [makeTrendNode(0), makeTrendNode(1)],
+    ...overrides,
+  };
+}
+
+describe("HistoryLogTab", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedGetSets.mockResolvedValue([makeSet()]);
+    mockedQueryLogs.mockResolvedValue([]);
+    mockedDeleteLog.mockResolvedValue(undefined);
+    mockedExportCsv.mockResolvedValue(3);
+    mockedSave.mockResolvedValue("C:/tmp/export.csv");
+  });
+
+  it("links filter labels via htmlFor, supports sorting with deterministic id tie-break, and paginates large datasets", async () => {
+    const manyLogs = Array.from({ length: 65 }, (_, idx) =>
+      makeLog({
+        id: idx + 1,
+        logDate: "2026-12-10",
+        logTime: "10:00",
+        sessionName: `S${idx + 1}`,
+      })
+    );
+    mockedQueryLogs.mockResolvedValue(manyLogs);
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/#65 · 2026-12-10 10:00/)).toBeInTheDocument();
+    });
+
+    // Only first 50 cards rendered initially
+    expect(screen.getAllByRole("article")).toHaveLength(50);
+    expect(screen.queryByText(/#1 · 2026-12-10 10:00/)).not.toBeInTheDocument();
+
+    // Associated labels exist
+    expect(screen.getByLabelText("Tyre Set Code")).toBeInTheDocument();
+    expect(screen.getByLabelText("Session")).toBeInTheDocument();
+    expect(screen.getByLabelText("Circuit")).toBeInTheDocument();
+    expect(screen.getByLabelText("Start Date")).toBeInTheDocument();
+    expect(screen.getByLabelText("End Date")).toBeInTheDocument();
+    expect(screen.getByLabelText("Keyword (Compound / Notes)")).toBeInTheDocument();
+
+    // Sort oldest first -> #1 appears at top
+    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "oldest" } });
+    expect(screen.getByText(/#1 · 2026-12-10 10:00/)).toBeInTheDocument();
+
+    // Click Show more -> renders all 65
+    fireEvent.click(screen.getByRole("button", { name: /Show more \(50 of 65\)/i }));
+    expect(screen.getAllByRole("article")).toHaveLength(65);
+  });
+
+  it("shows invalid date range warning and preserves exact null fields on backfill", async () => {
+    const coldLog = makeLog({
+      id: 99,
+      stage: "COLD_SET",
+      fl: { coldBar: 1.38, hotTargetBar: 1.85, hotActualBar: null, tempI: null, tempM: null, tempO: null },
+      fr: { coldBar: 1.4, hotTargetBar: 1.85, hotActualBar: null, tempI: null, tempM: null, tempO: null },
+      rl: { coldBar: 1.35, hotTargetBar: 1.85, hotActualBar: null, tempI: null, tempM: null, tempO: null },
+      rr: { coldBar: 1.36, hotTargetBar: 1.85, hotActualBar: null, tempI: null, tempM: null, tempO: null },
+    });
+    mockedQueryLogs.mockResolvedValue([coldLog]);
+    const onBackfill = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={onBackfill}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const loadBtn = await screen.findByRole("button", { name: /Load to Workbench/i });
+    fireEvent.click(loadBtn);
+    expect(onBackfill).toHaveBeenCalledTimes(1);
+    expect(onBackfill).toHaveBeenCalledWith(coldLog);
+    expect(onBackfill.mock.calls[0][0].fl.hotActualBar).toBeNull();
+    expect(onBackfill.mock.calls[0][0].fl.tempI).toBeNull();
+
+    // Invalid date range shows inline alert
+    fireEvent.change(screen.getByLabelText("Start Date"), { target: { value: "2026-12-20" } });
+    fireEvent.change(screen.getByLabelText("End Date"), { target: { value: "2026-12-10" } });
+    expect(screen.getByRole("alert")).toHaveTextContent(
+      "Start date is after end date"
+    );
+  });
+
+  it("handles delete confirm, Escape cancel, double-click prevention, and non-finite rendering safely", async () => {
+    const corruptLog = makeLog({
+      id: 7,
+      ambientTempC: Number.NaN,
+      trackTempC: Number.POSITIVE_INFINITY,
+      atmPressureBar: Number.NaN,
+      fl: { coldBar: Number.NaN, hotTargetBar: 1.85, hotActualBar: Number.NaN, tempI: Number.NaN, tempM: 84, tempO: 80 },
+    });
+    mockedQueryLogs.mockResolvedValue([corruptLog]);
+
+    let resolveDelete!: () => void;
+    mockedDeleteLog.mockImplementation(
+      () => new Promise<void>((res) => { resolveDelete = res; })
+    );
+
+    const onNotify = vi.fn();
+    const onDataChanged = vi.fn();
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={onDataChanged}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    const delBtn = await screen.findByRole("button", { name: /Delete this telemetry record #7/i });
+    expect(document.body.textContent).not.toContain("NaN");
+    expect(document.body.textContent).not.toContain("Infinity");
+
+    // Request delete then cancel via Escape
+    fireEvent.click(delBtn);
+    expect(screen.getByRole("button", { name: "Confirm" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Confirm" })).not.toBeInTheDocument();
+
+    // Request delete and double-click Confirm synchronously
+    fireEvent.click(screen.getByRole("button", { name: /Delete this telemetry record #7/i }));
+    const confirmBtn = screen.getByRole("button", { name: "Confirm" });
+    fireEvent.click(confirmBtn);
+    fireEvent.click(confirmBtn);
+    expect(mockedDeleteLog).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveDelete();
+    });
+    await waitFor(() => {
+      expect(onDataChanged).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  it("shows error state with Retry on load failure and guards CSV export double-click", async () => {
+    mockedQueryLogs.mockRejectedValueOnce(new Error("sqlite locked"));
+    const onNotify = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Unable to load telemetry logs");
+    expect(alert).toHaveTextContent("sqlite locked");
+    expect(screen.queryByText("No telemetry logs recorded yet")).not.toBeInTheDocument();
+
+    mockedQueryLogs.mockResolvedValueOnce([makeLog()]);
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(screen.getByText(/#1 · 2026-12-10 10:00/)).toBeInTheDocument();
+    });
+
+    // Double-click Export CSV -> dialog invoked only once
+    let resolveSave!: (p: string | null) => void;
+    mockedSave.mockImplementation(
+      () => new Promise<string | null>((res) => { resolveSave = res; })
+    );
+    const exportBtn = screen.getByRole("button", { name: /Export Excel CSV/i });
+    fireEvent.click(exportBtn);
+    fireEvent.click(exportBtn);
+    expect(mockedSave).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSave(null);
+    });
+    expect(mockedExportCsv).not.toHaveBeenCalled();
+
+    // Error during CSV export notifies user
+    mockedSave.mockResolvedValueOnce("C:/tmp/out.csv");
+    mockedExportCsv.mockRejectedValueOnce(new Error("disk full"));
+    fireEvent.click(screen.getByRole("button", { name: /Export Excel CSV/i }));
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledWith("error", expect.stringContaining("disk full"));
+    });
+  });
+
+  it("ignores stale async query responses that resolve out of order", async () => {
+    let resolveFirst!: (rows: MeasurementLog[]) => void;
+    let resolveSecond!: (rows: MeasurementLog[]) => void;
+
+    mockedQueryLogs
+      .mockImplementationOnce(
+        () => new Promise<MeasurementLog[]>((res) => { resolveFirst = res; })
+      )
+      .mockImplementationOnce(
+        () => new Promise<MeasurementLog[]>((res) => { resolveSecond = res; })
+      );
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    // Wait for first debounced query to fire
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(1);
+    });
+
+    // Trigger a newer filter query
+    fireEvent.change(screen.getByLabelText("Keyword (Compound / Notes)"), {
+      target: { value: "fresh" },
+    });
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(2);
+    });
+
+    // Second resolves first with #2
+    await act(async () => {
+      resolveSecond([makeLog({ id: 2, sessionName: "NEW_RESULT" })]);
+    });
+    await waitFor(() => {
+      expect(screen.getByText("NEW_RESULT")).toBeInTheDocument();
+    });
+
+    // First resolves later with stale #1 -> must be ignored
+    await act(async () => {
+      resolveFirst([makeLog({ id: 1, sessionName: "STALE_RESULT" })]);
+    });
+    expect(screen.queryByText("STALE_RESULT")).not.toBeInTheDocument();
+    expect(screen.getByText("NEW_RESULT")).toBeInTheDocument();
+  });
+});
+
+describe("TrendAnalyticsTab", () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    mockedGetSets.mockResolvedValue([makeSet()]);
+    mockedGetTrend.mockResolvedValue(makeReport({ nodes: [] }));
+    mockedSeedDemo.mockResolvedValue(8);
+  });
+
+  it("renders 0-node and 1-node empty states and prevents demo seed double-click", async () => {
+    mockedGetTrend.mockResolvedValueOnce(makeReport({ nodes: [makeTrendNode(0)] }));
+    let resolveSeed!: (count: number) => void;
+    mockedSeedDemo.mockImplementation(
+      () => new Promise<number>((res) => { resolveSeed = res; })
+    );
+
+    const onNotify = vi.fn();
+    render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText(/min 2 required/i)).toBeInTheDocument();
+    });
+    expect(screen.getByText("1")).toBeInTheDocument();
+
+    const seedBtn = screen.getByRole("button", { name: /Generate 6 Demo Sessions/i });
+    fireEvent.click(seedBtn);
+    fireEvent.click(seedBtn);
+    expect(mockedSeedDemo).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveSeed(8);
+    });
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledWith(
+        "success",
+        expect.stringContaining("8 demo sessions")
+      );
+    });
+  });
+
+  it("formats slopePer10CBar, negative avgDeltaPBar without +-, and non-finite KPIs safely", async () => {
+    mockedGetTrend.mockResolvedValueOnce(
+      makeReport({
+        avgDeltaPBar: -0.05,
+        windowHitRatePct: Number.NaN,
+        slopeBarPerC: -0.0042,
+        slopePer10CBar: -0.042,
+        nodes: [makeTrendNode(0), makeTrendNode(1)],
+      })
+    );
+
+    render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("-0.04 bar per +10°C")).toBeInTheDocument();
+    });
+    expect(screen.getByText("-0.05")).toBeInTheDocument();
+    expect(document.body.textContent).not.toContain("+-0.05");
+    expect(document.body.textContent).not.toContain("NaN");
+
+    // Toggle corner view & X-axis mode buttons with aria-pressed
+    const fourBtn = screen.getByRole("button", { name: /4-Wheel Overlay/i });
+    fireEvent.click(fourBtn);
+    expect(fourBtn).toHaveAttribute("aria-pressed", "true");
+
+    const trackTempBtn = screen.getByRole("button", { name: /Track Temp Asc/i });
+    fireEvent.click(trackTempBtn);
+    expect(trackTempBtn).toHaveAttribute("aria-pressed", "true");
+
+    // Labels linked to selects
+    expect(screen.getByLabelText("Tyre Set")).toBeInTheDocument();
+    expect(screen.getByLabelText("Circuit Filter")).toBeInTheDocument();
+  });
+
+  it("shows error panel instead of demo seed button when query fails, and handles retry", async () => {
+    mockedGetTrend.mockRejectedValueOnce(new Error("analytics timeout"));
+
+    render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent("Unable to load trend analytics");
+    expect(alert).toHaveTextContent("analytics timeout");
+    expect(
+      screen.queryByRole("button", { name: /Generate 6 Demo Sessions/i })
+    ).not.toBeInTheDocument();
+
+    mockedGetTrend.mockResolvedValueOnce(
+      makeReport({
+        nodes: Array.from({ length: 80 }, (_, idx) => makeTrendNode(idx)),
+      })
+    );
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
+    await waitFor(() => {
+      expect(screen.getByText(/Valid nodes: 80/i)).toBeInTheDocument();
+    });
+  });
+
+  it("resets selectedTrack when activeSetCode changes and ignores stale trend responses", async () => {
+    let resolveSet1!: (r: TyreSetTrendReport) => void;
+    let resolveSet2!: (r: TyreSetTrendReport) => void;
+
+    mockedGetSets.mockResolvedValue([
+      makeSet({ id: 1, setCode: "SET-01" }),
+      makeSet({ id: 2, setCode: "SET-02" }),
+    ]);
+    mockedGetTrend
+      .mockImplementationOnce(
+        () => new Promise<TyreSetTrendReport>((res) => { resolveSet1 = res; })
+      )
+      .mockImplementationOnce(
+        () => new Promise<TyreSetTrendReport>((res) => { resolveSet2 = res; })
+      );
+
+    const { rerender } = render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    rerender(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-02"
+          activeTrackName="Spa"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await act(async () => {
+      resolveSet2(makeReport({ tyreSetCode: "SET-02", totalHeatCycles: 9 }));
+    });
+    await waitFor(() => {
+      expect(mockedGetTrend).toHaveBeenCalledTimes(2);
+      expect(screen.getByText("9")).toBeInTheDocument();
+    });
+    expect(mockedGetTrend.mock.calls[0][0]).toBe("SET-01");
+    expect(mockedGetTrend.mock.calls[1][0]).toBe("SET-02");
+
+    await act(async () => {
+      resolveSet1(makeReport({ tyreSetCode: "SET-01", totalHeatCycles: 99 }));
+    });
+    expect(screen.queryByText("99")).not.toBeInTheDocument();
+    expect(screen.getByText("9")).toBeInTheDocument();
+    expect(document.body.textContent).not.toMatch(/\bpsi\b|°F|℉/i);
+  });
+});

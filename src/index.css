@@ -23,6 +23,15 @@
   input[type="number"] {
     -moz-appearance: textfield;
   }
+
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [role="button"]:focus-visible {
+    outline: 2px solid #f59e0b;
+    outline-offset: 2px;
+  }
 }
 
 /* Subtle 24px MoTeC engineering grid canvas */
@@ -40,6 +49,11 @@
 }
 
 /* Custom dark telemetry scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #1f2937 #090c10;
+}
+
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -88,4 +102,17 @@ input[type="range"].telemetry-slider::-moz-range-thumb {
   border: 2px solid #090c10;
   box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.6);
   cursor: pointer;
+}
+
+.chassis-wheel-btn:focus {
+  outline: none;
+}
+
+.chassis-wheel-btn:focus-visible .chassis-wheel-carcass {
+  stroke: #fbbf24;
+  stroke-width: 3;
+}
+
+.telemetry-ribbon-text {
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.55);
 }

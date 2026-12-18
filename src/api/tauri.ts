@@ -21,6 +21,15 @@ import type {
   WorkbenchState,
 } from "../types/telemetry";
 
+export function isTauriRuntime(): boolean {
+  return (
+    typeof window !== "undefined" &&
+    "__TAURI_INTERNALS__" in window &&
+    (window as unknown as { __TAURI_INTERNALS__?: unknown })
+      .__TAURI_INTERNALS__ != null
+  );
+}
+
 export function calcIdealGas(input: IdealGasInput): Promise<IdealGasOutput> {
   return invoke<IdealGasOutput>("calc_ideal_gas", { input });
 }

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
   Check,
@@ -11,7 +11,7 @@ import {
   TrendingDown,
   TrendingUp,
 } from "lucide-react";
-import { calcTempCompensation } from "../api/tauri";
+import { calcTempCompensation, isTauriRuntime } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
@@ -42,12 +42,84 @@ const AXLE_MATES: Record<WheelId, WheelId> = {
   rr: "rl",
 };
 
+function round1(n: number): number {
+  const r = Math.round(n * 10) / 10;
+  return Math.abs(r) < 1e-9 ? 0 : r;
+}
+
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Math.abs(r) < 1e-9 ? 0 : r;
 }
 
 function round4(n: number): number {
-  return Math.round(n * 10000) / 10000;
+  const r = Math.round(n * 10000) / 10000;
+  return Math.abs(r) < 1e-9 ? 0 : r;
+}
+
+function normalizeDisplayZero(n: number, eps = 0.005): number {
+  return Math.abs(n) < eps ? 0 : n;
+}
+
+function TempCompNumericInput({
+  value,
+  decimals,
+  min,
+  max,
+  step,
+  ariaLabel,
+  className,
+  onCommit,
+}: {
+  value: number;
+  decimals?: number;
+  min: number;
+  max: number;
+  step: number | string;
+  ariaLabel: string;
+  className: string;
+  onCommit: (next: number) => void;
+}) {
+  const formatVal = (n: number) =>
+    decimals !== undefined ? n.toFixed(decimals) : String(n);
+  const [focused, setFocused] = useState(false);
+  const [draft, setDraft] = useState(() => formatVal(value));
+
+  useEffect(() => {
+    if (!focused) setDraft(formatVal(value));
+  }, [value, decimals, focused]);
+
+  return (
+    <input
+      type="number"
+      step={step}
+      min={min}
+      max={max}
+      aria-label={ariaLabel}
+      value={focused ? draft : formatVal(value)}
+      onFocus={() => {
+        setDraft(formatVal(value));
+        setFocused(true);
+      }}
+      onBlur={() => {
+        setFocused(false);
+        const parsed = parseFloat(draft);
+        if (Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onChange={(e) => {
+        const raw = e.target.value;
+        setDraft(raw);
+        const parsed = parseFloat(raw);
+        if (Number.isFinite(parsed)) onCommit(parsed);
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") {
+          (e.currentTarget as HTMLInputElement).blur();
+        }
+      }}
+      className={className}
+    />
+  );
 }
 
 function localFallbackTempComp(input: TempCompInput): TempCompOutput {
@@ -66,6 +138,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
   onNotify,
 }) => {
   const { dict, fmt, presetName } = useI18n();
+  const ipcErrorNotifiedRef = useRef(false);
   const inputs = useMemo<FourWheelValues<TempCompInput>>(() => {
     const build = (w: WheelId): TempCompInput => ({
       coldBaseBar: workbench.wheels[w].coldBar,
@@ -117,16 +190,29 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
     let cancelled = false;
     const sig = inputSig;
     const run = async () => {
+      let hadError = false;
+      let firstErr: unknown = null;
       const entries = await Promise.all(
         WHEEL_IDS.map(async (w) => {
           try {
             const res = await calcTempCompensation(inputs[w]);
             return [w, res] as const;
-          } catch {
+          } catch (err) {
+            hadError = true;
+            if (firstErr === null) firstErr = err;
             return [w, localFallbackTempComp(inputs[w])] as const;
           }
         })
       );
+      if (hadError && isTauriRuntime()) {
+        console.error("calc_temp_compensation failed:", firstErr);
+        if (!ipcErrorNotifiedRef.current) {
+          ipcErrorNotifiedRef.current = true;
+          onNotify?.("error", `IPC Error: ${String(firstErr)}`);
+        }
+      } else if (!hadError) {
+        ipcErrorNotifiedRef.current = false;
+      }
       if (cancelled) return;
       setIpcState({
         sig,
@@ -142,12 +228,14 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [inputs, inputSig]);
+  }, [inputs, inputSig, onNotify]);
 
   const outputs = ipcState?.sig === inputSig ? ipcState.data : fallbackOutputs;
 
-  const deltaAmbientC =
-    workbench.targetAmbientTempC - workbench.baseAmbientTempC;
+  const deltaAmbientC = normalizeDisplayZero(
+    round1(workbench.targetAmbientTempC - workbench.baseAmbientTempC),
+    0.05
+  );
 
   const clampKFactor = (val: number) =>
     round4(Math.min(0.012, Math.max(0.003, val)));
@@ -216,13 +304,15 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
     setBatchKFactor(activePreset.kFactor);
   };
 
+  const clampColdBar = (val: number) => round2(Math.min(5.0, Math.max(0.1, val)));
+
   const handleApplyToWorkbench = () => {
     onApplyTempCompToWorkbench(
       {
-        fl: round2(outputs.fl.coldAdjustedBar),
-        fr: round2(outputs.fr.coldAdjustedBar),
-        rl: round2(outputs.rl.coldAdjustedBar),
-        rr: round2(outputs.rr.coldAdjustedBar),
+        fl: clampColdBar(outputs.fl.coldAdjustedBar),
+        fr: clampColdBar(outputs.fr.coldAdjustedBar),
+        rl: clampColdBar(outputs.rl.coldAdjustedBar),
+        rr: clampColdBar(outputs.rr.coldAdjustedBar),
       },
       workbench.targetAmbientTempC
     );
@@ -307,37 +397,42 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label={`${dict.tempComp.baseTempLabel} -1`}
                   onClick={() =>
                     onUpdateWorkbench((prev) => ({
                       ...prev,
-                      baseAmbientTempC: Math.max(-10, prev.baseAmbientTempC - 1),
+                      baseAmbientTempC: round1(
+                        Math.max(-10, prev.baseAmbientTempC - 1)
+                      ),
                     }))
                   }
                   className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <input
-                  type="number"
-                  step="0.5"
+                <TempCompNumericInput
                   value={workbench.baseAmbientTempC}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) {
-                      onUpdateWorkbench((prev) => ({
-                        ...prev,
-                        baseAmbientTempC: v,
-                      }));
-                    }
-                  }}
+                  step="0.5"
+                  min={-10}
+                  max={60}
+                  ariaLabel={dict.tempComp.baseTempLabel}
+                  onCommit={(v) =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      baseAmbientTempC: round1(Math.min(60, Math.max(-10, v))),
+                    }))
+                  }
                   className="w-full min-w-0 h-8 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-sm font-bold text-slate-100 outline-none"
                 />
                 <button
                   type="button"
+                  aria-label={`${dict.tempComp.baseTempLabel} +1`}
                   onClick={() =>
                     onUpdateWorkbench((prev) => ({
                       ...prev,
-                      baseAmbientTempC: Math.min(60, prev.baseAmbientTempC + 1),
+                      baseAmbientTempC: round1(
+                        Math.min(60, prev.baseAmbientTempC + 1)
+                      ),
                     }))
                   }
                   className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
@@ -358,12 +453,12 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <div className="flex items-center gap-1">
                 <button
                   type="button"
+                  aria-label={`${dict.tempComp.targetTempLabel} -1`}
                   onClick={() =>
                     onUpdateWorkbench((prev) => ({
                       ...prev,
-                      targetAmbientTempC: Math.max(
-                        -10,
-                        prev.targetAmbientTempC - 1
+                      targetAmbientTempC: round1(
+                        Math.max(-10, prev.targetAmbientTempC - 1)
                       ),
                     }))
                   }
@@ -371,29 +466,28 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
-                <input
-                  type="number"
-                  step="0.5"
+                <TempCompNumericInput
                   value={workbench.targetAmbientTempC}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) {
-                      onUpdateWorkbench((prev) => ({
-                        ...prev,
-                        targetAmbientTempC: v,
-                      }));
-                    }
-                  }}
+                  step="0.5"
+                  min={-10}
+                  max={60}
+                  ariaLabel={dict.tempComp.targetTempLabel}
+                  onCommit={(v) =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      targetAmbientTempC: round1(Math.min(60, Math.max(-10, v))),
+                    }))
+                  }
                   className="w-full min-w-0 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
                 />
                 <button
                   type="button"
+                  aria-label={`${dict.tempComp.targetTempLabel} +1`}
                   onClick={() =>
                     onUpdateWorkbench((prev) => ({
                       ...prev,
-                      targetAmbientTempC: Math.min(
-                        60,
-                        prev.targetAmbientTempC + 1
+                      targetAmbientTempC: round1(
+                        Math.min(60, prev.targetAmbientTempC + 1)
                       ),
                     }))
                   }
@@ -489,26 +583,25 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
+                  aria-label={`${dict.tempComp.batchKFactorTitle} -0.0005`}
                   onClick={() => setBatchKFactor(workbench.tempCompKFactor - 0.0005)}
                   className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
                 >
                   -0.0005
                 </button>
-                <input
-                  type="number"
+                <TempCompNumericInput
+                  value={workbench.tempCompKFactor}
+                  decimals={4}
                   step="0.0005"
-                  min="0.0030"
-                  max="0.0120"
-                  aria-label={dict.tempComp.batchKFactorTitle}
-                  value={workbench.tempCompKFactor.toFixed(4)}
-                  onChange={(e) => {
-                    const v = parseFloat(e.target.value);
-                    if (Number.isFinite(v)) setBatchKFactor(v);
-                  }}
+                  min={0.003}
+                  max={0.012}
+                  ariaLabel={dict.tempComp.batchKFactorTitle}
+                  onCommit={setBatchKFactor}
                   className="w-24 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
                 />
                 <button
                   type="button"
+                  aria-label={`${dict.tempComp.batchKFactorTitle} +0.0005`}
                   onClick={() => setBatchKFactor(workbench.tempCompKFactor + 0.0005)}
                   className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
                 >
@@ -519,7 +612,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <span className="font-mono tabular-nums text-xs text-slate-400">
                 {dict.tempComp.per10CLabel}{" "}
                 <strong className="text-slate-200">
-                  {(-workbench.tempCompKFactor * 10).toFixed(2)}{" "}
+                  {normalizeDisplayZero(-workbench.tempCompKFactor * 10).toFixed(2)}{" "}
                   {dict.common.units.bar}
                 </strong>
               </span>
@@ -528,6 +621,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
             <div>
               <input
                 type="range"
+                aria-label={dict.tempComp.batchKFactorTitle}
                 min="0.0030"
                 max="0.0120"
                 step="0.0005"
@@ -560,8 +654,9 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           const wheelMeta = dict.common.wheels[w];
           const baseCold = workbench.wheels[w].coldBar;
           const out = outputs[w];
-          const delta = out.deltaColdBar;
+          const delta = normalizeDisplayZero(out.deltaColdBar);
           const adjusted = out.coldAdjustedBar;
+          const isLowRisk = adjusted < 0.4;
 
           return (
             <div
@@ -600,11 +695,23 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     {baseCold.toFixed(2)} {dict.common.units.bar}
                   </div>
                 </div>
-                <div className="bg-[#090C10] border border-amber-500/30 rounded p-2.5">
-                  <div className="text-[10px] text-amber-400 mb-0.5">
+                <div
+                  className={`bg-[#090C10] border rounded p-2.5 ${
+                    isLowRisk ? "border-red-500/60" : "border-amber-500/30"
+                  }`}
+                >
+                  <div
+                    className={`text-[10px] mb-0.5 ${
+                      isLowRisk ? "text-red-400" : "text-amber-400"
+                    }`}
+                  >
                     {dict.tempComp.adjustedColdCardLabel}
                   </div>
-                  <div className="font-mono tabular-nums text-lg font-bold text-amber-400 leading-tight">
+                  <div
+                    className={`font-mono tabular-nums text-lg font-bold leading-tight ${
+                      isLowRisk ? "text-red-400" : "text-amber-400"
+                    }`}
+                  >
                     {adjusted.toFixed(2)}
                     <span className="text-[10px] font-normal text-slate-400 ml-1">
                       {dict.common.units.bar}
@@ -636,17 +743,14 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                   >
                     <Minus className="w-3 h-3" />
                   </button>
-                  <input
-                    type="number"
+                  <TempCompNumericInput
+                    value={workbench.wheels[w].kFactor}
+                    decimals={4}
                     step="0.0005"
-                    min="0.0030"
-                    max="0.0120"
-                    aria-label={`${wheelMeta.code} ${dict.tempComp.wheelKLabel}`}
-                    value={workbench.wheels[w].kFactor.toFixed(4)}
-                    onChange={(e) => {
-                      const v = parseFloat(e.target.value);
-                      if (Number.isFinite(v)) setWheelKFactor(w, v);
-                    }}
+                    min={0.003}
+                    max={0.012}
+                    ariaLabel={`${wheelMeta.code} ${dict.tempComp.wheelKLabel}`}
+                    onCommit={(v) => setWheelKFactor(w, v)}
                     className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs font-semibold text-cyan-300 outline-none"
                   />
                   <button

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { Copy, Lock, Plus, Save, Sliders, Trash2, X } from "lucide-react";
 import {
   deleteCustomTyrePreset,
@@ -44,6 +44,25 @@ function createBlankDraft(): TyrePreset {
   };
 }
 
+function parseNumericInput(raw: string): number {
+  if (raw.trim() === "") return Number.NaN;
+  return Number(raw);
+}
+
+function numericInputValue(val: number): string | number {
+  return Number.isFinite(val) ? val : "";
+}
+
+function generateCustomPresetId(): string {
+  if (
+    typeof crypto !== "undefined" &&
+    typeof crypto.randomUUID === "function"
+  ) {
+    return `custom_${crypto.randomUUID()}`;
+  }
+  return `custom_${Date.now()}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
 export function PresetManagerModal({
   isOpen,
   presets,
@@ -53,6 +72,12 @@ export function PresetManagerModal({
   onNotify,
 }: PresetManagerModalProps) {
   const { dict, fmt, presetName, presetNotes, categoryLabel } = useI18n();
+  const baseId = useId();
+  const titleId = `${baseId}-title`;
+  const wasOpenRef = useRef(false);
+  const savingRef = useRef(false);
+  const deletingRef = useRef(false);
+
   const [selectedId, setSelectedId] = useState<string>(activePresetId);
   const [draft, setDraft] = useState<TyrePreset>(createBlankDraft);
   const [isCreatingNew, setIsCreatingNew] = useState<boolean>(false);
@@ -61,20 +86,41 @@ export function PresetManagerModal({
   const [deletingId, setDeletingId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (!isOpen) return;
-    setConfirmDeleteId(null);
-    setIsCreatingNew(false);
-    const initial =
-      presets.find((p) => p.id === activePresetId) ?? presets[0] ?? null;
-    if (initial) {
-      setSelectedId(initial.id);
-      setDraft({ ...initial });
-    } else {
-      setSelectedId("");
-      setDraft(createBlankDraft());
-      setIsCreatingNew(true);
+    if (!isOpen) {
+      wasOpenRef.current = false;
+      return;
+    }
+    if (!wasOpenRef.current) {
+      wasOpenRef.current = true;
+      setConfirmDeleteId(null);
+      setIsCreatingNew(false);
+      const initial =
+        presets.find((p) => p.id === activePresetId) ?? presets[0] ?? null;
+      if (initial) {
+        setSelectedId(initial.id);
+        setDraft({ ...initial });
+      } else {
+        setSelectedId("");
+        setDraft(createBlankDraft());
+        setIsCreatingNew(true);
+      }
     }
   }, [isOpen, activePresetId, presets]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      if (savingRef.current || deletingRef.current) return;
+      if (confirmDeleteId !== null) {
+        setConfirmDeleteId(null);
+        return;
+      }
+      onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen, confirmDeleteId, onClose]);
 
   if (!isOpen) return null;
 
@@ -112,14 +158,59 @@ export function PresetManagerModal({
 
   const handleSave = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (isReadOnly) return;
+    if (isReadOnly || draft.isBuiltin || savingRef.current) return;
 
     const cleanName = draft.name.trim();
     if (!cleanName) {
       onNotify("error", dict.toasts.presetNameRequired);
       return;
     }
-    if (draft.hotMinBar > draft.hotTargetBar || draft.hotTargetBar > draft.hotMaxBar) {
+
+    const lowerName = cleanName.toLowerCase();
+    const isDuplicate = presets.some((p) => {
+      if (!isCreatingNew && p.id === draft.id) return false;
+      return (
+        p.name.trim().toLowerCase() === lowerName ||
+        presetName(p).trim().toLowerCase() === lowerName
+      );
+    });
+    if (isDuplicate) {
+      onNotify(
+        "error",
+        fmt(dict.toasts.presetNameDuplicate, { name: cleanName })
+      );
+      return;
+    }
+
+    if (
+      !Number.isFinite(draft.hotTargetBar) ||
+      !Number.isFinite(draft.hotMinBar) ||
+      !Number.isFinite(draft.hotMaxBar) ||
+      !Number.isFinite(draft.coldRefBar) ||
+      !Number.isFinite(draft.tempMinC) ||
+      !Number.isFinite(draft.tempMaxC) ||
+      !Number.isFinite(draft.kFactor)
+    ) {
+      onNotify("error", dict.toasts.presetNumbersInvalid);
+      return;
+    }
+
+    if (
+      draft.hotMinBar <= 0 ||
+      draft.hotTargetBar <= 0 ||
+      draft.hotMaxBar <= 0 ||
+      draft.coldRefBar <= 0 ||
+      draft.tempMinC <= -273.15 ||
+      draft.tempMaxC <= -273.15
+    ) {
+      onNotify("error", dict.toasts.presetNumbersInvalid);
+      return;
+    }
+
+    if (
+      draft.hotMinBar > draft.hotTargetBar ||
+      draft.hotTargetBar > draft.hotMaxBar
+    ) {
       onNotify("error", dict.toasts.presetPressureRangeInvalid);
       return;
     }
@@ -127,7 +218,7 @@ export function PresetManagerModal({
       onNotify("error", dict.toasts.presetTempRangeInvalid);
       return;
     }
-    if (draft.kFactor <= 0 || draft.kFactor > 0.05) {
+    if (draft.kFactor < 0.0001 || draft.kFactor > 0.05) {
       onNotify("error", dict.toasts.presetKFactorInvalid);
       return;
     }
@@ -135,7 +226,7 @@ export function PresetManagerModal({
     const finalId =
       draft.id && draft.id.trim() !== ""
         ? draft.id.trim()
-        : `custom_${Date.now()}`;
+        : generateCustomPresetId();
 
     const payload: TyrePreset = {
       ...draft,
@@ -145,6 +236,7 @@ export function PresetManagerModal({
       notes: draft.notes.trim(),
     };
 
+    savingRef.current = true;
     setSaving(true);
     try {
       const updated = await upsertCustomTyrePreset(payload);
@@ -157,11 +249,16 @@ export function PresetManagerModal({
       const msg = err instanceof Error ? err.message : String(err);
       onNotify("error", fmt(dict.toasts.savePresetFailed, { err: msg }));
     } finally {
+      savingRef.current = false;
       setSaving(false);
     }
   };
 
   const handleDelete = async (id: string) => {
+    const target = presets.find((p) => p.id === id);
+    if (!target || target.isBuiltin || deletingRef.current) return;
+
+    deletingRef.current = true;
     setDeletingId(id);
     try {
       const updated = await deleteCustomTyrePreset(id);
@@ -180,19 +277,34 @@ export function PresetManagerModal({
       const msg = err instanceof Error ? err.message : String(err);
       onNotify("error", fmt(dict.toasts.deletePresetFailed, { err: msg }));
     } finally {
+      deletingRef.current = false;
       setDeletingId(null);
     }
   };
 
+  const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
+    if (e.target === e.currentTarget && !savingRef.current && !deletingRef.current) {
+      onClose();
+    }
+  };
+
   return (
-    <div className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-5xl h-[86vh] flex flex-col shadow-2xl">
+    <div
+      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      onClick={handleBackdropClick}
+    >
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-5xl h-[86vh] flex flex-col shadow-2xl"
+      >
         {/* Header */}
         <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937] shrink-0">
           <div className="flex items-center gap-2.5">
             <Sliders className="w-5 h-5 text-cyan-400" />
             <div>
-              <h2 className="text-sm font-semibold text-slate-100">
+              <h2 id={titleId} className="text-sm font-semibold text-slate-100">
                 {dict.presetModal.title}
               </h2>
               <p className="text-[11px] text-slate-400">
@@ -203,7 +315,9 @@ export function PresetManagerModal({
           <button
             type="button"
             onClick={onClose}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 transition-colors"
+            disabled={saving || deletingId !== null}
+            aria-label={dict.common.actions.close}
+            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 disabled:opacity-50 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -245,15 +359,19 @@ export function PresetManagerModal({
                       return (
                         <div
                           key={p.id}
-                          onClick={() => handleSelectPreset(p)}
-                          className={`cursor-pointer rounded-lg p-2.5 border transition-colors ${
+                          className={`rounded-lg p-2.5 border transition-colors ${
                             selected
                               ? "bg-amber-500/10 border-amber-500"
                               : "bg-[#121721] border-[#1F2937] hover:border-slate-600"
                           }`}
                         >
-                          <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
+                          <div className="flex flex-wrap items-start justify-between gap-2">
+                            <button
+                              type="button"
+                              aria-pressed={selected}
+                              onClick={() => handleSelectPreset(p)}
+                              className="min-w-0 flex-1 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-400 rounded"
+                            >
                               <div className="flex items-center gap-1.5">
                                 <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
                                   {presetName(p)}
@@ -276,26 +394,26 @@ export function PresetManagerModal({
                                   })}
                                 </span>
                               </div>
-                            </div>
+                            </button>
 
-                            <div
-                              className="flex items-center gap-1 shrink-0"
-                              onClick={(e) => e.stopPropagation()}
-                            >
+                            <div className="flex items-center gap-1 shrink-0">
                               {confirmDeleteId === p.id ? (
-                                <div className="inline-flex items-center gap-1 bg-red-500/15 border border-red-500/40 rounded px-1.5 py-0.5">
+                                <div className="inline-flex flex-wrap items-center gap-1 bg-red-500/15 border border-red-500/40 rounded px-1.5 py-0.5">
                                   <button
                                     type="button"
-                                    disabled={deletingId === p.id}
+                                    disabled={deletingId !== null}
                                     onClick={() => void handleDelete(p.id)}
-                                    className="text-[11px] font-semibold text-red-400 hover:text-red-300"
+                                    className="text-[11px] font-semibold text-red-400 hover:text-red-300 disabled:opacity-50"
                                   >
-                                    {dict.presetModal.deleteShort}
+                                    {deletingId === p.id
+                                      ? dict.common.actions.deleting
+                                      : dict.presetModal.deleteShort}
                                   </button>
                                   <button
                                     type="button"
+                                    disabled={deletingId === p.id}
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="text-[11px] text-slate-400 hover:text-white"
+                                    className="text-[11px] text-slate-400 hover:text-white disabled:opacity-50"
                                   >
                                     {dict.common.actions.cancel}
                                   </button>
@@ -303,9 +421,11 @@ export function PresetManagerModal({
                               ) : (
                                 <button
                                   type="button"
+                                  disabled={deletingId !== null}
                                   title={dict.presetModal.deleteCustomTitle}
+                                  aria-label={`${dict.presetModal.deleteCustomTitle}: ${presetName(p)}`}
                                   onClick={() => setConfirmDeleteId(p.id)}
-                                  className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-carbon-900"
+                                  className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-carbon-900 disabled:opacity-50"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -331,15 +451,19 @@ export function PresetManagerModal({
                     return (
                       <div
                         key={p.id}
-                        onClick={() => handleSelectPreset(p)}
-                        className={`cursor-pointer rounded-lg p-2.5 border transition-colors ${
+                        className={`rounded-lg p-2.5 border transition-colors ${
                           selected
                             ? "bg-cyan-500/10 border-cyan-500"
                             : "bg-[#121721] border-[#1F2937] hover:border-slate-600"
                         }`}
                       >
-                        <div className="flex items-start justify-between gap-2">
-                          <div className="min-w-0">
+                        <div className="flex flex-wrap items-start justify-between gap-2">
+                          <button
+                            type="button"
+                            aria-pressed={selected}
+                            onClick={() => handleSelectPreset(p)}
+                            className="min-w-0 flex-1 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400 rounded"
+                          >
                             <div className="flex items-center gap-1.5">
                               <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
                                 {presetName(p)}
@@ -362,14 +486,11 @@ export function PresetManagerModal({
                                 })}
                               </span>
                             </div>
-                          </div>
+                          </button>
 
                           <button
                             type="button"
-                            onClick={(e) => {
-                              e.stopPropagation();
-                              handleClonePreset(p);
-                            }}
+                            onClick={() => handleClonePreset(p)}
                             title={dict.presetModal.cloneTitle}
                             className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
                           >
@@ -387,6 +508,7 @@ export function PresetManagerModal({
 
           {/* Right Detail / Edit Form */}
           <form
+            noValidate
             onSubmit={handleSave}
             className="md:col-span-7 overflow-y-auto p-5 flex flex-col justify-between gap-4"
           >
@@ -416,12 +538,16 @@ export function PresetManagerModal({
                 </div>
               )}
 
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end">
                 <div className="sm:col-span-2">
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-name`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.nameLabel}
                   </label>
                   <input
+                    id={`${baseId}-name`}
                     type="text"
                     disabled={isReadOnly}
                     value={isReadOnly ? presetName(draft) : draft.name}
@@ -431,10 +557,14 @@ export function PresetManagerModal({
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-category`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.categoryLabel}
                   </label>
                   <select
+                    id={`${baseId}-category`}
                     disabled={isReadOnly}
                     value={draft.category}
                     onChange={(e) =>
@@ -452,63 +582,95 @@ export function PresetManagerModal({
               </div>
 
               {/* Pressure Params */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-hotTarget`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.hotTargetLabel}
                   </label>
                   <input
+                    id={`${baseId}-hotTarget`}
                     type="number"
                     step="0.01"
+                    min="0.01"
                     disabled={isReadOnly}
-                    value={draft.hotTargetBar}
+                    value={numericInputValue(draft.hotTargetBar)}
                     onChange={(e) =>
-                      setDraft({ ...draft, hotTargetBar: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        hotTargetBar: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-emerald-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-emerald-300 outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-hotMin`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.hotMinLabel}
                   </label>
                   <input
+                    id={`${baseId}-hotMin`}
                     type="number"
                     step="0.01"
+                    min="0.01"
                     disabled={isReadOnly}
-                    value={draft.hotMinBar}
+                    value={numericInputValue(draft.hotMinBar)}
                     onChange={(e) =>
-                      setDraft({ ...draft, hotMinBar: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        hotMinBar: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-hotMax`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.hotMaxLabel}
                   </label>
                   <input
+                    id={`${baseId}-hotMax`}
                     type="number"
                     step="0.01"
+                    min="0.01"
                     disabled={isReadOnly}
-                    value={draft.hotMaxBar}
+                    value={numericInputValue(draft.hotMaxBar)}
                     onChange={(e) =>
-                      setDraft({ ...draft, hotMaxBar: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        hotMaxBar: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-coldRef`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.coldRefLabel}
                   </label>
                   <input
+                    id={`${baseId}-coldRef`}
                     type="number"
                     step="0.01"
+                    min="0.01"
                     disabled={isReadOnly}
-                    value={draft.coldRefBar}
+                    value={numericInputValue(draft.coldRefBar)}
                     onChange={(e) =>
-                      setDraft({ ...draft, coldRefBar: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        coldRefBar: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-cyan-300 outline-none disabled:opacity-70"
                   />
@@ -516,48 +678,71 @@ export function PresetManagerModal({
               </div>
 
               {/* Temp & K-factor Params */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-tempMin`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.tempMinLabel}
                   </label>
                   <input
+                    id={`${baseId}-tempMin`}
                     type="number"
                     step="1"
                     disabled={isReadOnly}
-                    value={draft.tempMinC}
+                    value={numericInputValue(draft.tempMinC)}
                     onChange={(e) =>
-                      setDraft({ ...draft, tempMinC: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        tempMinC: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-tempMax`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.tempMaxLabel}
                   </label>
                   <input
+                    id={`${baseId}-tempMax`}
                     type="number"
                     step="1"
                     disabled={isReadOnly}
-                    value={draft.tempMaxC}
+                    value={numericInputValue(draft.tempMaxC)}
                     onChange={(e) =>
-                      setDraft({ ...draft, tempMaxC: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        tempMaxC: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">
+                  <label
+                    htmlFor={`${baseId}-kFactor`}
+                    className="block text-[11px] text-slate-400 mb-1"
+                  >
                     {dict.presetModal.kFactorLabel}
                   </label>
                   <input
+                    id={`${baseId}-kFactor`}
                     type="number"
-                    step="0.0005"
+                    step="0.0001"
+                    min="0.0001"
+                    max="0.05"
                     disabled={isReadOnly}
-                    value={draft.kFactor}
+                    value={numericInputValue(draft.kFactor)}
                     onChange={(e) =>
-                      setDraft({ ...draft, kFactor: Number(e.target.value) })
+                      setDraft({
+                        ...draft,
+                        kFactor: parseNumericInput(e.target.value),
+                      })
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-amber-300 outline-none disabled:opacity-70"
                   />
@@ -566,10 +751,14 @@ export function PresetManagerModal({
 
               {/* Notes */}
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">
+                <label
+                  htmlFor={`${baseId}-notes`}
+                  className="block text-[11px] text-slate-400 mb-1"
+                >
                   {dict.presetModal.notesLabel}
                 </label>
                 <textarea
+                  id={`${baseId}-notes`}
                   rows={3}
                   disabled={isReadOnly}
                   value={isReadOnly ? presetNotes(draft) : draft.notes}

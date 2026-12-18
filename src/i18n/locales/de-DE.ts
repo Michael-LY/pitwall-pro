@@ -255,6 +255,12 @@ export const deDE: TranslationSchema = {
     filterKeywordLabel: "Suchbegriff (Mischung/Notiz)",
     filterKeywordPlaceholder: "Notizen, Mischung suchen...",
     loadingLogs: "SQLite-Telemetriedatenbank wird abgefragt...",
+    loadErrorTitle: "Telemetrie-Einträge konnten nicht geladen werden",
+    invalidDateRange: "Startdatum liegt nach dem Enddatum; Zeitraum anpassen",
+    sortLabel: "Sortierung",
+    sortNewest: "Neueste zuerst",
+    sortOldest: "Älteste zuerst",
+    showMoreLogs: "Mehr anzeigen ({shown} von {total})",
     emptyFilteredTitle: "Keine passenden Telemetrie-Einträge",
     emptyAllTitle: "Keine Messungen in der Datenbank",
     emptyFilteredDesc:
@@ -304,6 +310,7 @@ export const deDE: TranslationSchema = {
     insufficientTempDiff: "Zu geringe Temp.-Spanne",
     insufficientTempDiffHint:
       "Mind. 2 Sessions mit unterschiedlicher Strecken-/Lufttemp. nötig",
+    loadErrorTitle: "Trendanalysedaten konnten nicht geladen werden",
     emptyTitlePrefix: "Reifensatz {code} benötigt weitere Warmdruck-Knoten (aktuell",
     emptyTitleSuffix: "/ mind. 2 erforderlich)",
     emptyDesc:
@@ -422,6 +429,7 @@ export const deDE: TranslationSchema = {
     allTracksPlaceholder: "Alle Strecken",
     startDateLabel: "Startdatum",
     endDateLabel: "Enddatum",
+    invalidDateRange: "Startdatum liegt nach dem Enddatum",
     refAmbientTempLabel: "Referenz-Lufttemp. nächste Session (°C)",
     useCurrentTemp: "Aktuell ({temp}°C)",
     engineerSummaryLabel: "Zusammenfassung des Renningenieurs",
@@ -437,7 +445,7 @@ export const deDE: TranslationSchema = {
     summaryAvgTemps: "Ø Luft / Asphalt",
     previewErrorTitle: "Berichtsvorschau konnte nicht erstellt werden",
     retryBtn: "Neu rendern",
-    iframeTitle: "PitWall Pro Event Report Preview",
+    iframeTitle: "PitWall Pro Rennbericht-Vorschau",
     footerHint:
       "Tipp: Klicken Sie auf „A4 PDF exportieren / drucken“ und wählen Sie „Als PDF speichern“ für verlustfreie Vektorgrafiken.",
     closeBtn: "Schließen",
@@ -539,9 +547,18 @@ export const deDE: TranslationSchema = {
     trackRequired: "Bitte Streckennamen eingeben",
     setCodeRequired: "Bitte Reifensatz-Code eingeben",
     sessionRequired: "Bitte Session-Namen eingeben oder wählen",
+    recordDateTimeRequired: "Bitte gültiges Messdatum und Uhrzeit angeben",
+    recordEnvInvalid:
+      "Ungültige Umgebungswerte (Temp. > -273.15 °C, P_atm 0–5.0 bar)",
+    recordWheelInvalid:
+      "{code} enthält ungültige Druck- oder Temperaturwerte (Druck > 0 bar, Temp. > -273.15 °C)",
     savedRecord: "Messung #{id} ({session} · {stage}) gespeichert",
     saveRecordFailed: "Speichern fehlgeschlagen: {err}",
     presetNameRequired: "Bitte Preset-Namen eingeben",
+    presetNameDuplicate:
+      "Ein Preset mit dem Namen „{name}“ existiert bereits",
+    presetNumbersInvalid:
+      "Bitte gültige Preset-Werte eingeben (Druck > 0 bar, Temp. > -273.15 °C)",
     presetPressureRangeInvalid:
       "Sicherstellen: Warm Min ≤ Warm Ziel ≤ Warm Max (bar)",
     presetTempRangeInvalid: "Sicherstellen: Temp. Min < Temp. Max (°C)",
@@ -554,6 +571,9 @@ export const deDE: TranslationSchema = {
     reportPreviewFailed: "Berichtsvorschau fehlgeschlagen: {err}",
     reportPreviewNotReady:
       "Berichtsvorschau nicht bereit; bitte zuerst aktualisieren",
+    reportTempInvalid:
+      "Referenz-Lufttemperatur muss eine gültige Zahl über -273.15 °C sein",
+    reportPrintFailed: "Druckdialog konnte nicht geöffnet werden: {err}",
     savedReportHtml: "Rennbericht als HTML gespeichert",
     saveReportHtmlFailed: "HTML-Bericht konnte nicht gespeichert werden: {err}",
   },

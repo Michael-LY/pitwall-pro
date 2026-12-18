@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import {
   calcFourWheelIdealGas,
+  isTauriRuntime,
   listTyrePresets,
   loadWorkbenchState,
   saveWorkbenchState,
@@ -148,36 +149,157 @@ function createDefaultWorkbench(
   };
 }
 
-function normalizeWorkbenchWheels(state: WorkbenchState): WorkbenchState {
-  const fallbackHotTemp =
-    typeof state.hotTempC === "number" && Number.isFinite(state.hotTempC)
-      ? state.hotTempC
-      : 85;
-  const fallbackKFactor =
-    typeof state.tempCompKFactor === "number" &&
-    Number.isFinite(state.tempCompKFactor)
-      ? state.tempCompKFactor
-      : 0.0065;
-  const wheels = { ...state.wheels };
-  for (const w of WHEEL_IDS) {
-    const cur = state.wheels[w];
-    wheels[w] = {
-      ...cur,
-      hotTempC:
-        typeof cur.hotTempC === "number" && Number.isFinite(cur.hotTempC)
-          ? cur.hotTempC
-          : fallbackHotTemp,
-      kFactor:
-        typeof cur.kFactor === "number" && Number.isFinite(cur.kFactor)
-          ? cur.kFactor
-          : fallbackKFactor,
+interface ErrorBoundaryProps {
+  fallbackTitle?: string;
+  onReset?: () => void;
+  children: React.ReactNode;
+}
+
+interface ErrorBoundaryState {
+  hasError: boolean;
+  errorMessage: string;
+}
+
+export class ErrorBoundary extends React.Component<
+  ErrorBoundaryProps,
+  ErrorBoundaryState
+> {
+  state: ErrorBoundaryState = { hasError: false, errorMessage: "" };
+
+  static getDerivedStateFromError(error: Error): ErrorBoundaryState {
+    return {
+      hasError: true,
+      errorMessage: error?.message || String(error),
     };
   }
+
+  componentDidCatch(error: Error, info: React.ErrorInfo): void {
+    console.error("UI ErrorBoundary caught an error:", error, info.componentStack);
+  }
+
+  private handleReset = () => {
+    this.setState({ hasError: false, errorMessage: "" });
+    this.props.onReset?.();
+  };
+
+  render() {
+    if (this.state.hasError) {
+      return (
+        <div
+          role="alert"
+          className="h-full min-h-[240px] w-full flex items-center justify-center p-6 bg-[#090C10] text-slate-100"
+        >
+          <div className="max-w-md w-full rounded-lg bg-[#121721] border border-red-500/50 p-5 space-y-3 shadow-2xl">
+            <div className="flex items-center gap-2 text-red-400 font-semibold text-sm">
+              <AlertTriangle className="w-4 h-4 shrink-0" />
+              <span>{this.props.fallbackTitle ?? "PitWall Pro — UI Error"}</span>
+            </div>
+            <p className="text-xs font-mono text-slate-300 break-words bg-[#090C10] border border-[#1F2937] rounded p-2.5">
+              {this.state.errorMessage || "Unexpected rendering error"}
+            </p>
+            <div className="flex items-center justify-end gap-2 pt-1">
+              <button
+                type="button"
+                onClick={this.handleReset}
+                className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors"
+              >
+                Retry
+              </button>
+            </div>
+          </div>
+        </div>
+      );
+    }
+    return this.props.children;
+  }
+}
+
+function finiteOr(val: unknown, fallback: number): number {
+  return typeof val === "number" && Number.isFinite(val) ? val : fallback;
+}
+
+function normalizeWheelId(val: unknown): WheelId {
+  return typeof val === "string" && (WHEEL_IDS as string[]).includes(val)
+    ? (val as WheelId)
+    : "fl";
+}
+
+function normalizeWorkbenchWheels(
+  rawState: WorkbenchState,
+  fallbackPreset: TyrePreset = FALLBACK_PRESETS[0]
+): WorkbenchState {
+  const raw = rawState as Partial<WorkbenchState>;
+  const fallbackHotTemp = finiteOr(raw.hotTempC, 85);
+  const fallbackKFactor = Math.min(
+    0.012,
+    Math.max(0.003, finiteOr(raw.tempCompKFactor, fallbackPreset.kFactor))
+  );
+  const rawWheels = (raw.wheels ?? {}) as Partial<
+    FourWheelValues<Partial<WheelWorkbenchState>>
+  >;
+  const buildWheel = (w: WheelId): WheelWorkbenchState => {
+    const cur = rawWheels[w] ?? {};
+    const hotTargetBar = Math.min(
+      5.0,
+      Math.max(0.1, finiteOr(cur.hotTargetBar, fallbackPreset.hotTargetBar))
+    );
+    const coldBar = Math.min(
+      5.0,
+      Math.max(0.1, finiteOr(cur.coldBar, fallbackPreset.coldRefBar))
+    );
+    return {
+      coldBar,
+      hotTargetBar,
+      hotPredictedBar: Math.min(
+        5.0,
+        Math.max(0.1, finiteOr(cur.hotPredictedBar, hotTargetBar))
+      ),
+      hotActualBar: Math.min(
+        5.0,
+        Math.max(0.1, finiteOr(cur.hotActualBar, hotTargetBar))
+      ),
+      hotTempC: Math.min(
+        160,
+        Math.max(-10, finiteOr(cur.hotTempC, fallbackHotTemp))
+      ),
+      kFactor: Math.min(
+        0.012,
+        Math.max(0.003, finiteOr(cur.kFactor, fallbackKFactor))
+      ),
+      tempI: Math.min(180, Math.max(0, finiteOr(cur.tempI, 88))),
+      tempM: Math.min(180, Math.max(0, finiteOr(cur.tempM, 84))),
+      tempO: Math.min(180, Math.max(0, finiteOr(cur.tempO, 80))),
+    };
+  };
+
   return {
-    ...state,
-    hotTempC: fallbackHotTemp,
+    ...rawState,
+    presetId:
+      typeof raw.presetId === "string" && raw.presetId.trim()
+        ? raw.presetId
+        : fallbackPreset.id,
+    atmPressureBar: Math.min(
+      1.2,
+      Math.max(0.5, finiteOr(raw.atmPressureBar, 1.013))
+    ),
+    trackName: typeof raw.trackName === "string" ? raw.trackName : "",
+    tyreSetCode: typeof raw.tyreSetCode === "string" ? raw.tyreSetCode : "SET-01",
+    calcDirection:
+      raw.calcDirection === "ColdToHot" ? "ColdToHot" : "HotToCold",
+    ambientTempC: finiteOr(raw.ambientTempC, 25),
+    trackTempC: finiteOr(raw.trackTempC, 36),
+    baseAmbientTempC: finiteOr(raw.baseAmbientTempC, 22),
+    targetAmbientTempC: finiteOr(raw.targetAmbientTempC, 28),
     tempCompKFactor: fallbackKFactor,
-    wheels,
+    coldTempC: Math.min(120, Math.max(-20, finiteOr(raw.coldTempC, 25))),
+    hotTempC: Math.min(160, Math.max(-10, fallbackHotTemp)),
+    selectedWheel: normalizeWheelId(raw.selectedWheel),
+    wheels: {
+      fl: buildWheel("fl"),
+      fr: buildWheel("fr"),
+      rl: buildWheel("rl"),
+      rr: buildWheel("rr"),
+    },
   };
 }
 
@@ -206,7 +328,65 @@ function applyPresetToWheels(
 }
 
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const r = Math.round(n * 100) / 100;
+  return Math.abs(r) < 1e-9 ? 0 : r;
+}
+
+function formatTempInt(n: number): string {
+  const rounded = Math.round(n);
+  return String(Object.is(rounded, -0) ? 0 : rounded);
+}
+
+function buildIdealInputs(state: WorkbenchState): FourWheelValues<IdealGasInput> {
+  const build = (w: WheelId): IdealGasInput => ({
+    direction: state.calcDirection,
+    inputPressureBar:
+      state.calcDirection === "HotToCold"
+        ? state.wheels[w].hotTargetBar
+        : state.wheels[w].coldBar,
+    coldTempC: state.coldTempC,
+    hotTempC: state.wheels[w].hotTempC,
+    atmPressureBar: state.atmPressureBar,
+  });
+  return {
+    fl: build("fl"),
+    fr: build("fr"),
+    rl: build("rl"),
+    rr: build("rr"),
+  };
+}
+
+function idealInputSig(state: WorkbenchState): string {
+  return [
+    state.calcDirection,
+    state.coldTempC.toFixed(2),
+    state.atmPressureBar.toFixed(3),
+    ...WHEEL_IDS.map((w) => {
+      const p =
+        state.calcDirection === "HotToCold"
+          ? state.wheels[w].hotTargetBar
+          : state.wheels[w].coldBar;
+      return `${p.toFixed(2)}@${state.wheels[w].hotTempC.toFixed(2)}`;
+    }),
+  ].join("|");
+}
+
+function applyIdealOutput(
+  state: WorkbenchState,
+  out: FourWheelValues<IdealGasOutput>
+): WorkbenchState {
+  const nextWheels = { ...state.wheels };
+  for (const w of WHEEL_IDS) {
+    nextWheels[w] = {
+      ...state.wheels[w],
+      coldBar:
+        state.calcDirection === "HotToCold"
+          ? round2(out[w].coldPressureBar)
+          : state.wheels[w].coldBar,
+      hotPredictedBar: round2(out[w].hotPressureBar),
+    };
+  }
+  return { ...state, wheels: nextWheels };
 }
 
 function localIdealGasFallback(input: IdealGasInput): IdealGasOutput {
@@ -257,9 +437,14 @@ function PitWallShell({
 }: PitWallShellProps) {
   const { locale, dict, locales, fmt, presetName } = useI18n();
   const [presets, setPresets] = useState<TyrePreset[]>(FALLBACK_PRESETS);
-  const [workbench, setWorkbench] = useState<WorkbenchState>(() =>
+  const [workbench, setWorkbenchRaw] = useState<WorkbenchState>(() =>
     createDefaultWorkbench(FALLBACK_PRESETS[0], locale)
   );
+  const workbenchRef = useRef<WorkbenchState>(workbench);
+  const recalcSeqRef = useRef(0);
+  const dirtyRef = useRef(false);
+  const lastSaveErrorRef = useRef<string | null>(null);
+  const isMountedRef = useRef(true);
   const [activeTab, setActiveTab] = useState<TabId>("ideal");
   const [hydrated, setHydrated] = useState(false);
   const [refreshTick, setRefreshTick] = useState(0);
@@ -274,14 +459,49 @@ function PitWallShell({
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
   const toastSeqRef = useRef(1);
+  const toastTimersRef = useRef<Set<number>>(new Set());
+
+  const setWorkbench = useCallback(
+    (
+      updater:
+        | WorkbenchState
+        | ((prev: WorkbenchState) => WorkbenchState)
+    ) => {
+      const prev = workbenchRef.current;
+      const next = typeof updater === "function" ? updater(prev) : updater;
+      if (next !== prev) {
+        workbenchRef.current = next;
+        setWorkbenchRaw(next);
+      }
+    },
+    []
+  );
+
+  useEffect(() => {
+    workbenchRef.current = workbench;
+  }, [workbench]);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    const timers = toastTimersRef.current;
+    return () => {
+      isMountedRef.current = false;
+      for (const timerId of timers) {
+        window.clearTimeout(timerId);
+      }
+      timers.clear();
+    };
+  }, []);
 
   const notify = useCallback(
     (type: "success" | "error" | "info", message: string) => {
       const id = toastSeqRef.current++;
       setToasts((prev) => [...prev.slice(-3), { id, type, message }]);
-      window.setTimeout(() => {
+      const timerId = window.setTimeout(() => {
+        toastTimersRef.current.delete(timerId);
         setToasts((prev) => prev.filter((t) => t.id !== id));
       }, 3600);
+      toastTimersRef.current.add(timerId);
     },
     []
   );
@@ -299,7 +519,7 @@ function PitWallShell({
         })
       );
     });
-  }, [registerLocaleChangeHandler, locales, notify]);
+  }, [registerLocaleChangeHandler, locales, notify, setWorkbench]);
 
   const activePreset = useMemo<TyrePreset>(() => {
     return (
@@ -309,77 +529,36 @@ function PitWallShell({
     );
   }, [presets, workbench.presetId]);
 
-  const recalculateIdealState = useCallback(
-    async (state: WorkbenchState): Promise<WorkbenchState> => {
-      const inputs: FourWheelValues<IdealGasInput> = {
-        fl: {
-          direction: state.calcDirection,
-          inputPressureBar:
-            state.calcDirection === "HotToCold"
-              ? state.wheels.fl.hotTargetBar
-              : state.wheels.fl.coldBar,
-          coldTempC: state.coldTempC,
-          hotTempC: state.wheels.fl.hotTempC,
-          atmPressureBar: state.atmPressureBar,
-        },
-        fr: {
-          direction: state.calcDirection,
-          inputPressureBar:
-            state.calcDirection === "HotToCold"
-              ? state.wheels.fr.hotTargetBar
-              : state.wheels.fr.coldBar,
-          coldTempC: state.coldTempC,
-          hotTempC: state.wheels.fr.hotTempC,
-          atmPressureBar: state.atmPressureBar,
-        },
-        rl: {
-          direction: state.calcDirection,
-          inputPressureBar:
-            state.calcDirection === "HotToCold"
-              ? state.wheels.rl.hotTargetBar
-              : state.wheels.rl.coldBar,
-          coldTempC: state.coldTempC,
-          hotTempC: state.wheels.rl.hotTempC,
-          atmPressureBar: state.atmPressureBar,
-        },
-        rr: {
-          direction: state.calcDirection,
-          inputPressureBar:
-            state.calcDirection === "HotToCold"
-              ? state.wheels.rr.hotTargetBar
-              : state.wheels.rr.coldBar,
-          coldTempC: state.coldTempC,
-          hotTempC: state.wheels.rr.hotTempC,
-          atmPressureBar: state.atmPressureBar,
-        },
+  const commitWithIdealRecalc = useCallback(
+    async (
+      buildNext: (current: WorkbenchState) => WorkbenchState
+    ): Promise<void> => {
+      const base = buildNext(workbenchRef.current);
+      const inputs = buildIdealInputs(base);
+      const sig = idealInputSig(base);
+      const fallbackOut: FourWheelValues<IdealGasOutput> = {
+        fl: localIdealGasFallback(inputs.fl),
+        fr: localIdealGasFallback(inputs.fr),
+        rl: localIdealGasFallback(inputs.rl),
+        rr: localIdealGasFallback(inputs.rr),
       };
+      // Apply synchronously so rapid clicks/edits never drop increments or overwrite newer changes
+      setWorkbench(applyIdealOutput(base, fallbackOut));
 
-      let out: FourWheelValues<IdealGasOutput>;
+      const seq = ++recalcSeqRef.current;
       try {
-        out = await calcFourWheelIdealGas(inputs);
-      } catch {
-        out = {
-          fl: localIdealGasFallback(inputs.fl),
-          fr: localIdealGasFallback(inputs.fr),
-          rl: localIdealGasFallback(inputs.rl),
-          rr: localIdealGasFallback(inputs.rr),
-        };
+        const out = await calcFourWheelIdealGas(inputs);
+        if (!isMountedRef.current || seq !== recalcSeqRef.current) return;
+        setWorkbench((prev) =>
+          idealInputSig(prev) === sig ? applyIdealOutput(prev, out) : prev
+        );
+      } catch (err) {
+        if (isTauriRuntime()) {
+          console.error("calc_four_wheel_ideal_gas failed:", err);
+        }
       }
-
-      const nextWheels = { ...state.wheels };
-      for (const w of WHEEL_IDS) {
-        nextWheels[w] = {
-          ...state.wheels[w],
-          coldBar:
-            state.calcDirection === "HotToCold"
-              ? round2(out[w].coldPressureBar)
-              : state.wheels[w].coldBar,
-          hotPredictedBar: round2(out[w].hotPressureBar),
-        };
-      }
-      return { ...state, wheels: nextWheels };
     },
-    []
+    [setWorkbench]
   );
 
   // Initial load from Tauri backend (with graceful preview fallback)
@@ -392,6 +571,17 @@ function PitWallShell({
       ]);
       if (cancelled) return;
 
+      if (isTauriRuntime()) {
+        if (presetsRes.status === "rejected") {
+          console.error("list_tyre_presets failed:", presetsRes.reason);
+          notify("error", `Failed to load tyre presets: ${String(presetsRes.reason)}`);
+        }
+        if (stateRes.status === "rejected") {
+          console.error("load_workbench_state failed:", stateRes.reason);
+          notify("error", `Failed to load workbench state: ${String(stateRes.reason)}`);
+        }
+      }
+
       const loadedPresets =
         presetsRes.status === "fulfilled" && presetsRes.value.length > 0
           ? presetsRes.value
@@ -400,7 +590,7 @@ function PitWallShell({
 
       let initialState: WorkbenchState;
       if (stateRes.status === "fulfilled") {
-        initialState = normalizeWorkbenchWheels(stateRes.value);
+        initialState = normalizeWorkbenchWheels(stateRes.value, loadedPresets[0]);
         if (!userSwitchedLocaleRef.current && isValidLocale(initialState.locale)) {
           onSyncLocaleFromBackend(initialState.locale);
         } else {
@@ -410,12 +600,28 @@ function PitWallShell({
         initialState = createDefaultWorkbench(loadedPresets[0], localeRef.current);
       }
 
-      const synced = await recalculateIdealState(initialState);
+      const inputs = buildIdealInputs(initialState);
+      let out: FourWheelValues<IdealGasOutput>;
+      try {
+        out = await calcFourWheelIdealGas(inputs);
+      } catch (err) {
+        if (isTauriRuntime()) {
+          console.error("Initial calc_four_wheel_ideal_gas failed:", err);
+        }
+        out = {
+          fl: localIdealGasFallback(inputs.fl),
+          fr: localIdealGasFallback(inputs.fr),
+          rl: localIdealGasFallback(inputs.rl),
+          rr: localIdealGasFallback(inputs.rr),
+        };
+      }
       if (cancelled) return;
+      const synced = applyIdealOutput(initialState, out);
       if (userSwitchedLocaleRef.current) {
         synced.locale = localeRef.current;
       }
       setWorkbench(synced);
+      dirtyRef.current = false;
       setHydrated(true);
     };
     init();
@@ -423,38 +629,75 @@ function PitWallShell({
       cancelled = true;
     };
   }, [
-    recalculateIdealState,
     userSwitchedLocaleRef,
     localeRef,
     onSyncLocaleFromBackend,
+    setWorkbench,
+    notify,
   ]);
+
+  const flushWorkbenchSave = useCallback(() => {
+    if (!dirtyRef.current) return;
+    dirtyRef.current = false;
+    const snapshot = workbenchRef.current;
+    saveWorkbenchState(snapshot)
+      .then(() => {
+        lastSaveErrorRef.current = null;
+      })
+      .catch((err) => {
+        dirtyRef.current = true;
+        if (isTauriRuntime()) {
+          const msg = String(err);
+          console.error("save_workbench_state failed:", err);
+          if (lastSaveErrorRef.current !== msg) {
+            lastSaveErrorRef.current = msg;
+            notify("error", `Failed to save workbench state: ${msg}`);
+          }
+        }
+      });
+  }, [notify]);
 
   // Debounced auto-save workbench state (~400ms)
   useEffect(() => {
     if (!hydrated) return;
+    dirtyRef.current = true;
     const timer = window.setTimeout(() => {
-      saveWorkbenchState(workbench).catch(() => {
-        // Ignore in pure browser preview without Tauri backend
-      });
+      flushWorkbenchSave();
     }, 400);
     return () => window.clearTimeout(timer);
-  }, [workbench, hydrated]);
+  }, [workbench, hydrated, flushWorkbenchSave]);
+
+  // Flush pending auto-save before page/window unload or hiding
+  useEffect(() => {
+    if (!hydrated) return;
+    const handleUnload = () => flushWorkbenchSave();
+    const handleVisibility = () => {
+      if (document.visibilityState === "hidden") {
+        flushWorkbenchSave();
+      }
+    };
+    window.addEventListener("beforeunload", handleUnload);
+    window.addEventListener("pagehide", handleUnload);
+    document.addEventListener("visibilitychange", handleVisibility);
+    return () => {
+      window.removeEventListener("beforeunload", handleUnload);
+      window.removeEventListener("pagehide", handleUnload);
+      document.removeEventListener("visibilitychange", handleVisibility);
+    };
+  }, [hydrated, flushWorkbenchSave]);
 
   const handleSelectPreset = useCallback(
     async (presetId: string) => {
       const found = presets.find((p) => p.id === presetId);
       if (!found) return;
 
-      const updated: WorkbenchState = {
-        ...workbench,
+      await commitWithIdealRecalc((prev) => ({
+        ...prev,
         presetId: found.id,
         calcDirection: "HotToCold",
         tempCompKFactor: found.kFactor,
-        wheels: applyPresetToWheels(workbench.wheels, found),
-      };
-
-      const synced = await recalculateIdealState(updated);
-      setWorkbench(synced);
+        wheels: applyPresetToWheels(prev.wheels, found),
+      }));
       notify(
         "info",
         fmt(dict.toasts.presetSwitched, {
@@ -463,38 +706,42 @@ function PitWallShell({
         })
       );
     },
-    [presets, workbench, recalculateIdealState, notify, fmt, dict, presetName]
+    [presets, commitWithIdealRecalc, notify, fmt, dict, presetName]
   );
 
   const handleChangeAtmPressure = useCallback(
     async (atmBar: number) => {
-      const next: WorkbenchState = { ...workbench, atmPressureBar: atmBar };
-      const synced = await recalculateIdealState(next);
-      setWorkbench(synced);
+      if (!Number.isFinite(atmBar)) return;
+      const clamped = Math.min(1.2, Math.max(0.5, Math.round(atmBar * 1000) / 1000));
+      await commitWithIdealRecalc((prev) => ({
+        ...prev,
+        atmPressureBar: clamped,
+      }));
     },
-    [workbench, recalculateIdealState]
+    [commitWithIdealRecalc]
   );
 
-  const handleCopySetupSheet = useCallback(async () => {
+  const handleCopySetupSheet = useCallback(async (): Promise<boolean> => {
+    const cur = workbenchRef.current;
     const lines = [
       dict.setupSheet.header,
       fmt(dict.setupSheet.metaLine, {
-        track: workbench.trackName || "-",
-        setCode: workbench.tyreSetCode || "-",
+        track: cur.trackName || "-",
+        setCode: cur.tyreSetCode || "-",
         preset: presetName(activePreset),
       }),
       fmt(dict.setupSheet.envLine, {
-        atm: workbench.atmPressureBar.toFixed(3),
-        ambient: workbench.ambientTempC.toFixed(1),
-        trackTemp: workbench.trackTempC.toFixed(1),
+        atm: cur.atmPressureBar.toFixed(3),
+        ambient: cur.ambientTempC.toFixed(1),
+        trackTemp: cur.trackTempC.toFixed(1),
       }),
       fmt(dict.setupSheet.gasTempLine, {
-        coldTemp: workbench.coldTempC.toFixed(0),
-        hotTemp: workbench.hotTempC.toFixed(0),
+        coldTemp: cur.coldTempC.toFixed(0),
+        hotTemp: cur.hotTempC.toFixed(0),
       }),
       `------------------------------------------------------------`,
       ...WHEEL_IDS.map((w) => {
-        const st = workbench.wheels[w];
+        const st = cur.wheels[w];
         return fmt(dict.setupSheet.wheelLine, {
           code: dict.common.wheels[w].code,
           cold: st.coldBar.toFixed(2),
@@ -510,12 +757,17 @@ function PitWallShell({
       }),
     ];
     try {
+      if (!navigator.clipboard?.writeText) {
+        throw new Error("Clipboard API unavailable");
+      }
       await navigator.clipboard.writeText(lines.join("\n"));
       notify("success", dict.toasts.setupSheetCopied);
+      return true;
     } catch {
       notify("error", dict.toasts.clipboardFailed);
+      return false;
     }
-  }, [workbench, activePreset, notify, dict, fmt, presetName]);
+  }, [activePreset, notify, dict, fmt, presetName]);
 
   const handleImportToTrial = useCallback(() => {
     setWorkbench((prev) => ({
@@ -529,25 +781,23 @@ function PitWallShell({
     }));
     setActiveTab("trial");
     notify("info", dict.toasts.importedToTrial);
-  }, [notify, dict]);
+  }, [setWorkbench, notify, dict]);
 
   const handleApplyProportionalCold = useCallback(
     async (newColdBars: FourWheelValues<number>) => {
-      const updated: WorkbenchState = {
-        ...workbench,
+      await commitWithIdealRecalc((prev) => ({
+        ...prev,
         calcDirection: "ColdToHot",
         wheels: {
-          fl: { ...workbench.wheels.fl, coldBar: round2(newColdBars.fl) },
-          fr: { ...workbench.wheels.fr, coldBar: round2(newColdBars.fr) },
-          rl: { ...workbench.wheels.rl, coldBar: round2(newColdBars.rl) },
-          rr: { ...workbench.wheels.rr, coldBar: round2(newColdBars.rr) },
+          fl: { ...prev.wheels.fl, coldBar: round2(newColdBars.fl) },
+          fr: { ...prev.wheels.fr, coldBar: round2(newColdBars.fr) },
+          rl: { ...prev.wheels.rl, coldBar: round2(newColdBars.rl) },
+          rr: { ...prev.wheels.rr, coldBar: round2(newColdBars.rr) },
         },
-      };
-      const synced = await recalculateIdealState(updated);
-      setWorkbench(synced);
+      }));
       notify("success", dict.toasts.appliedProportionalCold);
     },
-    [workbench, recalculateIdealState, notify, dict]
+    [commitWithIdealRecalc, notify, dict]
   );
 
   const handleApplyTempCompToWorkbench = useCallback(
@@ -555,19 +805,17 @@ function PitWallShell({
       adjustedColdBars: FourWheelValues<number>,
       targetAmbientTempC: number
     ) => {
-      const updated: WorkbenchState = {
-        ...workbench,
+      await commitWithIdealRecalc((prev) => ({
+        ...prev,
         calcDirection: "ColdToHot",
         ambientTempC: targetAmbientTempC,
         wheels: {
-          fl: { ...workbench.wheels.fl, coldBar: round2(adjustedColdBars.fl) },
-          fr: { ...workbench.wheels.fr, coldBar: round2(adjustedColdBars.fr) },
-          rl: { ...workbench.wheels.rl, coldBar: round2(adjustedColdBars.rl) },
-          rr: { ...workbench.wheels.rr, coldBar: round2(adjustedColdBars.rr) },
+          fl: { ...prev.wheels.fl, coldBar: round2(adjustedColdBars.fl) },
+          fr: { ...prev.wheels.fr, coldBar: round2(adjustedColdBars.fr) },
+          rl: { ...prev.wheels.rl, coldBar: round2(adjustedColdBars.rl) },
+          rr: { ...prev.wheels.rr, coldBar: round2(adjustedColdBars.rr) },
         },
-      };
-      const synced = await recalculateIdealState(updated);
-      setWorkbench(synced);
+      }));
       notify(
         "success",
         fmt(dict.toasts.appliedTempComp, {
@@ -575,65 +823,65 @@ function PitWallShell({
         })
       );
     },
-    [workbench, recalculateIdealState, notify, fmt, dict]
+    [commitWithIdealRecalc, notify, fmt, dict]
   );
 
   const handleBackfillLog = useCallback(
     async (log: MeasurementLog) => {
-      const matchedPreset = log.tyreCompound
-        ? presets.find((p) => p.name === log.tyreCompound)
+      const normalizedCompound = log.tyreCompound?.trim().toLowerCase() ?? "";
+      const matchedPreset = normalizedCompound
+        ? presets.find(
+            (p) => p.name.trim().toLowerCase() === normalizedCompound
+          )
         : undefined;
-      const restored: WorkbenchState = {
-        ...workbench,
-        presetId: matchedPreset ? matchedPreset.id : workbench.presetId,
+      await commitWithIdealRecalc((prev) => ({
+        ...prev,
+        presetId: matchedPreset ? matchedPreset.id : prev.presetId,
         calcDirection: "ColdToHot",
-        atmPressureBar: log.atmPressureBar,
-        ambientTempC: log.ambientTempC,
-        trackTempC: log.trackTempC,
+        atmPressureBar: finiteOr(log.atmPressureBar, prev.atmPressureBar),
+        ambientTempC: finiteOr(log.ambientTempC, prev.ambientTempC),
+        trackTempC: finiteOr(log.trackTempC, prev.trackTempC),
         trackName: log.trackName,
         tyreSetCode: log.tyreSetCode,
         wheels: {
           fl: {
-            ...workbench.wheels.fl,
+            ...prev.wheels.fl,
             coldBar: round2(log.fl.coldBar),
             hotTargetBar: round2(log.fl.hotTargetBar),
             hotActualBar: round2(log.fl.hotActualBar ?? log.fl.hotTargetBar),
-            tempI: log.fl.tempI ?? workbench.wheels.fl.tempI,
-            tempM: log.fl.tempM ?? workbench.wheels.fl.tempM,
-            tempO: log.fl.tempO ?? workbench.wheels.fl.tempO,
+            tempI: log.fl.tempI ?? prev.wheels.fl.tempI,
+            tempM: log.fl.tempM ?? prev.wheels.fl.tempM,
+            tempO: log.fl.tempO ?? prev.wheels.fl.tempO,
           },
           fr: {
-            ...workbench.wheels.fr,
+            ...prev.wheels.fr,
             coldBar: round2(log.fr.coldBar),
             hotTargetBar: round2(log.fr.hotTargetBar),
             hotActualBar: round2(log.fr.hotActualBar ?? log.fr.hotTargetBar),
-            tempI: log.fr.tempI ?? workbench.wheels.fr.tempI,
-            tempM: log.fr.tempM ?? workbench.wheels.fr.tempM,
-            tempO: log.fr.tempO ?? workbench.wheels.fr.tempO,
+            tempI: log.fr.tempI ?? prev.wheels.fr.tempI,
+            tempM: log.fr.tempM ?? prev.wheels.fr.tempM,
+            tempO: log.fr.tempO ?? prev.wheels.fr.tempO,
           },
           rl: {
-            ...workbench.wheels.rl,
+            ...prev.wheels.rl,
             coldBar: round2(log.rl.coldBar),
             hotTargetBar: round2(log.rl.hotTargetBar),
             hotActualBar: round2(log.rl.hotActualBar ?? log.rl.hotTargetBar),
-            tempI: log.rl.tempI ?? workbench.wheels.rl.tempI,
-            tempM: log.rl.tempM ?? workbench.wheels.rl.tempM,
-            tempO: log.rl.tempO ?? workbench.wheels.rl.tempO,
+            tempI: log.rl.tempI ?? prev.wheels.rl.tempI,
+            tempM: log.rl.tempM ?? prev.wheels.rl.tempM,
+            tempO: log.rl.tempO ?? prev.wheels.rl.tempO,
           },
           rr: {
-            ...workbench.wheels.rr,
+            ...prev.wheels.rr,
             coldBar: round2(log.rr.coldBar),
             hotTargetBar: round2(log.rr.hotTargetBar),
             hotActualBar: round2(log.rr.hotActualBar ?? log.rr.hotTargetBar),
-            tempI: log.rr.tempI ?? workbench.wheels.rr.tempI,
-            tempM: log.rr.tempM ?? workbench.wheels.rr.tempM,
-            tempO: log.rr.tempO ?? workbench.wheels.rr.tempO,
+            tempI: log.rr.tempI ?? prev.wheels.rr.tempI,
+            tempM: log.rr.tempM ?? prev.wheels.rr.tempM,
+            tempO: log.rr.tempO ?? prev.wheels.rr.tempO,
           },
         },
-      };
-
-      const synced = await recalculateIdealState(restored);
-      setWorkbench(synced);
+      }));
       setActiveTab("ideal");
       notify(
         "success",
@@ -644,45 +892,46 @@ function PitWallShell({
         })
       );
     },
-    [presets, workbench, recalculateIdealState, notify, fmt, dict]
+    [presets, commitWithIdealRecalc, notify, fmt, dict]
   );
 
   const handlePresetsUpdated = useCallback(
     async (updatedPresets: TyrePreset[], selectPresetId?: string) => {
       setPresets(updatedPresets);
+      const curPresetId = workbenchRef.current.presetId;
       const targetId =
         selectPresetId ??
-        (updatedPresets.some((p) => p.id === workbench.presetId)
-          ? workbench.presetId
+        (updatedPresets.some((p) => p.id === curPresetId)
+          ? curPresetId
           : updatedPresets[0]?.id);
       if (targetId) {
         const target = updatedPresets.find((p) => p.id === targetId);
         if (target) {
-          const prevPreset = presets.find((p) => p.id === workbench.presetId);
+          const prevPreset = presets.find((p) => p.id === curPresetId);
           const shouldSwitchToHotToCold =
-            targetId !== workbench.presetId ||
+            targetId !== curPresetId ||
             !prevPreset ||
             Math.abs(target.hotTargetBar - prevPreset.hotTargetBar) > 0.0005;
 
-          const next: WorkbenchState = shouldSwitchToHotToCold
-            ? {
-                ...workbench,
-                presetId: target.id,
-                calcDirection: "HotToCold",
-                tempCompKFactor: target.kFactor,
-                wheels: applyPresetToWheels(workbench.wheels, target),
-              }
-            : {
-                ...workbench,
-                presetId: target.id,
-                tempCompKFactor: target.kFactor,
-              };
-          const synced = await recalculateIdealState(next);
-          setWorkbench(synced);
+          await commitWithIdealRecalc((prev) =>
+            shouldSwitchToHotToCold
+              ? {
+                  ...prev,
+                  presetId: target.id,
+                  calcDirection: "HotToCold",
+                  tempCompKFactor: target.kFactor,
+                  wheels: applyPresetToWheels(prev.wheels, target),
+                }
+              : {
+                  ...prev,
+                  presetId: target.id,
+                  tempCompKFactor: target.kFactor,
+                }
+          );
         }
       }
     },
-    [presets, workbench, recalculateIdealState]
+    [presets, commitWithIdealRecalc]
   );
 
   const handleRecordSaved = useCallback(
@@ -698,12 +947,31 @@ function PitWallShell({
       }));
       setRecordModalOpen(false);
     },
-    []
+    [setWorkbench]
   );
 
   const handleDataChanged = useCallback(() => {
     setRefreshTick((t) => t + 1);
   }, []);
+
+  const handleOpenPresetManager = useCallback(() => setPresetModalOpen(true), []);
+  const handleClosePresetManager = useCallback(() => setPresetModalOpen(false), []);
+  const handleOpenColdRecordModal = useCallback(() => {
+    setRecordInitialStage("COLD_SET");
+    setRecordModalOpen(true);
+  }, []);
+  const handleOpenHotRecordModal = useCallback(() => {
+    setRecordInitialStage("HOT_PIT_IN");
+    setRecordModalOpen(true);
+  }, []);
+  const handleCloseRecordModal = useCallback(() => setRecordModalOpen(false), []);
+  const handleOpenReportModal = useCallback(() => setReportModalOpen(true), []);
+  const handleCloseReportModal = useCallback(() => setReportModalOpen(false), []);
+  const handleSelectSetCode = useCallback(
+    (setCode: string) =>
+      setWorkbench((prev) => ({ ...prev, tyreSetCode: setCode })),
+    [setWorkbench]
+  );
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#090C10] text-slate-100 overflow-hidden">
@@ -714,12 +982,9 @@ function PitWallShell({
         atmPressureBar={workbench.atmPressureBar}
         onSelectPreset={handleSelectPreset}
         onChangeAtmPressure={handleChangeAtmPressure}
-        onOpenPresetManager={() => setPresetModalOpen(true)}
-        onOpenRecordModal={() => {
-          setRecordInitialStage("COLD_SET");
-          setRecordModalOpen(true);
-        }}
-        onOpenReportModal={() => setReportModalOpen(true)}
+        onOpenPresetManager={handleOpenPresetManager}
+        onOpenRecordModal={handleOpenColdRecordModal}
+        onOpenReportModal={handleOpenReportModal}
         onCopySetupSheet={handleCopySetupSheet}
       />
 
@@ -727,7 +992,7 @@ function PitWallShell({
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Navigation Sidebar */}
         <aside className="w-[200px] shrink-0 bg-[#0B0F15] border-r border-[#1F2937] flex flex-col justify-between gap-3 p-2 select-none overflow-y-auto">
-          <nav className="space-y-1">
+          <nav aria-label={dict.titleBar.brand} className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
@@ -736,6 +1001,7 @@ function PitWallShell({
                 <button
                   key={item.id}
                   type="button"
+                  aria-current={isActive ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
                   className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-all border ${
                     isActive
@@ -795,8 +1061,8 @@ function PitWallShell({
                   {dict.nav.sessionCard.ambTrackTemp}
                 </span>
                 <span className="font-mono tabular-nums text-cyan-300 whitespace-nowrap">
-                  {workbench.ambientTempC.toFixed(0)}° /{" "}
-                  {workbench.trackTempC.toFixed(0)}°C
+                  {formatTempInt(workbench.ambientTempC)}° /{" "}
+                  {formatTempInt(workbench.trackTempC)}°C
                 </span>
               </div>
               <div className="flex items-center justify-between gap-2">
@@ -814,70 +1080,69 @@ function PitWallShell({
 
         {/* Active Tab Viewport */}
         <main className="flex-1 min-w-0 overflow-y-auto telemetry-grid-bg p-3">
-          {activeTab === "ideal" && (
-            <IdealGasTab
-              workbench={workbench}
-              activePreset={activePreset}
-              onUpdateWorkbench={setWorkbench}
-              onImportToTrial={handleImportToTrial}
-              onNotify={notify}
-            />
-          )}
+          <ErrorBoundary key={activeTab} fallbackTitle={dict.nav.tabs[activeTab].label}>
+            {activeTab === "ideal" && (
+              <IdealGasTab
+                workbench={workbench}
+                activePreset={activePreset}
+                onUpdateWorkbench={setWorkbench}
+                onImportToTrial={handleImportToTrial}
+                onNotify={notify}
+              />
+            )}
 
-          {activeTab === "trial" && (
-            <TrialCorrectionTab
-              workbench={workbench}
-              onUpdateWorkbench={setWorkbench}
-              onApplyProportionalCold={handleApplyProportionalCold}
-              onOpenRecordHotModal={() => {
-                setRecordInitialStage("HOT_PIT_IN");
-                setRecordModalOpen(true);
-              }}
-            />
-          )}
+            {activeTab === "trial" && (
+              <TrialCorrectionTab
+                workbench={workbench}
+                onUpdateWorkbench={setWorkbench}
+                onApplyProportionalCold={handleApplyProportionalCold}
+                onOpenRecordHotModal={handleOpenHotRecordModal}
+                onNotify={notify}
+              />
+            )}
 
-          {activeTab === "temp" && (
-            <TempCompTab
-              workbench={workbench}
-              activePreset={activePreset}
-              onUpdateWorkbench={setWorkbench}
-              onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
-              onNotify={notify}
-            />
-          )}
+            {activeTab === "temp" && (
+              <TempCompTab
+                workbench={workbench}
+                activePreset={activePreset}
+                onUpdateWorkbench={setWorkbench}
+                onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
+                onNotify={notify}
+              />
+            )}
 
-          {activeTab === "omi" && (
-            <OmiThermalTab
-              workbench={workbench}
-              activePreset={activePreset}
-              onUpdateWorkbench={setWorkbench}
-            />
-          )}
+            {activeTab === "omi" && (
+              <OmiThermalTab
+                workbench={workbench}
+                activePreset={activePreset}
+                onUpdateWorkbench={setWorkbench}
+                onNotify={notify}
+              />
+            )}
 
-          {activeTab === "history" && (
-            <HistoryLogTab
-              activeSetCode={workbench.tyreSetCode}
-              activeTrackName={workbench.trackName}
-              refreshTick={refreshTick}
-              onBackfillLog={handleBackfillLog}
-              onDataChanged={handleDataChanged}
-              onNotify={notify}
-            />
-          )}
+            {activeTab === "history" && (
+              <HistoryLogTab
+                activeSetCode={workbench.tyreSetCode}
+                activeTrackName={workbench.trackName}
+                refreshTick={refreshTick}
+                onBackfillLog={handleBackfillLog}
+                onDataChanged={handleDataChanged}
+                onNotify={notify}
+              />
+            )}
 
-          {activeTab === "trend" && (
-            <TrendAnalyticsTab
-              activePreset={activePreset}
-              activeSetCode={workbench.tyreSetCode}
-              activeTrackName={workbench.trackName}
-              refreshTick={refreshTick}
-              onSelectSetCode={(setCode) =>
-                setWorkbench((prev) => ({ ...prev, tyreSetCode: setCode }))
-              }
-              onDataChanged={handleDataChanged}
-              onNotify={notify}
-            />
-          )}
+            {activeTab === "trend" && (
+              <TrendAnalyticsTab
+                activePreset={activePreset}
+                activeSetCode={workbench.tyreSetCode}
+                activeTrackName={workbench.trackName}
+                refreshTick={refreshTick}
+                onSelectSetCode={handleSelectSetCode}
+                onDataChanged={handleDataChanged}
+                onNotify={notify}
+              />
+            )}
+          </ErrorBoundary>
         </main>
       </div>
 
@@ -887,7 +1152,7 @@ function PitWallShell({
         initialStage={recordInitialStage}
         workbench={workbench}
         activePreset={activePreset}
-        onClose={() => setRecordModalOpen(false)}
+        onClose={handleCloseRecordModal}
         onSaved={handleRecordSaved}
         onNotify={notify}
       />
@@ -896,7 +1161,7 @@ function PitWallShell({
         isOpen={presetModalOpen}
         presets={presets}
         activePresetId={activePreset.id}
-        onClose={() => setPresetModalOpen(false)}
+        onClose={handleClosePresetManager}
         onPresetsUpdated={handlePresetsUpdated}
         onNotify={notify}
       />
@@ -906,16 +1171,22 @@ function PitWallShell({
         activeSetCode={workbench.tyreSetCode}
         activeTrackName={workbench.trackName}
         ambientTempC={workbench.ambientTempC}
-        onClose={() => setReportModalOpen(false)}
+        onClose={handleCloseReportModal}
         onNotify={notify}
       />
 
       {/* Toast Stack */}
       {toasts.length > 0 && (
-        <div className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none">
+        <div
+          role="region"
+          aria-live="polite"
+          aria-label="Notifications"
+          className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"
+        >
           {toasts.map((toast) => (
             <div
               key={toast.id}
+              role={toast.type === "error" ? "alert" : "status"}
               className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border shadow-xl text-xs backdrop-blur-sm ${
                 toast.type === "success"
                   ? "bg-[#0E1915]/95 border-emerald-500/50 text-emerald-200"
@@ -986,14 +1257,16 @@ export function App() {
   );
 
   return (
-    <I18nProvider locale={locale} onLocaleChange={handleLocaleChange}>
-      <PitWallShell
-        userSwitchedLocaleRef={userSwitchedLocaleRef}
-        localeRef={localeRef}
-        onSyncLocaleFromBackend={syncLocaleFromBackend}
-        registerLocaleChangeHandler={registerLocaleChangeHandler}
-      />
-    </I18nProvider>
+    <ErrorBoundary fallbackTitle="PitWall Pro">
+      <I18nProvider locale={locale} onLocaleChange={handleLocaleChange}>
+        <PitWallShell
+          userSwitchedLocaleRef={userSwitchedLocaleRef}
+          localeRef={localeRef}
+          onSyncLocaleFromBackend={syncLocaleFromBackend}
+          registerLocaleChangeHandler={registerLocaleChangeHandler}
+        />
+      </I18nProvider>
+    </ErrorBoundary>
   );
 }
 

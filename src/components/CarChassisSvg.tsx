@@ -68,7 +68,7 @@ function resolveFillGlow(
   }
 }
 
-export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
+export const CarChassisSvg: React.FC<CarChassisSvgProps> = React.memo(({
   selectedWheel,
   onSelectWheel,
   wheels,
@@ -314,16 +314,20 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
           const cy = wp.y + wp.h / 2;
 
           const wheelMeta = dict.common.wheels[wp.id];
+          const hotText = Number.isFinite(info.hotBar)
+            ? info.hotBar.toFixed(2)
+            : "--";
 
           return (
             <g
               key={wp.id}
               onClick={() => onSelectWheel(wp.id)}
-              className="cursor-pointer group"
+              className="cursor-pointer group chassis-wheel-btn"
               filter={isSelected ? "url(#amberGlow)" : "url(#statusGlow)"}
               role="button"
               tabIndex={0}
-              aria-label={`${wheelMeta.code} - ${wheelMeta.full}`}
+              aria-pressed={isSelected}
+              aria-label={`${wheelMeta.code} - ${wheelMeta.full} (${hotText} ${dict.common.units.bar})`}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
@@ -349,6 +353,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
 
               {/* Tire Carcass */}
               <rect
+                className="chassis-wheel-carcass"
                 x={wp.x}
                 y={wp.y}
                 width={wp.w}
@@ -412,7 +417,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
                 fontWeight="600"
                 fontFamily="monospace"
               >
-                {info.hotBar.toFixed(2)}
+                {hotText}
               </text>
 
               {/* Status LED */}
@@ -452,6 +457,8 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = ({
       </svg>
     </div>
   );
-};
+});
+
+CarChassisSvg.displayName = "CarChassisSvg";
 
 export default CarChassisSvg;

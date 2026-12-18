@@ -19,19 +19,29 @@ pub struct AppState {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let app_dir = app
                 .path()
                 .app_data_dir()
                 .map_err(|e| format!("无法获取应用数据目录: {e}"))?;
-            std::fs::create_dir_all(&app_dir)?;
+            std::fs::create_dir_all(&app_dir).map_err(|e| {
+                std::io::Error::other(format!(
+                    "无法创建应用数据目录 ({}): {e}",
+                    app_dir.display()
+                ))
+            })?;
 
             let db_path = app_dir.join("pitwall_telemetry.db");
             let state_path = app_dir.join("workbench_state.json");
 
-            let conn = Connection::open(&db_path)?;
+            let conn = Connection::open(&db_path).map_err(|e| {
+                std::io::Error::other(format!(
+                    "无法打开 SQLite 数据库 ({}): {e}",
+                    db_path.display()
+                ))
+            })?;
             db::init_db(&conn).map_err(std::io::Error::other)?;
 
             app.manage(AppState {
@@ -63,6 +73,10 @@ pub fn run() {
             report::preview_event_report,
             report::export_event_report_html,
         ])
-        .run(tauri::generate_context!())
-        .expect("error while running tauri application");
+        .run(tauri::generate_context!());
+
+    if let Err(err) = result {
+        eprintln!("PitWall Pro 启动失败: {err}");
+        std::process::exit(1);
+    }
 }

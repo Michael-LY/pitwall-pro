@@ -48,19 +48,25 @@ pub struct TyreSetTrendReport {
     pub avg_delta_p_bar: f64,
     pub window_hit_rate_pct: f64,
     pub slope_bar_per_c: Option<f64>,
+    #[serde(rename = "slopePer10CBar")]
     pub slope_per_10c_bar: Option<f64>,
     pub nodes: Vec<TrendNode>,
 }
 
+const HIT_WINDOW_BAR: f64 = 0.03;
+const FLOAT_EPS: f64 = 1e-9;
+
 fn mean_present_temps(w: &WheelMeasurement) -> Option<f64> {
-    let mut sum = 0.0;
-    let mut count = 0usize;
+    let mut count = 0.0_f64;
+    let mut mean = 0.0_f64;
     for v in [w.temp_i, w.temp_m, w.temp_o].into_iter().flatten() {
-        sum += v;
-        count += 1;
+        if v.is_finite() {
+            count += 1.0;
+            mean += (v - mean) / count;
+        }
     }
-    if count > 0 {
-        Some(sum / count as f64)
+    if count > 0.0 && mean.is_finite() {
+        Some(mean)
     } else {
         None
     }
@@ -73,7 +79,13 @@ fn build_wheel_point(
     let hot_actual_bar = hot_source.hot_actual_bar?;
     let cold_bar = cold_source.cold_bar;
     let hot_target_bar = hot_source.hot_target_bar;
+    if !cold_bar.is_finite() || !hot_target_bar.is_finite() || !hot_actual_bar.is_finite() {
+        return None;
+    }
     let delta_p_bar = hot_actual_bar - cold_bar;
+    if !delta_p_bar.is_finite() {
+        return None;
+    }
     let avg_tyre_temp_c = mean_present_temps(hot_source);
 
     Some(TrendWheelPoint {
@@ -92,16 +104,23 @@ fn build_avg_point(
     rr: &TrendWheelPoint,
 ) -> TrendWheelPoint {
     let corners = [fl, fr, rl, rr];
-    let cold_bar = corners.iter().map(|c| c.cold_bar).sum::<f64>() / 4.0;
-    let hot_target_bar = corners.iter().map(|c| c.hot_target_bar).sum::<f64>() / 4.0;
-    let hot_actual_bar = corners.iter().map(|c| c.hot_actual_bar).sum::<f64>() / 4.0;
-    let delta_p_bar = corners.iter().map(|c| c.delta_p_bar).sum::<f64>() / 4.0;
+    let cold_bar = corners.iter().map(|c| c.cold_bar / 4.0).sum::<f64>();
+    let hot_target_bar = corners.iter().map(|c| c.hot_target_bar / 4.0).sum::<f64>();
+    let hot_actual_bar = corners.iter().map(|c| c.hot_actual_bar / 4.0).sum::<f64>();
+    let delta_p_bar = corners.iter().map(|c| c.delta_p_bar / 4.0).sum::<f64>();
 
-    let temps: Vec<f64> = corners.iter().filter_map(|c| c.avg_tyre_temp_c).collect();
-    let avg_tyre_temp_c = if temps.is_empty() {
-        None
+    let mut t_count = 0.0_f64;
+    let mut t_mean = 0.0_f64;
+    for t in corners.iter().filter_map(|c| c.avg_tyre_temp_c) {
+        if t.is_finite() {
+            t_count += 1.0;
+            t_mean += (t - t_mean) / t_count;
+        }
+    }
+    let avg_tyre_temp_c = if t_count > 0.0 && t_mean.is_finite() {
+        Some(t_mean)
     } else {
-        Some(temps.iter().sum::<f64>() / temps.len() as f64)
+        None
     };
 
     TrendWheelPoint {
@@ -117,7 +136,7 @@ pub fn build_trend_report_from_logs(
     tyre_set_code: &str,
     logs: &[MeasurementLog],
 ) -> TyreSetTrendReport {
-    let mut pending_cold: HashMap<(String, String), &MeasurementLog> = HashMap::new();
+    let mut pending_cold: HashMap<(String, String, String), &MeasurementLog> = HashMap::new();
     let mut nodes: Vec<TrendNode> = Vec::new();
     let mut tyre_compound = String::new();
 
@@ -126,7 +145,11 @@ pub fn build_trend_report_from_logs(
             tyre_compound = log.tyre_compound.clone();
         }
 
-        let session_key = (log.log_date.clone(), log.session_name.clone());
+        let session_key = (
+            log.log_date.trim().to_string(),
+            log.track_name.trim().to_string(),
+            log.session_name.trim().to_string(),
+        );
         match log.stage {
             MeasurementStage::ColdSet => {
                 pending_cold.insert(session_key, log);
@@ -169,7 +192,19 @@ pub fn build_trend_report_from_logs(
     let avg_delta_p_bar = if nodes.is_empty() {
         0.0
     } else {
-        nodes.iter().map(|n| n.avg.delta_p_bar).sum::<f64>() / nodes.len() as f64
+        let mut count = 0.0_f64;
+        let mut mean = 0.0_f64;
+        for n in &nodes {
+            if n.avg.delta_p_bar.is_finite() {
+                count += 1.0;
+                mean += (n.avg.delta_p_bar - mean) / count;
+            }
+        }
+        if count > 0.0 && mean.is_finite() {
+            mean
+        } else {
+            0.0
+        }
     };
 
     let window_hit_rate_pct = if nodes.is_empty() {
@@ -179,7 +214,7 @@ pub fn build_trend_report_from_logs(
         let total_wheels = nodes.len() * 4;
         for n in &nodes {
             for w in [&n.fl, &n.fr, &n.rl, &n.rr] {
-                if (w.hot_actual_bar - w.hot_target_bar).abs() <= 0.03 {
+                if (w.hot_actual_bar - w.hot_target_bar).abs() <= HIT_WINDOW_BAR + FLOAT_EPS {
                     hits += 1;
                 }
             }
@@ -187,33 +222,42 @@ pub fn build_trend_report_from_logs(
         (hits as f64 / total_wheels as f64) * 100.0
     };
 
-    let (slope_bar_per_c, slope_per_10c_bar) = if nodes.len() >= 2 {
-        let n = nodes.len() as f64;
-        let mean_x = nodes.iter().map(|node| node.ambient_temp_c).sum::<f64>() / n;
-        let mean_y = nodes.iter().map(|node| node.avg.delta_p_bar).sum::<f64>() / n;
-        let sxx: f64 = nodes
-            .iter()
-            .map(|node| {
-                let dx = node.ambient_temp_c - mean_x;
-                dx * dx
-            })
-            .sum();
-        if sxx > 1e-9 {
-            let sxy: f64 = nodes
-                .iter()
-                .map(|node| {
-                    let dx = node.ambient_temp_c - mean_x;
-                    let dy = node.avg.delta_p_bar - mean_y;
-                    dx * dy
-                })
-                .sum();
+    // Welford online covariance avoids overflow and improves numerical stability on shifted X values
+    let (slope_bar_per_c, slope_per_10c_bar) = {
+        let mut count = 0usize;
+        let mut mean_x = 0.0_f64;
+        let mut mean_y = 0.0_f64;
+        let mut sxx = 0.0_f64;
+        let mut sxy = 0.0_f64;
+
+        for node in &nodes {
+            let x = node.ambient_temp_c;
+            let y = node.avg.delta_p_bar;
+            if !x.is_finite() || !y.is_finite() {
+                continue;
+            }
+            count += 1;
+            let n = count as f64;
+            let dx = x - mean_x;
+            mean_x += dx / n;
+            let dy = y - mean_y;
+            mean_y += dy / n;
+            let dx2 = x - mean_x;
+            sxx += dx * dx2;
+            sxy += dx * (y - mean_y);
+        }
+
+        if count >= 2 && sxx.is_finite() && sxx > 1e-9 && sxy.is_finite() {
             let slope = sxy / sxx;
-            (Some(slope), Some(slope * 10.0))
+            let slope_10c = slope * 10.0;
+            if slope.is_finite() && slope_10c.is_finite() {
+                (Some(slope), Some(slope_10c))
+            } else {
+                (None, None)
+            }
         } else {
             (None, None)
         }
-    } else {
-        (None, None)
     };
 
     TyreSetTrendReport {
@@ -321,13 +365,6 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
     if existing_hot_count >= 2 {
         return Ok(0);
     }
-
-    // Clear partial/empty records (< 2 HOT_PIT_IN) so repeated clicks produce a clean 6-cycle series
-    conn.execute(
-        "DELETE FROM measurement_logs WHERE tyre_set_code = ?1",
-        params![code],
-    )
-    .map_err(|e| format!("清理不完整演示日志失败: {e}"))?;
 
     let compound = "Pirelli P Zero DHF (GT3 光头胎)".to_string();
     let track = "上海国际赛车场".to_string();
@@ -478,12 +515,38 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
         },
     ];
 
-    let count = demo_logs.len();
-    for log in demo_logs {
-        save_measurement_log_db(conn, log)?;
-    }
+    // Clear partial/empty records (< 2 HOT_PIT_IN) atomically via SAVEPOINT
+    let sp_name = "seed_demo_trend_logs_sp";
+    conn.execute_batch(&format!("SAVEPOINT {sp_name};"))
+        .map_err(|e| format!("开启演示日志保存点失败: {e}"))?;
 
-    Ok(count)
+    let result = (|| -> Result<usize, String> {
+        conn.execute(
+            "DELETE FROM measurement_logs WHERE tyre_set_code = ?1",
+            params![code],
+        )
+        .map_err(|e| format!("清理不完整演示日志失败: {e}"))?;
+
+        let count = demo_logs.len();
+        for log in demo_logs {
+            save_measurement_log_db(conn, log)?;
+        }
+        Ok(count)
+    })();
+
+    match result {
+        Ok(count) => {
+            conn.execute_batch(&format!("RELEASE SAVEPOINT {sp_name};"))
+                .map_err(|e| format!("提交演示日志保存点失败: {e}"))?;
+            Ok(count)
+        }
+        Err(err) => {
+            let _ = conn.execute_batch(&format!(
+                "ROLLBACK TO SAVEPOINT {sp_name}; RELEASE SAVEPOINT {sp_name};"
+            ));
+            Err(err)
+        }
+    }
 }
 
 #[tauri::command]
@@ -620,5 +683,167 @@ mod tests {
         // Second call should not duplicate when >=2 HOT_PIT_IN logs already exist
         let second = seed_demo_trend_logs_db(&conn, "Set #Demo").expect("idempotent skip");
         assert_eq!(second, 0);
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn make_hot_log(
+        id: i64,
+        date: &str,
+        time: &str,
+        track: &str,
+        session: &str,
+        amb: f64,
+        cold: f64,
+        hot: f64,
+        target: f64,
+        temps: (Option<f64>, Option<f64>, Option<f64>),
+    ) -> MeasurementLog {
+        let w = WheelMeasurement {
+            cold_bar: cold,
+            hot_target_bar: target,
+            hot_actual_bar: Some(hot),
+            temp_i: temps.0,
+            temp_m: temps.1,
+            temp_o: temps.2,
+        };
+        MeasurementLog {
+            id,
+            log_date: date.to_string(),
+            log_time: time.to_string(),
+            track_name: track.to_string(),
+            session_name: session.to_string(),
+            stage: MeasurementStage::HotPitIn,
+            tyre_set_code: "Set #Edge".to_string(),
+            tyre_compound: "Test".to_string(),
+            ambient_temp_c: amb,
+            track_temp_c: amb + 10.0,
+            atm_pressure_bar: 1.013,
+            fl: w.clone(),
+            fr: w.clone(),
+            rl: w.clone(),
+            rr: w,
+            notes: String::new(),
+        }
+    }
+
+    #[test]
+    fn test_trend_report_serde_uses_uppercase_10c_key() {
+        let logs = vec![
+            make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 20.0, 1.45, 1.85, 1.85, (None, None, None)),
+            make_hot_log(2, "2026-06-01", "11:00", "T", "S2", 30.0, 1.35, 1.85, 1.85, (None, None, None)),
+        ];
+        let report = build_trend_report_from_logs("Set #Json", &logs);
+        let json = serde_json::to_value(&report).expect("serialize trend report");
+        assert!(json.get("slopePer10CBar").is_some(), "expected slopePer10CBar key");
+        assert!(json.get("slopePer10cBar").is_none(), "unexpected lowercase slopePer10cBar key");
+        assert!((json["slopePer10CBar"].as_f64().unwrap() - 0.10).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_trend_report_degenerate_datasets_and_numerical_edge_cases() {
+        // Empty logs
+        let empty = build_trend_report_from_logs("Set #Empty", &[]);
+        assert_eq!(empty.total_heat_cycles, 0);
+        assert_eq!(empty.avg_delta_p_bar, 0.0);
+        assert_eq!(empty.window_hit_rate_pct, 0.0);
+        assert!(empty.slope_bar_per_c.is_none());
+        assert!(empty.slope_per_10c_bar.is_none());
+
+        // Single point -> no OLS slope
+        let single = build_trend_report_from_logs(
+            "Set #1",
+            &[make_hot_log(1, "2026-06-01", "09:00", "T", "FP1", 20.0, 1.45, 1.88, 1.85, (Some(90.0), None, Some(80.0)))],
+        );
+        assert_eq!(single.total_heat_cycles, 1);
+        assert!(single.slope_bar_per_c.is_none());
+        // Exact +0.03 bar edge (1.88 - 1.85 = 0.030000000000000027 in IEEE 754) MUST count as hit
+        assert!((single.window_hit_rate_pct - 100.0).abs() < 1e-9);
+        assert!((single.nodes[0].avg.avg_tyre_temp_c.unwrap() - 85.0).abs() < 1e-9);
+
+        // Constant X & identical points -> no slope (avoid div-by-zero)
+        let const_x = build_trend_report_from_logs(
+            "Set #ConstX",
+            &[
+                make_hot_log(1, "2026-06-01", "09:00", "T", "FP1", 22.0, 1.45, 1.85, 1.85, (None, None, None)),
+                make_hot_log(2, "2026-06-01", "10:00", "T", "FP2", 22.0, 1.40, 1.85, 1.85, (None, None, None)),
+            ],
+        );
+        assert!(const_x.slope_bar_per_c.is_none());
+
+        // Near-constant X (dx = 1e-5 => sxx <= 1e-9) -> rejected cleanly
+        let tiny_dx = build_trend_report_from_logs(
+            "Set #TinyDx",
+            &[
+                make_hot_log(1, "2026-06-01", "09:00", "T", "FP1", 20.0, 1.45, 1.85, 1.85, (None, None, None)),
+                make_hot_log(2, "2026-06-01", "10:00", "T", "FP2", 20.0 + 1e-5, 1.44, 1.85, 1.85, (None, None, None)),
+            ],
+        );
+        assert!(tiny_dx.slope_bar_per_c.is_none());
+
+        // Shifted X values (numerical cancellation test): exact slope 0.01 bar/°C
+        let shifted = build_trend_report_from_logs(
+            "Set #Shift",
+            &[
+                make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 1e9, 1.45, 1.85, 1.85, (None, None, None)),
+                make_hot_log(2, "2026-06-01", "10:00", "T", "S2", 1e9 + 1.0, 1.44, 1.85, 1.85, (None, None, None)),
+                make_hot_log(3, "2026-06-01", "11:00", "T", "S3", 1e9 + 2.0, 1.43, 1.85, 1.85, (None, None, None)),
+            ],
+        );
+        assert!((shifted.slope_bar_per_c.unwrap() - 0.01).abs() < 1e-9);
+
+        // NaN/Inf corrupt records skipped or excluded from mean & slope
+        let corrupt = vec![
+            make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 20.0, f64::NAN, 1.85, 1.85, (None, None, None)),
+            make_hot_log(2, "2026-06-01", "10:00", "T", "S2", f64::INFINITY, 1.40, 1.85, 1.85, (Some(f64::NAN), Some(90.0), None)),
+            make_hot_log(3, "2026-06-01", "11:00", "T", "S3", 20.0, 1.45, 1.85, 1.85, (Some(f64::INFINITY), Some(80.0), Some(84.0))),
+            make_hot_log(4, "2026-06-01", "12:00", "T", "S4", 30.0, 1.35, 1.85, 1.85, (None, None, None)),
+        ];
+        let cleaned = build_trend_report_from_logs("Set #Corrupt", &corrupt);
+        // Row 1 dropped due to NaN cold_bar; rows 2-4 kept, row 2 excluded from OLS due to Inf ambient temp
+        assert_eq!(cleaned.total_heat_cycles, 3);
+        assert!((cleaned.nodes[0].avg.avg_tyre_temp_c.unwrap() - 90.0).abs() < 1e-9);
+        assert!((cleaned.nodes[1].avg.avg_tyre_temp_c.unwrap() - 82.0).abs() < 1e-9);
+        assert!((cleaned.slope_bar_per_c.unwrap() - 0.01).abs() < 1e-9);
+
+        // Extreme outlier produces finite negative/positive OLS slope without NaN/Inf
+        let outlier = build_trend_report_from_logs(
+            "Set #Outlier",
+            &[
+                make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 20.0, 1.45, 1.85, 1.85, (None, None, None)),
+                make_hot_log(2, "2026-06-01", "10:00", "T", "S2", 25.0, 1.40, 1.85, 1.85, (None, None, None)),
+                make_hot_log(3, "2026-06-01", "11:00", "T", "S3", 1000.0, 1.35, 1.85, 1.85, (None, None, None)),
+            ],
+        );
+        assert!(outlier.slope_bar_per_c.unwrap().is_finite());
+
+        // Cross-track same-date same-session COLD_SET must not pair across tracks, and PostBleed is ignored
+        let mut cross_cold = make_hot_log(1, "2026-06-01", "09:00", "TrackA", "FP1", 20.0, 1.11, 1.85, 1.85, (None, None, None));
+        cross_cold.stage = MeasurementStage::ColdSet;
+        cross_cold.fl.hot_actual_bar = None;
+        let cross_hot = make_hot_log(2, "2026-06-01", "09:40", "TrackB", "FP1", 20.0, 1.48, 1.85, 1.85, (None, None, None));
+        let mut post_bleed = make_hot_log(3, "2026-06-01", "09:45", "TrackB", "FP1", 20.0, 1.48, 1.80, 1.85, (None, None, None));
+        post_bleed.stage = MeasurementStage::PostBleed;
+        let cross_report = build_trend_report_from_logs("Set #Cross", &[cross_cold, cross_hot, post_bleed]);
+        assert_eq!(cross_report.total_heat_cycles, 1);
+        assert!((cross_report.nodes[0].fl.cold_bar - 1.48).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_trend_report_db_filters_and_demo_hit_rate_exact() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        assert!(get_tyre_set_trend_report_db(&conn, "   ", None).is_err());
+
+        seed_demo_trend_logs_db(&conn, "Set #Demo2").expect("seed demo");
+        // Verify HC #2 FL (1.88 vs target 1.85) now counts as a hit => 22/24 = 91.666...%
+        let full = get_tyre_set_trend_report_db(&conn, "Set #Demo2", None).expect("trend");
+        assert!((full.window_hit_rate_pct - (22.0 / 24.0 * 100.0)).abs() < 1e-9);
+
+        // Non-matching track returns empty report while falling back to tyre_sets compound
+        let filtered =
+            get_tyre_set_trend_report_db(&conn, "Set #Demo2", Some("不存在的赛道")).expect("filtered");
+        assert_eq!(filtered.total_heat_cycles, 0);
+        assert_eq!(filtered.tyre_compound, "Pirelli P Zero DHF (GT3 光头胎)");
     }
 }

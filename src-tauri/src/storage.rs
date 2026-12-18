@@ -1,11 +1,127 @@
-use std::fs;
+use std::fs::{self, OpenOptions};
+use std::io::{self, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::Duration;
 
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
 use crate::physics::{CalcDirection, FourWheelValues, WheelId};
 use crate::AppState;
+
+static TMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
+const MAX_CORRUPT_BACKUP_BYTES: usize = 10 * 1024 * 1024;
+const MIN_TEMP_C: f64 = -273.15;
+const MAX_TEMP_C: f64 = 500.0;
+const MIN_ATM_BAR: f64 = 0.1;
+const MAX_ATM_BAR: f64 = 3.0;
+const MAX_TYRE_PRESSURE_BAR: f64 = 20.0;
+const MAX_K_FACTOR: f64 = 1.0;
+
+pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
+    if path.as_os_str().is_empty() {
+        return Err("目标文件路径不能为空".to_string());
+    }
+    if path.to_string_lossy().contains('\0') {
+        return Err("目标文件路径包含非法空字符".to_string());
+    }
+    if path.is_dir() {
+        return Err(format!("目标路径是目录，无法写入: {}", path.display()));
+    }
+
+    let parent = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p,
+        _ => Path::new("."),
+    };
+    if parent != Path::new(".") {
+        fs::create_dir_all(parent).map_err(|e| format!("创建目标目录失败: {e}"))?;
+    }
+
+    let base_name = path
+        .file_name()
+        .map(|n| n.to_string_lossy())
+        .unwrap_or_else(|| "tmp".into());
+
+    let mut tmp_path = None;
+    let mut file = None;
+    for _ in 0..16 {
+        let seq = TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+        let candidate = parent.join(format!(".{base_name}.{}.{}.tmp", std::process::id(), seq));
+        match OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&candidate)
+        {
+            Ok(f) => {
+                tmp_path = Some(candidate);
+                file = Some(f);
+                break;
+            }
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+            Err(e) => return Err(format!("创建临时文件失败: {e}")),
+        }
+    }
+
+    let (Some(tmp_path), Some(mut file)) = (tmp_path, file) else {
+        return Err("无法创建唯一的临时文件".to_string());
+    };
+
+    let write_res = file
+        .write_all(bytes)
+        .and_then(|()| file.sync_all());
+    drop(file);
+
+    if let Err(e) = write_res {
+        let _ = fs::remove_file(&tmp_path);
+        return Err(format!("写入临时文件失败: {e}"));
+    }
+
+    let mut last_err = None;
+    let max_attempts = if cfg!(windows) { 4 } else { 1 };
+    for attempt in 0..max_attempts {
+        match fs::rename(&tmp_path, path) {
+            Ok(()) => return Ok(()),
+            Err(e) => {
+                let retryable = cfg!(windows)
+                    && e.kind() == io::ErrorKind::PermissionDenied
+                    && attempt + 1 < max_attempts;
+                last_err = Some(e);
+                if retryable {
+                    std::thread::sleep(Duration::from_millis(15));
+                } else {
+                    break;
+                }
+            }
+        }
+    }
+
+    let _ = fs::remove_file(&tmp_path);
+    Err(format!(
+        "原子替换目标文件失败: {}",
+        last_err
+            .map(|e| e.to_string())
+            .unwrap_or_else(|| "unknown error".to_string())
+    ))
+}
+
+fn preserve_corrupt_backup(path: &Path, bytes: &[u8], reason: &str) {
+    eprintln!("工作台状态文件异常 ({}): {reason}", path.display());
+    if bytes.is_empty() || bytes.len() > MAX_CORRUPT_BACKUP_BYTES {
+        return;
+    }
+    let Some(file_name) = path.file_name() else {
+        return;
+    };
+    let backup_name = format!("{}.corrupt", file_name.to_string_lossy());
+    let backup_path = match path.parent() {
+        Some(p) if !p.as_os_str().is_empty() => p.join(backup_name),
+        _ => Path::new(&backup_name).to_path_buf(),
+    };
+    if let Err(e) = atomic_write_bytes(&backup_path, bytes) {
+        eprintln!("备份异常状态文件失败 ({}): {e}", backup_path.display());
+    }
+}
 
 fn default_wheel_hot_temp_c() -> f64 {
     85.0
@@ -16,7 +132,7 @@ fn default_wheel_k_factor() -> f64 {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct WheelWorkbenchState {
     pub cold_bar: f64,
     pub hot_target_bar: f64,
@@ -52,7 +168,7 @@ fn default_locale() -> String {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
+#[serde(rename_all = "camelCase", default)]
 pub struct WorkbenchState {
     #[serde(default = "default_locale")]
     pub locale: String,
@@ -106,46 +222,245 @@ pub struct DbInfo {
     pub state_path: String,
 }
 
+fn validate_temp(label: &str, v: f64) -> Result<(), String> {
+    if !v.is_finite() {
+        return Err(format!("{label} 包含无效浮点数"));
+    }
+    if !(MIN_TEMP_C..=MAX_TEMP_C).contains(&v) {
+        return Err(format!(
+            "{label} 超出合理温度范围 ({MIN_TEMP_C} ~ {MAX_TEMP_C} °C)"
+        ));
+    }
+    Ok(())
+}
+
+fn validate_wheel_state(label: &str, w: &WheelWorkbenchState) -> Result<(), String> {
+    for (name, val) in [
+        ("冷胎压", w.cold_bar),
+        ("目标热胎压", w.hot_target_bar),
+        ("预测热胎压", w.hot_predicted_bar),
+        ("实际热胎压", w.hot_actual_bar),
+    ] {
+        if !val.is_finite() {
+            return Err(format!("{label} {name} 包含无效浮点数"));
+        }
+        if !(0.0..=MAX_TYRE_PRESSURE_BAR).contains(&val) {
+            return Err(format!(
+                "{label} {name} 超出合理范围 (0 ~ {MAX_TYRE_PRESSURE_BAR} bar)"
+            ));
+        }
+    }
+    validate_temp(&format!("{label} 内温"), w.temp_i)?;
+    validate_temp(&format!("{label} 中温"), w.temp_m)?;
+    validate_temp(&format!("{label} 外温"), w.temp_o)?;
+    validate_temp(&format!("{label} 热胎温"), w.hot_temp_c)?;
+    if !w.k_factor.is_finite() || !(0.0..=MAX_K_FACTOR).contains(&w.k_factor) {
+        return Err(format!(
+            "{label} 温度补偿系数 K 必须在 0 ~ {MAX_K_FACTOR} 之间"
+        ));
+    }
+    Ok(())
+}
+
+pub fn validate_workbench_state(state: &WorkbenchState) -> Result<(), String> {
+    if !state.atm_pressure_bar.is_finite()
+        || !(MIN_ATM_BAR..=MAX_ATM_BAR).contains(&state.atm_pressure_bar)
+    {
+        return Err(format!(
+            "当地大气压必须为有效数值且位于 {MIN_ATM_BAR} ~ {MAX_ATM_BAR} bar 之间"
+        ));
+    }
+    validate_temp("环境温度", state.ambient_temp_c)?;
+    validate_temp("赛道温度", state.track_temp_c)?;
+    validate_temp("基准环境温度", state.base_ambient_temp_c)?;
+    validate_temp("目标环境温度", state.target_ambient_temp_c)?;
+    validate_temp("冷胎温度", state.cold_temp_c)?;
+    validate_temp("热胎温度", state.hot_temp_c)?;
+    if !state.temp_comp_k_factor.is_finite()
+        || !(0.0..=MAX_K_FACTOR).contains(&state.temp_comp_k_factor)
+    {
+        return Err(format!(
+            "温度补偿系数 K 必须在 0 ~ {MAX_K_FACTOR} 之间"
+        ));
+    }
+    validate_wheel_state("FL", &state.wheels.fl)?;
+    validate_wheel_state("FR", &state.wheels.fr)?;
+    validate_wheel_state("RL", &state.wheels.rl)?;
+    validate_wheel_state("RR", &state.wheels.rr)?;
+    Ok(())
+}
+
+fn sanitize_wheel_state(w: &mut WheelWorkbenchState, fallback_hot_temp: f64, fallback_k: f64) {
+    let def = WheelWorkbenchState::default();
+    if !w.cold_bar.is_finite() || w.cold_bar <= 0.0 || w.cold_bar > MAX_TYRE_PRESSURE_BAR {
+        w.cold_bar = def.cold_bar;
+    }
+    if !w.hot_target_bar.is_finite()
+        || w.hot_target_bar <= 0.0
+        || w.hot_target_bar > MAX_TYRE_PRESSURE_BAR
+    {
+        w.hot_target_bar = def.hot_target_bar;
+    }
+    if !w.hot_predicted_bar.is_finite()
+        || w.hot_predicted_bar < 0.0
+        || w.hot_predicted_bar > MAX_TYRE_PRESSURE_BAR
+    {
+        w.hot_predicted_bar = def.hot_predicted_bar;
+    }
+    if !w.hot_actual_bar.is_finite()
+        || w.hot_actual_bar < 0.0
+        || w.hot_actual_bar > MAX_TYRE_PRESSURE_BAR
+    {
+        w.hot_actual_bar = def.hot_actual_bar;
+    }
+    for (temp, default_val) in [
+        (&mut w.temp_i, def.temp_i),
+        (&mut w.temp_m, def.temp_m),
+        (&mut w.temp_o, def.temp_o),
+    ] {
+        if !temp.is_finite() || !(MIN_TEMP_C..=MAX_TEMP_C).contains(temp) {
+            *temp = default_val;
+        }
+    }
+    if !w.hot_temp_c.is_finite() || !(MIN_TEMP_C..=MAX_TEMP_C).contains(&w.hot_temp_c) {
+        w.hot_temp_c = fallback_hot_temp;
+    }
+    if !w.k_factor.is_finite() || !(0.0..=MAX_K_FACTOR).contains(&w.k_factor) {
+        w.k_factor = fallback_k;
+    }
+}
+
+fn sanitize_loaded_state(state: &mut WorkbenchState) {
+    let def = WorkbenchState::default();
+    if state.locale.trim().is_empty() {
+        state.locale = def.locale;
+    }
+    if !state.atm_pressure_bar.is_finite()
+        || !(MIN_ATM_BAR..=MAX_ATM_BAR).contains(&state.atm_pressure_bar)
+    {
+        state.atm_pressure_bar = def.atm_pressure_bar;
+    }
+    for (temp, default_val) in [
+        (&mut state.ambient_temp_c, def.ambient_temp_c),
+        (&mut state.track_temp_c, def.track_temp_c),
+        (&mut state.base_ambient_temp_c, def.base_ambient_temp_c),
+        (&mut state.target_ambient_temp_c, def.target_ambient_temp_c),
+        (&mut state.cold_temp_c, def.cold_temp_c),
+        (&mut state.hot_temp_c, def.hot_temp_c),
+    ] {
+        if !temp.is_finite() || !(MIN_TEMP_C..=MAX_TEMP_C).contains(temp) {
+            *temp = default_val;
+        }
+    }
+    if !state.temp_comp_k_factor.is_finite()
+        || !(0.0..=MAX_K_FACTOR).contains(&state.temp_comp_k_factor)
+    {
+        state.temp_comp_k_factor = def.temp_comp_k_factor;
+    }
+    sanitize_wheel_state(&mut state.wheels.fl, state.hot_temp_c, state.temp_comp_k_factor);
+    sanitize_wheel_state(&mut state.wheels.fr, state.hot_temp_c, state.temp_comp_k_factor);
+    sanitize_wheel_state(&mut state.wheels.rl, state.hot_temp_c, state.temp_comp_k_factor);
+    sanitize_wheel_state(&mut state.wheels.rr, state.hot_temp_c, state.temp_comp_k_factor);
+}
+
+fn strip_null_object_keys(map: &mut serde_json::Map<String, serde_json::Value>) {
+    map.retain(|_, v| !v.is_null());
+}
+
 pub fn load_state_from_path(path: &Path) -> WorkbenchState {
-    let Ok(contents) = fs::read_to_string(path) else {
-        return WorkbenchState::default();
-    };
-    let Ok(mut value) = serde_json::from_str::<serde_json::Value>(&contents) else {
-        return WorkbenchState::default();
+    let bytes = match fs::read(path) {
+        Ok(b) => b,
+        Err(e) if e.kind() == io::ErrorKind::NotFound => return WorkbenchState::default(),
+        Err(e) => {
+            eprintln!("读取工作台状态文件失败 ({}): {e}", path.display());
+            return WorkbenchState::default();
+        }
     };
 
-    let top_hot_temp_c = value
+    if bytes.iter().all(|b| b.is_ascii_whitespace()) {
+        return WorkbenchState::default();
+    }
+
+    let raw_str = match std::str::from_utf8(&bytes) {
+        Ok(s) => s,
+        Err(e) => {
+            preserve_corrupt_backup(path, &bytes, &format!("无效 UTF-8: {e}"));
+            return WorkbenchState::default();
+        }
+    };
+    let contents = raw_str.strip_prefix('\u{FEFF}').unwrap_or(raw_str);
+
+    let mut value = match serde_json::from_str::<serde_json::Value>(contents) {
+        Ok(v) => v,
+        Err(e) => {
+            preserve_corrupt_backup(path, &bytes, &format!("JSON 解析失败: {e}"));
+            return WorkbenchState::default();
+        }
+    };
+
+    let Some(root_obj) = value.as_object_mut() else {
+        preserve_corrupt_backup(path, &bytes, "根节点不是 JSON 对象");
+        return WorkbenchState::default();
+    };
+    strip_null_object_keys(root_obj);
+
+    let top_hot_temp_c = root_obj
         .get("hotTempC")
         .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite() && (MIN_TEMP_C..=MAX_TEMP_C).contains(v))
         .unwrap_or_else(default_wheel_hot_temp_c);
-    let top_k_factor = value
+    let top_k_factor = root_obj
         .get("tempCompKFactor")
         .and_then(|v| v.as_f64())
+        .filter(|v| v.is_finite() && (0.0..=MAX_K_FACTOR).contains(v))
         .unwrap_or_else(default_wheel_k_factor);
 
-    if let Some(wheels) = value.get_mut("wheels").and_then(|w| w.as_object_mut()) {
-        for key in ["fl", "fr", "rl", "rr"] {
-            if let Some(wheel) = wheels.get_mut(key).and_then(|w| w.as_object_mut()) {
-                if matches!(wheel.get("hotTempC"), None | Some(serde_json::Value::Null)) {
-                    wheel.insert("hotTempC".to_string(), serde_json::json!(top_hot_temp_c));
+    if let Some(wheels_val) = root_obj.get_mut("wheels") {
+        if let Some(wheels) = wheels_val.as_object_mut() {
+            let default_wheel_val =
+                serde_json::to_value(WheelWorkbenchState::default()).unwrap_or_default();
+            for key in ["fl", "fr", "rl", "rr"] {
+                if !matches!(wheels.get(key), Some(serde_json::Value::Object(_))) {
+                    let mut fallback_wheel = default_wheel_val.clone();
+                    if let Some(obj) = fallback_wheel.as_object_mut() {
+                        obj.insert("hotTempC".to_string(), serde_json::json!(top_hot_temp_c));
+                        obj.insert("kFactor".to_string(), serde_json::json!(top_k_factor));
+                    }
+                    wheels.insert(key.to_string(), fallback_wheel);
+                    continue;
                 }
-                if matches!(wheel.get("kFactor"), None | Some(serde_json::Value::Null)) {
-                    wheel.insert("kFactor".to_string(), serde_json::json!(top_k_factor));
+                if let Some(wheel) = wheels.get_mut(key).and_then(|w| w.as_object_mut()) {
+                    strip_null_object_keys(wheel);
+                    if !wheel.contains_key("hotTempC") {
+                        wheel.insert("hotTempC".to_string(), serde_json::json!(top_hot_temp_c));
+                    }
+                    if !wheel.contains_key("kFactor") {
+                        wheel.insert("kFactor".to_string(), serde_json::json!(top_k_factor));
+                    }
                 }
             }
+        } else {
+            root_obj.remove("wheels");
         }
     }
 
-    serde_json::from_value::<WorkbenchState>(value).unwrap_or_default()
+    match serde_json::from_value::<WorkbenchState>(value) {
+        Ok(mut state) => {
+            sanitize_loaded_state(&mut state);
+            state
+        }
+        Err(e) => {
+            preserve_corrupt_backup(path, &bytes, &format!("反序列化工作台状态失败: {e}"));
+            WorkbenchState::default()
+        }
+    }
 }
 
 pub fn save_state_to_path(path: &Path, state: &WorkbenchState) -> Result<(), String> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent).map_err(|e| format!("创建状态目录失败: {e}"))?;
-    }
+    validate_workbench_state(state)?;
     let json =
         serde_json::to_string_pretty(state).map_err(|e| format!("序列化工作台状态失败: {e}"))?;
-    fs::write(path, json).map_err(|e| format!("写入工作台状态文件失败: {e}"))
+    atomic_write_bytes(path, json.as_bytes())
 }
 
 #[tauri::command]
@@ -335,5 +650,210 @@ mod tests {
         assert!((loaded.wheels.rr.k_factor - 0.0070).abs() < 1e-9);
 
         let _ = fs::remove_dir_all(&temp_dir);
+    }
+
+    struct TempDirGuard(std::path::PathBuf);
+
+    impl TempDirGuard {
+        fn new(prefix: &str) -> Self {
+            let seq = TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
+            let dir = std::env::temp_dir().join(format!(
+                "{prefix}_{}_{}",
+                std::process::id(),
+                seq
+            ));
+            let _ = fs::remove_dir_all(&dir);
+            fs::create_dir_all(&dir).expect("create isolated temp dir");
+            Self(dir)
+        }
+    }
+
+    impl Drop for TempDirGuard {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[test]
+    fn test_atomic_write_overwrites_nested_dir_and_cleans_tmp() {
+        let dir = TempDirGuard::new("pitwall_atomic_write");
+        let nested_file = dir.0.join("a").join("b").join("workbench_state.json");
+
+        let s1 = WorkbenchState {
+            track_name: "Spa-Francorchamps".to_string(),
+            ..WorkbenchState::default()
+        };
+        save_state_to_path(&nested_file, &s1).expect("initial save");
+
+        let s2 = WorkbenchState {
+            track_name: "Suzuka".to_string(),
+            atm_pressure_bar: 1.005,
+            ..WorkbenchState::default()
+        };
+        save_state_to_path(&nested_file, &s2).expect("overwrite save");
+        assert_eq!(load_state_from_path(&nested_file), s2);
+
+        let entries: Vec<String> = fs::read_dir(nested_file.parent().unwrap())
+            .expect("read dir")
+            .filter_map(|e| e.ok().map(|x| x.file_name().to_string_lossy().into_owned()))
+            .collect();
+        assert_eq!(entries, vec!["workbench_state.json".to_string()]);
+
+        assert!(atomic_write_bytes(Path::new(""), b"x").is_err());
+        assert!(atomic_write_bytes(Path::new("bad\0name.json"), b"x").is_err());
+        assert!(atomic_write_bytes(&dir.0, b"x").is_err());
+    }
+
+    #[test]
+    fn test_load_empty_whitespace_and_utf8_bom_json() {
+        let dir = TempDirGuard::new("pitwall_bom_empty");
+        let state_file = dir.0.join("workbench_state.json");
+        let backup_file = dir.0.join("workbench_state.json.corrupt");
+
+        fs::write(&state_file, "").expect("write empty");
+        assert_eq!(load_state_from_path(&state_file), WorkbenchState::default());
+        assert!(!backup_file.exists());
+
+        fs::write(&state_file, "  \r\n\t ").expect("write whitespace");
+        assert_eq!(load_state_from_path(&state_file), WorkbenchState::default());
+        assert!(!backup_file.exists());
+
+        let expected = WorkbenchState {
+            locale: "de-DE".to_string(),
+            track_name: "Nürburgring".to_string(),
+            ..WorkbenchState::default()
+        };
+        let bom_json = format!("\u{FEFF}{}", serde_json::to_string(&expected).unwrap());
+        fs::write(&state_file, bom_json.as_bytes()).expect("write bom json");
+        assert_eq!(load_state_from_path(&state_file), expected);
+        assert!(!backup_file.exists());
+    }
+
+    #[test]
+    fn test_load_corrupt_truncated_non_object_and_invalid_utf8_preserves_backup() {
+        let dir = TempDirGuard::new("pitwall_corrupt_backup");
+        let state_file = dir.0.join("workbench_state.json");
+        let backup_file = dir.0.join("workbench_state.json.corrupt");
+
+        let cases: &[&[u8]] = &[
+            br#"{"locale": "en-US""#,
+            b"[1, 2, 3]",
+            &[0xFF, 0xFE, 0xFD, 0x80],
+            br#"{"atmPressureBar": "not-a-number"}"#,
+        ];
+
+        for payload in cases {
+            let _ = fs::remove_file(&backup_file);
+            fs::write(&state_file, payload).expect("write corrupt payload");
+            assert_eq!(load_state_from_path(&state_file), WorkbenchState::default());
+            assert_eq!(
+                fs::read(&backup_file).expect("backup should be preserved"),
+                *payload
+            );
+        }
+    }
+
+    #[test]
+    fn test_partial_and_null_schema_backward_compatibility() {
+        let dir = TempDirGuard::new("pitwall_partial_schema");
+        let state_file = dir.0.join("workbench_state.json");
+
+        // Minimal partial schema
+        fs::write(
+            &state_file,
+            r#"{"locale": "ja-JP", "atmPressureBar": 0.985}"#,
+        )
+        .unwrap();
+        let minimal = load_state_from_path(&state_file);
+        assert_eq!(minimal.locale, "ja-JP");
+        assert!((minimal.atm_pressure_bar - 0.985).abs() < 1e-9);
+        assert_eq!(minimal.preset_id, WorkbenchState::default().preset_id);
+
+        // Partial wheels + null fields + legacy migration
+        fs::write(
+            &state_file,
+            r#"{
+                "locale": null,
+                "hotTempC": 91.5,
+                "tempCompKFactor": 0.008,
+                "wheels": {
+                    "fl": { "coldBar": 1.52, "hotTempC": null, "kFactor": null }
+                }
+            }"#,
+        )
+        .unwrap();
+        let partial_wheels = load_state_from_path(&state_file);
+        assert_eq!(partial_wheels.locale, "zh-CN");
+        assert!((partial_wheels.wheels.fl.cold_bar - 1.52).abs() < 1e-9);
+        assert!((partial_wheels.wheels.fl.hot_temp_c - 91.5).abs() < 1e-9);
+        assert!((partial_wheels.wheels.fl.k_factor - 0.008).abs() < 1e-9);
+        assert!((partial_wheels.wheels.rr.hot_temp_c - 91.5).abs() < 1e-9);
+        assert!((partial_wheels.wheels.rr.k_factor - 0.008).abs() < 1e-9);
+
+        // Non-object wheels falls back to default wheels without losing top-level trackName
+        fs::write(
+            &state_file,
+            r#"{"trackName": "Monza", "wheels": "invalid"}"#,
+        )
+        .unwrap();
+        let bad_wheels = load_state_from_path(&state_file);
+        assert_eq!(bad_wheels.track_name, "Monza");
+        assert_eq!(bad_wheels.wheels, WorkbenchState::default().wheels);
+    }
+
+    #[test]
+    fn test_save_rejects_invalid_and_preserves_existing_while_load_sanitizes() {
+        let dir = TempDirGuard::new("pitwall_validate_sanitize");
+        let state_file = dir.0.join("workbench_state.json");
+
+        let valid = WorkbenchState {
+            track_name: "Valid Track".to_string(),
+            ..WorkbenchState::default()
+        };
+        save_state_to_path(&state_file, &valid).expect("save valid");
+
+        let mut bad_nan = valid.clone();
+        bad_nan.atm_pressure_bar = f64::NAN;
+        assert!(save_state_to_path(&state_file, &bad_nan).is_err());
+
+        let mut bad_inf = valid.clone();
+        bad_inf.wheels.fl.cold_bar = f64::INFINITY;
+        assert!(save_state_to_path(&state_file, &bad_inf).is_err());
+
+        let mut bad_atm = valid.clone();
+        bad_atm.atm_pressure_bar = 1013.0;
+        assert!(save_state_to_path(&state_file, &bad_atm).is_err());
+
+        let mut bad_temp = valid.clone();
+        bad_temp.wheels.rr.temp_i = -300.0;
+        assert!(save_state_to_path(&state_file, &bad_temp).is_err());
+
+        let mut bad_k = valid.clone();
+        bad_k.temp_comp_k_factor = -0.01;
+        assert!(save_state_to_path(&state_file, &bad_k).is_err());
+
+        // Existing valid file must remain intact after failed saves
+        assert_eq!(load_state_from_path(&state_file), valid);
+
+        // Out-of-range persisted fields get sanitized individually on load
+        fs::write(
+            &state_file,
+            r#"{
+                "trackName": "Imola",
+                "atmPressureBar": 0.0,
+                "tempCompKFactor": -1.0,
+                "wheels": {
+                    "fl": { "coldBar": -5.0, "hotTempC": -400.0, "kFactor": 99.0 }
+                }
+            }"#,
+        )
+        .unwrap();
+        let sanitized = load_state_from_path(&state_file);
+        assert_eq!(sanitized.track_name, "Imola");
+        assert!((sanitized.atm_pressure_bar - 1.013).abs() < 1e-9);
+        assert!((sanitized.temp_comp_k_factor - 0.0065).abs() < 1e-9);
+        assert!((sanitized.wheels.fl.cold_bar - 1.44).abs() < 1e-9);
+        assert!((sanitized.wheels.fl.hot_temp_c - 85.0).abs() < 1e-9);
+        assert!((sanitized.wheels.fl.k_factor - 0.0065).abs() < 1e-9);
     }
 }

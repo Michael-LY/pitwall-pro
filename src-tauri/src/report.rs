@@ -1,6 +1,5 @@
 use std::collections::BTreeSet;
 use std::fmt::Write as _;
-use std::fs;
 use std::path::Path;
 
 use rusqlite::Connection;
@@ -188,11 +187,46 @@ fn wheel_measurement_for(log: &MeasurementLog, wheel: WheelId) -> &WheelMeasurem
     }
 }
 
-fn opt_mean(values: &[f64]) -> Option<f64> {
-    if values.is_empty() {
-        None
+const HIT_WINDOW_BAR: f64 = 0.03;
+const FLOAT_EPS: f64 = 1e-9;
+
+fn normalize_zero(v: f64) -> f64 {
+    if v == 0.0 {
+        0.0
     } else {
-        Some(values.iter().sum::<f64>() / values.len() as f64)
+        v
+    }
+}
+
+fn opt_mean(values: &[f64]) -> Option<f64> {
+    let mut count = 0.0_f64;
+    let mut mean = 0.0_f64;
+    for &v in values {
+        if v.is_finite() {
+            count += 1.0;
+            mean += (v - mean) / count;
+        }
+    }
+    if count > 0.0 && mean.is_finite() {
+        Some(normalize_zero(mean))
+    } else {
+        None
+    }
+}
+
+fn mean_finite_iter<I: Iterator<Item = f64>>(iter: I, fallback: f64) -> f64 {
+    let mut count = 0.0_f64;
+    let mut mean = 0.0_f64;
+    for v in iter {
+        if v.is_finite() {
+            count += 1.0;
+            mean += (v - mean) / count;
+        }
+    }
+    if count > 0.0 && mean.is_finite() {
+        normalize_zero(mean)
+    } else {
+        fallback
     }
 }
 
@@ -212,18 +246,26 @@ fn compute_wheel_stats(
 
     for log in logs {
         let wm = wheel_measurement_for(log, wheel);
-        if let Some(ti) = wm.temp_i {
+        if let Some(ti) = wm.temp_i.filter(|v| v.is_finite()) {
             ti_vals.push(ti);
         }
-        if let Some(tm) = wm.temp_m {
+        if let Some(tm) = wm.temp_m.filter(|v| v.is_finite()) {
             tm_vals.push(tm);
         }
-        if let Some(to) = wm.temp_o {
+        if let Some(to) = wm.temp_o.filter(|v| v.is_finite()) {
             to_vals.push(to);
         }
         if let (Some(ti), Some(tm), Some(to)) = (wm.temp_i, wm.temp_m, wm.temp_o) {
-            delta_tm_vals.push(tm - (ti + to) / 2.0);
-            delta_tio_vals.push(ti - to);
+            if ti.is_finite() && tm.is_finite() && to.is_finite() {
+                let dtm = tm - (ti * 0.5 + to * 0.5);
+                let dtio = ti - to;
+                if dtm.is_finite() {
+                    delta_tm_vals.push(dtm);
+                }
+                if dtio.is_finite() {
+                    delta_tio_vals.push(dtio);
+                }
+            }
         }
     }
 
@@ -256,35 +298,51 @@ fn compute_wheel_stats(
     let n = nodes.len() as f64;
     let pts: Vec<&TrendWheelPoint> = nodes.iter().map(|node| wheel_point_for(node, wheel)).collect();
 
-    let avg_cold_bar = pts.iter().map(|p| p.cold_bar).sum::<f64>() / n;
+    let avg_cold_bar = mean_finite_iter(pts.iter().map(|p| p.cold_bar), 0.0);
     let hot_min_bar = pts
         .iter()
         .map(|p| p.hot_actual_bar)
+        .filter(|v| v.is_finite())
         .fold(f64::INFINITY, f64::min);
-    let hot_avg_bar = pts.iter().map(|p| p.hot_actual_bar).sum::<f64>() / n;
+    let hot_min_bar = if hot_min_bar.is_finite() { hot_min_bar } else { 0.0 };
+    let hot_avg_bar = mean_finite_iter(pts.iter().map(|p| p.hot_actual_bar), 0.0);
     let hot_max_bar = pts
         .iter()
         .map(|p| p.hot_actual_bar)
+        .filter(|v| v.is_finite())
         .fold(f64::NEG_INFINITY, f64::max);
-    let avg_hot_target = pts.iter().map(|p| p.hot_target_bar).sum::<f64>() / n;
-    let avg_target_error_bar = pts
-        .iter()
-        .map(|p| p.hot_actual_bar - p.hot_target_bar)
-        .sum::<f64>()
-        / n;
-    let avg_delta_p_bar = pts.iter().map(|p| p.delta_p_bar).sum::<f64>() / n;
+    let hot_max_bar = if hot_max_bar.is_finite() { hot_max_bar } else { 0.0 };
+    let avg_hot_target = mean_finite_iter(pts.iter().map(|p| p.hot_target_bar), 0.0);
+    let avg_target_error_bar =
+        mean_finite_iter(pts.iter().map(|p| p.hot_actual_bar - p.hot_target_bar), 0.0);
+    let avg_delta_p_bar = mean_finite_iter(pts.iter().map(|p| p.delta_p_bar), 0.0);
     let max_delta_p_bar = pts
         .iter()
         .map(|p| p.delta_p_bar)
+        .filter(|v| v.is_finite())
         .fold(f64::NEG_INFINITY, f64::max);
+    let max_delta_p_bar = if max_delta_p_bar.is_finite() {
+        normalize_zero(max_delta_p_bar)
+    } else {
+        0.0
+    };
 
     let hits = pts
         .iter()
-        .filter(|p| (p.hot_actual_bar - p.hot_target_bar).abs() <= 0.03)
+        .filter(|p| {
+            let diff = (p.hot_actual_bar - p.hot_target_bar).abs();
+            diff.is_finite() && diff <= HIT_WINDOW_BAR + FLOAT_EPS
+        })
         .count();
     let window_hit_rate_pct = (hits as f64 / n) * 100.0;
 
-    let avg_atm = nodes.iter().map(|node| node.atm_pressure_bar).sum::<f64>() / n;
+    let avg_atm = mean_finite_iter(
+        nodes
+            .iter()
+            .map(|node| node.atm_pressure_bar)
+            .filter(|v| v.is_finite() && *v > 0.0),
+        1.013,
+    );
 
     let cold_after_trial = compute_trial_correction(&TrialCorrectionInput {
         cold_old_bar: avg_cold_bar,
@@ -302,7 +360,8 @@ fn compute_wheel_stats(
         k_factor,
     })
     .map(|o| o.cold_adjusted_bar)
-    .unwrap_or(cold_after_trial);
+    .unwrap_or(cold_after_trial)
+    .max(0.0);
 
     WheelReportStats {
         wheel,
@@ -319,7 +378,7 @@ fn compute_wheel_stats(
         avg_delta_tm_c,
         avg_delta_tio_c,
         window_hit_rate_pct,
-        recommended_next_cold_bar,
+        recommended_next_cold_bar: normalize_zero(recommended_next_cold_bar),
     }
 }
 
@@ -353,7 +412,7 @@ fn build_diagnostics(
     let rr = &wheels[3];
 
     let front_diff = fl.avg_delta_p_bar - fr.avg_delta_p_bar;
-    if front_diff.abs() > 0.03 {
+    if front_diff.abs() > HIT_WINDOW_BAR + FLOAT_EPS {
         let (heavy, light, diff) = if front_diff > 0.0 {
             (
                 locale.diag_wheel_label(WheelId::Fl),
@@ -389,7 +448,7 @@ fn build_diagnostics(
     }
 
     let rear_diff = rl.avg_delta_p_bar - rr.avg_delta_p_bar;
-    if rear_diff.abs() > 0.03 {
+    if rear_diff.abs() > HIT_WINDOW_BAR + FLOAT_EPS {
         let (heavy, light, diff) = if rear_diff > 0.0 {
             (
                 locale.diag_wheel_label(WheelId::Rl),
@@ -426,7 +485,7 @@ fn build_diagnostics(
 
     for w in wheels {
         let label = locale.diag_wheel_label(w.wheel);
-        if w.avg_target_error_bar > 0.03 {
+        if w.avg_target_error_bar > HIT_WINDOW_BAR + FLOAT_EPS {
             diags.push(match locale {
                 ReportLocale::ZhCn => format!(
                     "{label} 热胎压偏高（均值 {:.2} bar，超出目标 +{:.2} bar），建议下节冷胎压降至 {:.2} bar。",
@@ -445,7 +504,7 @@ fn build_diagnostics(
                     w.hot_avg_bar, w.avg_target_error_bar, w.recommended_next_cold_bar
                 ),
             });
-        } else if w.avg_target_error_bar < -0.03 {
+        } else if w.avg_target_error_bar < -(HIT_WINDOW_BAR + FLOAT_EPS) {
             diags.push(match locale {
                 ReportLocale::ZhCn => format!(
                     "{label} 热胎压偏低（均值 {:.2} bar，低于目标 {:.2} bar），建议下节冷胎压提高至 {:.2} bar。",
@@ -467,7 +526,7 @@ fn build_diagnostics(
         }
 
         if let Some(dtm) = w.avg_delta_tm_c {
-            if dtm > 2.0 {
+            if dtm > 2.0 + FLOAT_EPS {
                 diags.push(match locale {
                     ReportLocale::ZhCn => format!(
                         "{label} O-M-I 诊断：ΔTm = +{dtm:.1} °C（> +2.0 °C），胎面中部过热（过压倾向），建议热态微降 0.03 ~ 0.05 bar。"
@@ -482,7 +541,7 @@ fn build_diagnostics(
                         "{label} O-M-I-Diagnose: ΔTm = +{dtm:.1} °C (> +2.0 °C), Laufflächenmitte überhitzt (Überdrucktendenz); Heißdruck um 0.03–0.05 bar absenken."
                     ),
                 });
-            } else if dtm < -2.0 {
+            } else if dtm < -(2.0 + FLOAT_EPS) {
                 diags.push(match locale {
                     ReportLocale::ZhCn => format!(
                         "{label} O-M-I 诊断：ΔTm = {dtm:.1} °C（< -2.0 °C），胎面中部偏凉（欠压倾向），建议升高 0.03 ~ 0.05 bar。"
@@ -501,7 +560,7 @@ fn build_diagnostics(
         }
 
         if let Some(dtio) = w.avg_delta_tio_c {
-            if dtio > 10.0 {
+            if dtio > 10.0 + FLOAT_EPS {
                 diags.push(match locale {
                     ReportLocale::ZhCn => format!(
                         "{label} 外倾角诊断：ΔTio = {dtio:.1} °C（> 10.0 °C），内侧过热且负外倾角偏大，建议适当减小负外倾。"
@@ -516,7 +575,7 @@ fn build_diagnostics(
                         "{label} Sturzdiagnose: ΔTio = {dtio:.1} °C (> 10.0 °C), Innenschulter überhitzt durch zu viel negativen Sturz; negativen Sturz reduzieren."
                     ),
                 });
-            } else if dtio < 5.0 {
+            } else if dtio < 5.0 - FLOAT_EPS {
                 diags.push(match locale {
                     ReportLocale::ZhCn => format!(
                         "{label} 外倾角诊断：ΔTio = {dtio:.1} °C（< 5.0 °C），内外温差不足，过弯支撑外侧承压偏多，建议增大负外倾。"
@@ -558,6 +617,19 @@ fn build_diagnostics(
     diags
 }
 
+fn sanitize_range(min_v: f64, max_v: f64, default_min: f64, default_max: f64) -> (f64, f64) {
+    let (a, b) = if min_v.is_finite() && max_v.is_finite() {
+        (min_v, max_v)
+    } else {
+        (default_min, default_max)
+    };
+    if a <= b {
+        (a, b)
+    } else {
+        (b, a)
+    }
+}
+
 fn render_pressure_svg(
     nodes: &[TrendNode],
     hot_min_bar: f64,
@@ -572,6 +644,7 @@ fn render_pressure_svg(
     let pad_b = 40.0;
     let plot_w = w - pad_l - pad_r;
     let plot_h = h - pad_t - pad_b;
+    let plot_bot = pad_t + plot_h;
 
     let aria_label = match locale {
         ReportLocale::ZhCn => "冷热胎压演进趋势图",
@@ -595,18 +668,36 @@ fn render_pressure_svg(
         );
     }
 
-    let mut min_p = hot_min_bar;
-    let mut max_p = hot_max_bar;
+    let (safe_hot_min, safe_hot_max) = sanitize_range(hot_min_bar, hot_max_bar, 1.80, 1.88);
+    let mut min_p = safe_hot_min;
+    let mut max_p = safe_hot_max;
     for n in nodes {
         for p in [&n.fl, &n.fr, &n.rl, &n.rr] {
-            min_p = min_p.min(p.cold_bar).min(p.hot_actual_bar);
-            max_p = max_p.max(p.cold_bar).max(p.hot_actual_bar);
+            if p.cold_bar.is_finite() {
+                min_p = min_p.min(p.cold_bar);
+                max_p = max_p.max(p.cold_bar);
+            }
+            if p.hot_actual_bar.is_finite() {
+                min_p = min_p.min(p.hot_actual_bar);
+                max_p = max_p.max(p.hot_actual_bar);
+            }
+        }
+        if n.avg.cold_bar.is_finite() {
+            min_p = min_p.min(n.avg.cold_bar);
+            max_p = max_p.max(n.avg.cold_bar);
         }
     }
-    let y_min = (min_p - 0.10).max(0.2);
+    let y_min = (min_p - 0.10).max(0.0);
     let y_max = (max_p + 0.10).max(y_min + 0.2);
+    let span = (y_max - y_min).max(0.2);
 
-    let y_of = |val: f64| -> f64 { pad_t + plot_h * (1.0 - (val - y_min) / (y_max - y_min)) };
+    let y_of = |val: f64| -> f64 {
+        if !val.is_finite() || !span.is_finite() {
+            plot_bot
+        } else {
+            (pad_t + plot_h * (1.0 - (val - y_min) / span)).clamp(pad_t, plot_bot)
+        }
+    };
     let x_of = |idx: usize| -> f64 {
         if nodes.len() == 1 {
             pad_l + plot_w / 2.0
@@ -626,9 +717,9 @@ fn render_pressure_svg(
     );
 
     // Green hot target band
-    let band_top = y_of(hot_max_bar);
-    let band_bot = y_of(hot_min_bar);
-    let band_h = (band_bot - band_top).max(1.0);
+    let band_top = y_of(safe_hot_max);
+    let band_bot = y_of(safe_hot_min);
+    let band_h = (band_bot - band_top).max(1.0).min(plot_bot - band_top);
     let _ = writeln!(
         svg,
         r##"  <rect x="{pad_l}" y="{band_top:.1}" width="{plot_w}" height="{band_h:.1}" fill="#dcfce7" opacity="0.75"/>"##
@@ -637,7 +728,7 @@ fn render_pressure_svg(
     // Y gridlines
     for i in 0..=4 {
         let frac = i as f64 / 4.0;
-        let val = y_min + frac * (y_max - y_min);
+        let val = y_min + frac * span;
         let y = y_of(val);
         let _ = writeln!(
             svg,
@@ -688,31 +779,22 @@ fn render_pressure_svg(
         }
     };
 
-    let fl_pts: Vec<(f64, f64)> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (x_of(i), y_of(n.fl.hot_actual_bar)))
-        .collect();
-    let fr_pts: Vec<(f64, f64)> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (x_of(i), y_of(n.fr.hot_actual_bar)))
-        .collect();
-    let rl_pts: Vec<(f64, f64)> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (x_of(i), y_of(n.rl.hot_actual_bar)))
-        .collect();
-    let rr_pts: Vec<(f64, f64)> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (x_of(i), y_of(n.rr.hot_actual_bar)))
-        .collect();
-    let cold_pts: Vec<(f64, f64)> = nodes
-        .iter()
-        .enumerate()
-        .map(|(i, n)| (x_of(i), y_of(n.avg.cold_bar)))
-        .collect();
+    let collect_pts = |pick: fn(&TrendNode) -> f64| -> Vec<(f64, f64)> {
+        nodes
+            .iter()
+            .enumerate()
+            .filter_map(|(i, n)| {
+                let v = pick(n);
+                v.is_finite().then(|| (x_of(i), y_of(v)))
+            })
+            .collect()
+    };
+
+    let fl_pts = collect_pts(|n| n.fl.hot_actual_bar);
+    let fr_pts = collect_pts(|n| n.fr.hot_actual_bar);
+    let rl_pts = collect_pts(|n| n.rl.hot_actual_bar);
+    let rr_pts = collect_pts(|n| n.rr.hot_actual_bar);
+    let cold_pts = collect_pts(|n| n.avg.cold_bar);
 
     draw_series(&mut svg, "#64748b", true, &cold_pts);
     draw_series(&mut svg, "#dc2626", false, &fl_pts);
@@ -720,8 +802,16 @@ fn render_pressure_svg(
     draw_series(&mut svg, "#d97706", false, &rl_pts);
     draw_series(&mut svg, "#059669", false, &rr_pts);
 
-    // X-axis labels
+    // X-axis labels (thin gracefully when > 8 cycles to prevent overlap)
+    let label_step = if nodes.len() > 8 {
+        nodes.len().div_ceil(8)
+    } else {
+        1
+    };
     for (i, n) in nodes.iter().enumerate() {
+        if i % label_step != 0 && i != nodes.len() - 1 {
+            continue;
+        }
         let x = x_of(i);
         let label = format!("{} ({})", html_escape(&n.heat_cycle_label), html_escape(&n.session_name));
         let _ = writeln!(
@@ -797,10 +887,13 @@ fn render_omi_svg(
     let pad_b = 38.0;
     let plot_w = w - pad_l - pad_r;
     let plot_h = h - pad_t - pad_b;
+    let plot_bot = pad_t + plot_h;
 
-    let has_any_temp = wheels
-        .iter()
-        .any(|ws| ws.avg_temp_i.is_some() || ws.avg_temp_m.is_some() || ws.avg_temp_o.is_some());
+    let has_any_temp = wheels.iter().any(|ws| {
+        ws.avg_temp_i.is_some_and(f64::is_finite)
+            || ws.avg_temp_m.is_some_and(f64::is_finite)
+            || ws.avg_temp_o.is_some_and(f64::is_finite)
+    });
 
     if !has_any_temp {
         let (aria_label, empty_text) = match locale {
@@ -826,21 +919,30 @@ fn render_omi_svg(
         );
     }
 
-    let mut min_t = temp_min_c - 10.0;
-    let mut max_t = temp_max_c + 10.0;
+    let (safe_temp_min, safe_temp_max) = sanitize_range(temp_min_c, temp_max_c, 75.0, 100.0);
+    let mut min_t = safe_temp_min - 10.0;
+    let mut max_t = safe_temp_max + 10.0;
     for ws in wheels {
         for v in [ws.avg_temp_i, ws.avg_temp_m, ws.avg_temp_o]
             .into_iter()
             .flatten()
+            .filter(|v| v.is_finite())
         {
             min_t = min_t.min(v - 5.0);
             max_t = max_t.max(v + 8.0);
         }
     }
-    let y_min = min_t.max(0.0);
+    let y_min = if min_t >= 0.0 { min_t } else { min_t.max(-50.0) };
     let y_max = max_t.max(y_min + 20.0);
+    let span = (y_max - y_min).max(20.0);
 
-    let y_of = |val: f64| -> f64 { pad_t + plot_h * (1.0 - (val - y_min) / (y_max - y_min)) };
+    let y_of = |val: f64| -> f64 {
+        if !val.is_finite() || !span.is_finite() {
+            plot_bot
+        } else {
+            (pad_t + plot_h * (1.0 - (val - y_min) / span)).clamp(pad_t, plot_bot)
+        }
+    };
 
     let chart_aria = match locale {
         ReportLocale::ZhCn => "四轮 O-M-I 胎温分布图",
@@ -860,9 +962,9 @@ fn render_omi_svg(
     );
 
     // Ideal temp window band
-    let band_top = y_of(temp_max_c);
-    let band_bot = y_of(temp_min_c);
-    let band_h = (band_bot - band_top).max(1.0);
+    let band_top = y_of(safe_temp_max);
+    let band_bot = y_of(safe_temp_min);
+    let band_h = (band_bot - band_top).max(1.0).min(plot_bot - band_top);
     let _ = writeln!(
         svg,
         r##"  <rect x="{pad_l}" y="{band_top:.1}" width="{plot_w}" height="{band_h:.1}" fill="#dcfce7" opacity="0.75"/>"##
@@ -870,7 +972,7 @@ fn render_omi_svg(
 
     for i in 0..=4 {
         let frac = i as f64 / 4.0;
-        let val = y_min + frac * (y_max - y_min);
+        let val = y_min + frac * span;
         let y = y_of(val);
         let _ = writeln!(
             svg,
@@ -913,18 +1015,19 @@ fn render_omi_svg(
 
         for (z_idx, (z_label, temp_opt, color)) in zones.iter().enumerate() {
             let bx = start_x + z_idx as f64 * (bar_w + gap);
-            if let Some(temp) = temp_opt {
-                let by = y_of(*temp);
-                let bh = (pad_t + plot_h - by).max(2.0);
+            if let Some(temp) = temp_opt.filter(|v| v.is_finite()) {
+                let by = y_of(temp);
+                let bh = (plot_bot - by).max(2.0).min(plot_h);
+                let rect_y = (plot_bot - bh).max(pad_t);
                 let _ = writeln!(
                     svg,
-                    r##"  <rect x="{bx:.1}" y="{by:.1}" width="{bar_w}" height="{bh:.1}" rx="3" fill="{color}" opacity="0.88"/>"##
+                    r##"  <rect x="{bx:.1}" y="{rect_y:.1}" width="{bar_w}" height="{bh:.1}" rx="3" fill="{color}" opacity="0.88"/>"##
                 );
                 let _ = writeln!(
                     svg,
                     r##"  <text x="{:.1}" y="{:.1}" text-anchor="middle" fill="#0f172a" font-size="9.5" font-family="monospace">{temp:.1}</text>"##,
                     bx + bar_w / 2.0,
-                    by - 4.0
+                    (rect_y - 4.0).max(pad_t - 2.0)
                 );
             }
             let _ = writeln!(
@@ -1019,12 +1122,35 @@ pub fn render_report_html(
 
     let mut wheel_rows = String::new();
     for w in &summary.wheels {
-        let err_sign = if w.avg_target_error_bar >= 0.0 { "+" } else { "" };
-        let dtm_str = match w.avg_delta_tm_c {
-            Some(v) => format!("{}{v:.1} °C", if v >= 0.0 { "+" } else { "" }),
-            None => "—".to_string(),
+        let err_val = if w.avg_target_error_bar.abs() < 0.0005 {
+            0.0
+        } else {
+            w.avg_target_error_bar
         };
-        let dtio_str = format_opt_val(w.avg_delta_tio_c, 1, " °C");
+        let avg_dp_val = if w.avg_delta_p_bar.abs() < 0.0005 {
+            0.0
+        } else {
+            w.avg_delta_p_bar
+        };
+        let max_dp_val = if w.max_delta_p_bar.abs() < 0.0005 {
+            0.0
+        } else {
+            w.max_delta_p_bar
+        };
+        let dtm_str = match w.avg_delta_tm_c {
+            Some(v) if v.is_finite() => {
+                let clean = if v.abs() < 0.05 { 0.0 } else { v };
+                format!("{clean:+.1} °C")
+            }
+            _ => "—".to_string(),
+        };
+        let dtio_str = format_opt_val(
+            w.avg_delta_tio_c
+                .filter(|v| v.is_finite())
+                .map(|v| if v.abs() < 0.05 { 0.0 } else { v }),
+            1,
+            " °C",
+        );
         let omi_str = format!(
             "{} / {} / {}",
             format_opt_val(w.avg_temp_i, 1, ""),
@@ -1037,8 +1163,8 @@ pub fn render_report_html(
   <td><strong>{}</strong></td>
   <td class="mono">{:.2}</td>
   <td class="mono">{:.2} / <strong>{:.2}</strong> / {:.2}</td>
-  <td class="mono">{err_sign}{:.3}</td>
-  <td class="mono">+{:.3} (max {:.3})</td>
+  <td class="mono">{err_val:+.3}</td>
+  <td class="mono">{avg_dp_val:+.3} (max {max_dp_val:+.3})</td>
   <td class="mono">{omi_str}</td>
   <td class="mono">{dtm_str} / {dtio_str}</td>
   <td class="mono">{:.1}%</td>
@@ -1049,9 +1175,6 @@ pub fn render_report_html(
             w.hot_min_bar,
             w.hot_avg_bar,
             w.hot_max_bar,
-            w.avg_target_error_bar,
-            w.avg_delta_p_bar,
-            w.max_delta_p_bar,
             w.window_hit_rate_pct,
             w.recommended_next_cold_bar,
         );
@@ -1364,6 +1487,7 @@ pub fn render_report_html(
     .header .meta {{
       color: #475569;
       font-size: 11.5px;
+      overflow-wrap: anywhere;
     }}
     .brand-tag {{
       font-size: 11px;
@@ -1412,12 +1536,21 @@ pub fn render_report_html(
       border-collapse: collapse;
       margin-bottom: 12px;
       font-size: 11px;
+    }}
+    .summary-table {{
+      break-inside: avoid;
+    }}
+    .logs-table thead {{
+      display: table-header-group;
+    }}
+    .logs-table tr {{
       break-inside: avoid;
     }}
     th, td {{
       border: 1px solid #cbd5e1;
       padding: 5px 6px;
       text-align: left;
+      overflow-wrap: anywhere;
     }}
     th {{
       background: #f1f5f9;
@@ -1444,6 +1577,7 @@ pub fn render_report_html(
       padding: 10px 14px;
       margin-bottom: 12px;
       break-inside: avoid;
+      overflow-wrap: anywhere;
     }}
     .diag-box ul {{
       margin: 4px 0 0 18px;
@@ -1460,6 +1594,7 @@ pub fn render_report_html(
       margin-bottom: 12px;
       white-space: pre-wrap;
       break-inside: avoid;
+      overflow-wrap: anywhere;
     }}
     .badge {{
       display: inline-block;
@@ -1511,7 +1646,7 @@ pub fn render_report_html(
       </div>
       <div class="card">
         <div class="label">{kpi_dp_label}</div>
-        <div class="value">+{avg_dp:.3} bar</div>
+        <div class="value">{avg_dp:+.3} bar</div>
       </div>
       <div class="card">
         <div class="label">{kpi_temp_label}</div>
@@ -1520,7 +1655,7 @@ pub fn render_report_html(
     </div>
 
     <h2>{sec_wheels}</h2>
-    <table>
+    <table class="summary-table">
       <thead>
         <tr>
           <th>{th_wheel}</th>
@@ -1554,7 +1689,7 @@ pub fn render_report_html(
     <div class="summary-box">{summary_text}</div>
 
     <h2>{sec_logs}</h2>
-    <table>
+    <table class="logs-table">
       <thead>
         <tr>
           <th>{lt_dt}</th>
@@ -1590,7 +1725,11 @@ pub fn render_report_html(
         heat_cycles = summary.heat_cycles,
         session_count = summary.session_count,
         hit_rate = summary.overall_hit_rate_pct,
-        avg_dp = summary.avg_delta_p_bar,
+        avg_dp = if summary.avg_delta_p_bar.abs() < 0.0005 {
+            0.0
+        } else {
+            summary.avg_delta_p_bar
+        },
         avg_amb = summary.avg_ambient_temp_c,
         avg_trk = summary.avg_track_temp_c,
     )
@@ -1611,6 +1750,22 @@ pub fn generate_event_report_db(
             }
             ReportLocale::DeDe => {
                 "Für die Berichterstellung ist ein Reifensatz-Code (tyreSetCode) erforderlich"
+            }
+        }
+        .to_string());
+    }
+
+    if !filter.ref_ambient_temp_c.is_finite()
+        || !(-273.15..=150.0).contains(&filter.ref_ambient_temp_c)
+    {
+        return Err(match locale {
+            ReportLocale::ZhCn => "目标基准环境温度无效（需在 -273.15 ~ 150 °C 范围内）",
+            ReportLocale::EnUs => {
+                "Invalid reference ambient temperature (must be between -273.15 and 150 °C)"
+            }
+            ReportLocale::JaJp => "基準外気温が無効です（-273.15 ~ 150 °C の範囲で指定してください）",
+            ReportLocale::DeDe => {
+                "Ungültige Referenz-Umgebungstemperatur (muss zwischen -273.15 und 150 °C liegen)"
             }
         }
         .to_string());
@@ -1658,7 +1813,7 @@ pub fn generate_event_report_db(
             trend
                 .nodes
                 .first()
-                .map(|n| n.avg.hot_target_bar - 0.04)
+                .map(|n| (n.avg.hot_target_bar - 0.04).max(0.0))
                 .unwrap_or(1.80)
         });
     let hot_max_bar = matched_preset
@@ -1718,23 +1873,33 @@ pub fn generate_event_report_db(
         },
     };
 
-    let unique_sessions: BTreeSet<(&str, &str)> = logs
+    let unique_sessions: BTreeSet<(&str, &str, &str)> = logs
         .iter()
-        .map(|l| (l.log_date.as_str(), l.session_name.as_str()))
+        .map(|l| (l.log_date.as_str(), l.track_name.as_str(), l.session_name.as_str()))
         .collect();
     let session_count = unique_sessions.len();
 
     let (avg_ambient_temp_c, avg_track_temp_c) = if !trend.nodes.is_empty() {
-        let n = trend.nodes.len() as f64;
         (
-            trend.nodes.iter().map(|node| node.ambient_temp_c).sum::<f64>() / n,
-            trend.nodes.iter().map(|node| node.track_temp_c).sum::<f64>() / n,
+            mean_finite_iter(
+                trend.nodes.iter().map(|node| node.ambient_temp_c),
+                filter.ref_ambient_temp_c,
+            ),
+            mean_finite_iter(
+                trend.nodes.iter().map(|node| node.track_temp_c),
+                filter.ref_ambient_temp_c,
+            ),
         )
     } else if !logs.is_empty() {
-        let n = logs.len() as f64;
         (
-            logs.iter().map(|l| l.ambient_temp_c).sum::<f64>() / n,
-            logs.iter().map(|l| l.track_temp_c).sum::<f64>() / n,
+            mean_finite_iter(
+                logs.iter().map(|l| l.ambient_temp_c),
+                filter.ref_ambient_temp_c,
+            ),
+            mean_finite_iter(
+                logs.iter().map(|l| l.track_temp_c),
+                filter.ref_ambient_temp_c,
+            ),
         )
     } else {
         (filter.ref_ambient_temp_c, filter.ref_ambient_temp_c)
@@ -1831,18 +1996,35 @@ pub fn generate_event_report_db(
     Ok(EventReportPreview { summary, html })
 }
 
+fn validate_html_export_path(file_path: &Path) -> Result<(), String> {
+    let raw = file_path.to_string_lossy();
+    if raw.trim().is_empty() {
+        return Err("导出文件路径不能为空".to_string());
+    }
+    if raw.contains('\0') {
+        return Err("导出文件路径包含非法空字符".to_string());
+    }
+    if file_path.is_dir() {
+        return Err("导出文件路径不能是已有目录".to_string());
+    }
+    let ext_ok = file_path
+        .extension()
+        .and_then(|s| s.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("html") || e.eq_ignore_ascii_case("htm"));
+    if !ext_ok {
+        return Err("导出报告文件必须使用 .html 或 .htm 扩展名".to_string());
+    }
+    Ok(())
+}
+
 pub fn export_event_report_html_to_path(
     conn: &Connection,
     filter: &ReportFilter,
     file_path: &Path,
 ) -> Result<(), String> {
+    validate_html_export_path(file_path)?;
     let preview = generate_event_report_db(conn, filter)?;
-    if let Some(parent) = file_path.parent() {
-        if !parent.as_os_str().is_empty() {
-            fs::create_dir_all(parent).map_err(|e| format!("创建 HTML 报告目录失败: {e}"))?;
-        }
-    }
-    fs::write(file_path, preview.html.as_bytes()).map_err(|e| format!("写入 HTML 报告失败: {e}"))
+    crate::storage::atomic_write_bytes(file_path, preview.html.as_bytes())
 }
 
 #[tauri::command]
@@ -1873,6 +2055,7 @@ pub fn export_event_report_html(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use crate::analytics::{get_tyre_set_trend_report_db, seed_demo_trend_logs_db};
     use crate::db::{export_logs_csv_to_path, get_tyre_sets_summary_db, init_db};
 
@@ -2137,5 +2320,314 @@ mod tests {
         assert_eq!(empty_en.summary.tyre_compound, "Unspecified Compound");
         assert!(empty_en.html.contains("No heat cycle pressure trend data available"));
         assert!(empty_en.html.contains("No O-M-I tread temperature records available"));
+    }
+
+    #[test]
+    fn test_xss_escaping_across_all_user_fields_and_svg_labels() {
+        use crate::db::{save_measurement_log_db, NewMeasurementLog};
+
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        let xss = r#""><img src=x onerror=alert(1)></text><script>evil()</script>'&"#;
+        let wheel = WheelMeasurement {
+            cold_bar: 1.45,
+            hot_target_bar: 1.85,
+            hot_actual_bar: Some(1.85),
+            temp_i: Some(90.0),
+            temp_m: Some(86.0),
+            temp_o: Some(82.0),
+        };
+        save_measurement_log_db(
+            &conn,
+            NewMeasurementLog {
+                log_date: "2026-07-01".to_string(),
+                log_time: "10:00".to_string(),
+                track_name: format!("Track {xss}"),
+                session_name: format!("Sess {xss}"),
+                stage: MeasurementStage::HotPitIn,
+                tyre_set_code: format!("Set {xss}"),
+                tyre_compound: format!("Comp {xss}"),
+                ambient_temp_c: 22.0,
+                track_temp_c: 32.0,
+                atm_pressure_bar: 1.013,
+                fl: wheel.clone(),
+                fr: wheel.clone(),
+                rl: wheel.clone(),
+                rr: wheel,
+                notes: format!("Note {xss}"),
+            },
+        )
+        .expect("save log with xss payload");
+
+        let preview = generate_event_report_db(
+            &conn,
+            &ReportFilter {
+                event_title: format!("Title {xss}"),
+                start_date: None,
+                end_date: None,
+                track_name: Some(format!("Track {xss}")),
+                tyre_set_code: format!("Set {xss}"),
+                ref_ambient_temp_c: 22.0,
+                engineer_summary: format!("Summary {xss}"),
+                locale: Some("en-US".to_string()),
+            },
+        )
+        .expect("generate xss report");
+
+        assert!(!preview.html.contains("<script>"));
+        assert!(!preview.html.contains("<img src=x"));
+        assert!(!preview.html.contains("</text><script>"));
+        assert!(preview.html.contains("&lt;script&gt;evil()&lt;/script&gt;"));
+        assert!(preview.html.contains("&lt;img src=x onerror=alert(1)&gt;"));
+        assert!(preview.html.contains("&#39;&amp;"));
+        assert_eq!(preview.html.matches("<svg ").count(), 2);
+    }
+
+    #[test]
+    fn test_svg_coordinate_safety_and_label_thinning() {
+        let make_pt = |c: f64, h: f64, t: Option<f64>| TrendWheelPoint {
+            cold_bar: c,
+            hot_target_bar: 1.85,
+            hot_actual_bar: h,
+            delta_p_bar: h - c,
+            avg_tyre_temp_c: t,
+        };
+        let node = TrendNode {
+            index: 1,
+            heat_cycle_label: "HC #1".to_string(),
+            log_date: "2026-07-01".to_string(),
+            log_time: "09:00".to_string(),
+            track_name: "T".to_string(),
+            session_name: "FP1".to_string(),
+            ambient_temp_c: 20.0,
+            track_temp_c: 30.0,
+            atm_pressure_bar: 1.013,
+            fl: make_pt(f64::NAN, f64::INFINITY, Some(f64::NAN)),
+            fr: make_pt(1.45, 1.85, Some(85.0)),
+            rl: make_pt(1.45, 1.85, None),
+            rr: make_pt(1.45, f64::NEG_INFINITY, None),
+            avg: make_pt(1.45, 1.85, Some(85.0)),
+        };
+
+        // Degenerate pressure SVG: NaN/Inf points, inverted window, NaN window
+        let p_svg = render_pressure_svg(
+            std::slice::from_ref(&node),
+            f64::NAN,
+            f64::INFINITY,
+            ReportLocale::EnUs,
+        );
+        assert!(!p_svg.contains("NaN"));
+        assert!(!p_svg.contains("inf"));
+        let p_svg_inv = render_pressure_svg(std::slice::from_ref(&node), 2.0, 1.8, ReportLocale::EnUs);
+        assert!(!p_svg_inv.contains("NaN"));
+        let p_svg_zero =
+            render_pressure_svg(std::slice::from_ref(&node), 1.85, 1.85, ReportLocale::EnUs);
+        assert!(!p_svg_zero.contains("NaN"));
+
+        // Many nodes (20) thin X-axis labels while keeping first and last
+        let many: Vec<TrendNode> = (1..=20)
+            .map(|i| {
+                let mut n = node.clone();
+                n.index = i;
+                n.heat_cycle_label = format!("HC #{i}");
+                n.fl = make_pt(1.45, 1.85, Some(85.0));
+                n.rr = make_pt(1.45, 1.85, Some(85.0));
+                n
+            })
+            .collect();
+        let p_svg_many = render_pressure_svg(&many, 1.80, 1.88, ReportLocale::DeDe);
+        assert!(p_svg_many.contains("HC #1 (FP1)"));
+        assert!(p_svg_many.contains("HC #20 (FP1)"));
+        assert!(!p_svg_many.contains("NaN"));
+
+        // OMI SVG with NaN/Inf falls back cleanly to empty state
+        let nan_wheel = WheelReportStats {
+            wheel: WheelId::Fl,
+            avg_cold_bar: 1.45,
+            hot_min_bar: 1.85,
+            hot_avg_bar: 1.85,
+            hot_max_bar: 1.85,
+            avg_target_error_bar: 0.0,
+            avg_delta_p_bar: 0.40,
+            max_delta_p_bar: 0.40,
+            avg_temp_i: Some(f64::NAN),
+            avg_temp_m: Some(f64::INFINITY),
+            avg_temp_o: None,
+            avg_delta_tm_c: None,
+            avg_delta_tio_c: None,
+            window_hit_rate_pct: 100.0,
+            recommended_next_cold_bar: 1.45,
+        };
+        let omi_nan = render_omi_svg(&[nan_wheel], f64::NAN, 100.0, ReportLocale::JaJp);
+        assert!(!omi_nan.contains("NaN"));
+        assert!(omi_nan.contains("O-M-I トレッド温度の記録がありません"));
+
+        // OMI SVG with negative temps (ice racing) & inverted window stays finite
+        let neg_wheel = WheelReportStats {
+            wheel: WheelId::Fr,
+            avg_cold_bar: 1.80,
+            hot_min_bar: 1.90,
+            hot_avg_bar: 1.90,
+            hot_max_bar: 1.90,
+            avg_target_error_bar: 0.0,
+            avg_delta_p_bar: 0.10,
+            max_delta_p_bar: 0.10,
+            avg_temp_i: Some(-5.0),
+            avg_temp_m: Some(-10.0),
+            avg_temp_o: Some(-12.0),
+            avg_delta_tm_c: Some(-1.5),
+            avg_delta_tio_c: Some(7.0),
+            window_hit_rate_pct: 100.0,
+            recommended_next_cold_bar: 1.80,
+        };
+        let omi_neg = render_omi_svg(&[neg_wheel], 10.0, -20.0, ReportLocale::ZhCn);
+        assert!(!omi_neg.contains("NaN"));
+        assert!(!omi_neg.contains("inf"));
+    }
+
+    #[test]
+    fn test_negative_delta_p_formatting_and_next_cold_math_and_a4_css() {
+        use crate::db::{save_measurement_log_db, NewMeasurementLog};
+
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        // Cooling/pressure-loss run: cold 1.60 -> hot 1.55 => delta_p = -0.050 bar
+        let w = WheelMeasurement {
+            cold_bar: 1.60,
+            hot_target_bar: 1.85,
+            hot_actual_bar: Some(1.55),
+            temp_i: Some(60.0),
+            temp_m: Some(60.0),
+            temp_o: Some(60.0),
+        };
+        save_measurement_log_db(
+            &conn,
+            NewMeasurementLog {
+                log_date: "2026-08-01".to_string(),
+                log_time: "09:00".to_string(),
+                track_name: "Ice Ring".to_string(),
+                session_name: "FP1".to_string(),
+                stage: MeasurementStage::HotPitIn,
+                tyre_set_code: "Set #Neg".to_string(),
+                tyre_compound: "Pirelli P Zero DHF (GT3 光头胎)".to_string(),
+                ambient_temp_c: 20.0,
+                track_temp_c: 18.0,
+                atm_pressure_bar: 1.013,
+                fl: w.clone(),
+                fr: w.clone(),
+                rl: w.clone(),
+                rr: w,
+                notes: "cooling test".to_string(),
+            },
+        )
+        .unwrap();
+
+        let cold_ref = generate_event_report_db(
+            &conn,
+            &ReportFilter {
+                event_title: "Neg ΔP Test".to_string(),
+                start_date: None,
+                end_date: None,
+                track_name: None,
+                tyre_set_code: "Set #Neg".to_string(),
+                ref_ambient_temp_c: 10.0, // 10 °C colder than run -> higher cold recommendation
+                engineer_summary: String::new(),
+                locale: Some("en-US".to_string()),
+            },
+        )
+        .expect("neg dp report");
+
+        let hot_ref = generate_event_report_db(
+            &conn,
+            &ReportFilter {
+                event_title: "Neg ΔP Test".to_string(),
+                start_date: None,
+                end_date: None,
+                track_name: None,
+                tyre_set_code: "Set #Neg".to_string(),
+                ref_ambient_temp_c: 30.0, // 10 °C hotter than run -> lower cold recommendation
+                engineer_summary: String::new(),
+                locale: Some("en-US".to_string()),
+            },
+        )
+        .expect("hot ref report");
+
+        assert!(!cold_ref.html.contains("+-"));
+        assert!(cold_ref.html.contains("-0.050 bar"));
+        assert!(cold_ref.html.contains("-0.050 (max -0.050)"));
+        assert!(cold_ref.html.contains("size: A4 portrait;"));
+        assert!(cold_ref.html.contains("table-header-group"));
+        assert!(cold_ref.html.contains("overflow-wrap: anywhere;"));
+
+        let expected_after_trial = (1.60 + 1.013) * (1.85 + 1.013) / (1.55 + 1.013) - 1.013;
+        let k = 0.0065; // Pirelli DHF preset k_factor
+        assert!((cold_ref.summary.wheels[0].recommended_next_cold_bar - (expected_after_trial + k * 10.0)).abs() < 1e-9);
+        assert!((hot_ref.summary.wheels[0].recommended_next_cold_bar - (expected_after_trial - k * 10.0)).abs() < 1e-9);
+        assert!(cold_ref.summary.wheels[0].recommended_next_cold_bar > hot_ref.summary.wheels[0].recommended_next_cold_bar);
+    }
+
+    #[test]
+    fn test_report_validation_and_atomic_html_export_paths() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+        seed_demo_trend_logs_db(&conn, "Set #Export").expect("seed");
+
+        // Invalid ref_ambient_temp_c rejected in all locales
+        for bad_temp in [f64::NAN, f64::INFINITY, -300.0, 200.0] {
+            for loc in ["zh-CN", "en-US", "ja-JP", "de-DE"] {
+                let res = generate_event_report_db(
+                    &conn,
+                    &ReportFilter {
+                        event_title: "T".to_string(),
+                        start_date: None,
+                        end_date: None,
+                        track_name: None,
+                        tyre_set_code: "Set #Export".to_string(),
+                        ref_ambient_temp_c: bad_temp,
+                        engineer_summary: String::new(),
+                        locale: Some(loc.to_string()),
+                    },
+                );
+                assert!(res.is_err());
+            }
+        }
+
+        let base_filter = ReportFilter {
+            event_title: "Atomic Export".to_string(),
+            start_date: None,
+            end_date: None,
+            track_name: None,
+            tyre_set_code: "Set #Export".to_string(),
+            ref_ambient_temp_c: 25.0,
+            engineer_summary: "ok".to_string(),
+            locale: Some("en-US".to_string()),
+        };
+
+        let temp_dir = std::env::temp_dir().join(format!("pitwall_export_val_{}", std::process::id()));
+        fs::create_dir_all(&temp_dir).unwrap();
+
+        assert!(export_event_report_html_to_path(&conn, &base_filter, Path::new("")).is_err());
+        assert!(export_event_report_html_to_path(&conn, &base_filter, Path::new("   ")).is_err());
+        assert!(export_event_report_html_to_path(&conn, &base_filter, Path::new("bad\0.html")).is_err());
+        assert!(export_event_report_html_to_path(&conn, &base_filter, &temp_dir.join("bad.txt")).is_err());
+        assert!(export_event_report_html_to_path(&conn, &base_filter, &temp_dir).is_err());
+
+        // Atomic write + overwrite existing file leaves no stray temp files
+        let target = temp_dir.join("report.html");
+        export_event_report_html_to_path(&conn, &base_filter, &target).expect("first write");
+        assert!(target.exists());
+        let mut overwrite_filter = base_filter;
+        overwrite_filter.event_title = "Atomic Export v2".to_string();
+        export_event_report_html_to_path(&conn, &overwrite_filter, &target).expect("overwrite");
+        let text = fs::read_to_string(&target).unwrap();
+        assert!(text.contains("Atomic Export v2"));
+
+        let entries: Vec<_> = fs::read_dir(&temp_dir).unwrap().map(|e| e.unwrap().file_name()).collect();
+        assert_eq!(entries.len(), 1);
+
+        let _ = fs::remove_file(&target);
+        let _ = fs::remove_dir(&temp_dir);
     }
 }
