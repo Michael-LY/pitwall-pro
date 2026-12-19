@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { invoke } from "@tauri-apps/api/core";
 import { saveMeasurementLog, upsertCustomTyrePreset } from "../api/tauri";
@@ -259,6 +259,61 @@ describe("Shorthand tire pressure input integration", () => {
     fireEvent.change(trialInputs[2], { target: { value: "1.92" } });
     fireEvent.blur(trialInputs[2]);
     expect(trialInputs[2].value).toBe("1.92");
+  });
+
+  it("auto-focuses and selects the pressure input when clicking a corner card or chassis wheel", async () => {
+    function Harness() {
+      const [wb, setWb] = useState(makeState());
+      return (
+        <I18nProvider locale="en-US">
+          <IdealGasTab
+            workbench={wb}
+            activePreset={GT3_PRESET}
+            onUpdateWorkbench={setWb}
+            onImportToTrial={vi.fn()}
+            onNotify={vi.fn()}
+          />
+        </I18nProvider>
+      );
+    }
+
+    render(<Harness />);
+
+    // Click RR corner card -> focuses RR pressure input
+    const rrCard = screen
+      .getAllByRole("button")
+      .find((b) => b.textContent?.includes("Rear Right") && b.textContent?.includes("Cold Pressure"))!;
+    fireEvent.click(rrCard);
+    const rrInput = screen.getByRole("spinbutton", {
+      name: /RR Target Hot Pressure/i,
+    }) as HTMLInputElement;
+    expect(document.activeElement).toBe(rrInput);
+
+    // Replace with shorthand 130 while focused, then click FL wheel on chassis SVG
+    fireEvent.change(rrInput, { target: { value: "130" } });
+    const flSvgWheel = screen.getByRole("button", { name: /^FL - Front Left/i });
+    fireEvent.click(flSvgWheel);
+
+    const flInput = screen.getByRole("spinbutton", {
+      name: /FL Target Hot Pressure/i,
+    }) as HTMLInputElement;
+    expect(document.activeElement).toBe(flInput);
+    expect(flInput.value).toBe("1.85");
+    expect(rrCard).toHaveTextContent("1.30");
+
+    // Directly type 140 into the newly focused FL input
+    fireEvent.change(flInput, { target: { value: "140" } });
+    act(() => {
+      flInput.blur();
+    });
+    expect(flInput.value).toBe("1.40");
+
+    // Clicking the already-selected FL wheel again refocuses and selects the input
+    expect(document.activeElement).not.toBe(flInput);
+    const selectSpy = vi.spyOn(flInput, "select");
+    fireEvent.click(flSvgWheel);
+    expect(document.activeElement).toBe(flInput);
+    expect(selectSpy).toHaveBeenCalledTimes(1);
   });
 
   it("converts tire pressure shorthand in RecordLogModal while keeping P_atm literal and nullable hotActual", async () => {

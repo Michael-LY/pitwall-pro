@@ -171,6 +171,8 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
 }) => {
   const { dict, fmt, presetName, categoryLabel } = useI18n();
   const ipcErrorNotifiedRef = useRef(false);
+  const pressureInputRef = useRef<HTMLInputElement | null>(null);
+  const [focusTick, setFocusTick] = useState(0);
 
   const inputPayload = useMemo<FourWheelValues<IdealGasInput>>(() => {
     const build = (w: WheelId): IdealGasInput => ({
@@ -322,7 +324,16 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
 
   const handleSelectWheel = (wheel: WheelId) => {
     onUpdateWorkbench((prev) => ({ ...prev, selectedWheel: wheel }));
+    setFocusTick((t) => t + 1);
   };
+
+  useEffect(() => {
+    if (focusTick === 0) return;
+    const input = pressureInputRef.current;
+    if (!input) return;
+    input.focus();
+    input.select();
+  }, [focusTick]);
 
   const handleDirectionChange = (direction: CalcDirection) => {
     onUpdateWorkbench((prev) => ({ ...prev, calcDirection: direction }));
@@ -799,6 +810,8 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             </button>
             <div className="flex-1 relative">
               <TirePressureInput
+                key={`${selectedWheel}-${workbench.calcDirection}`}
+                ref={pressureInputRef}
                 value={activeInputPressure}
                 step="0.01"
                 min={0.1}

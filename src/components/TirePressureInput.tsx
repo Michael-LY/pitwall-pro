@@ -1,7 +1,8 @@
-import { useEffect, useState } from "react";
+import { useEffect, useState, type Ref } from "react";
 import { parseTirePressureBar } from "../utils/pressureInput";
 
 export interface TirePressureInputProps {
+  ref?: Ref<HTMLInputElement>;
   id?: string;
   value: number | null;
   min?: number;
@@ -21,6 +22,7 @@ function formatBarValue(val: number | null): string {
 }
 
 export function TirePressureInput({
+  ref,
   id,
   value,
   min,
@@ -44,6 +46,7 @@ export function TirePressureInput({
 
   return (
     <input
+      ref={ref}
       id={id}
       type="number"
       step={step}
