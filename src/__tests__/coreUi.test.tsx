@@ -688,4 +688,68 @@ describe("App shell resilience, races, persistence & a11y", () => {
     expect(flCard).toBeDefined();
     expect(within(flCard!).getByText(/1\.70/)).toBeInTheDocument();
   });
+
+  it("auto-selects text and number inputs on focus, preserves selection on first mouseup, and skips range/date/disabled inputs", async () => {
+    mockedInvoke.mockImplementation(async (cmd, args) => {
+      const payload = (args ?? {}) as Record<string, unknown>;
+      if (cmd === "list_tyre_presets") return TEST_PRESETS;
+      if (cmd === "load_workbench_state") return makeWorkbench();
+      if (cmd === "save_workbench_state") return undefined;
+      if (cmd === "calc_four_wheel_ideal_gas") {
+        const inputs = payload.inputs as FourWheelValues<IdealGasInput>;
+        return {
+          fl: computeIdealGas(inputs.fl),
+          fr: computeIdealGas(inputs.fr),
+          rl: computeIdealGas(inputs.rl),
+          rr: computeIdealGas(inputs.rr),
+        };
+      }
+      if (cmd === "calc_temp_compensation") {
+        return { deltaColdBar: 0, coldAdjustedBar: 1.37 };
+      }
+      throw new Error(`Unexpected cmd: ${cmd}`);
+    });
+
+    render(<App />);
+    const trackInput = (await screen.findByLabelText("Circuit / Track")) as HTMLInputElement;
+    const selectSpy = vi.spyOn(trackInput, "select");
+
+    act(() => {
+      trackInput.focus();
+    });
+    expect(selectSpy).toHaveBeenCalledTimes(1);
+
+    // First mouseup after focusin keeps the full selection
+    const firstMouseUp = new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 });
+    trackInput.dispatchEvent(firstMouseUp);
+    expect(firstMouseUp.defaultPrevented).toBe(true);
+
+    // Second mouseup while already focused allows normal caret placement
+    const secondMouseUp = new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 });
+    trackInput.dispatchEvent(secondMouseUp);
+    expect(secondMouseUp.defaultPrevented).toBe(false);
+
+    // Number input (cold temp) also auto-selects on focus
+    const coldTempInput = screen.getByRole("spinbutton", { name: /Cold Temp/i }) as HTMLInputElement;
+    const coldSelectSpy = vi.spyOn(coldTempInput, "select");
+    act(() => {
+      coldTempInput.focus();
+    });
+    expect(coldSelectSpy).toHaveBeenCalledTimes(1);
+
+    // Typing clears justFocused so a later click can place the caret
+    fireEvent.keyDown(coldTempInput, { key: "2" });
+    const postTypeMouseUp = new MouseEvent("mouseup", { bubbles: true, cancelable: true, button: 0 });
+    coldTempInput.dispatchEvent(postTypeMouseUp);
+    expect(postTypeMouseUp.defaultPrevented).toBe(false);
+
+    // Range slider in TempCompTab must NOT call select()
+    fireEvent.click(screen.getByRole("button", { name: /Ambient Temp Comp/i }));
+    const slider = (await screen.findByRole("slider")) as HTMLInputElement;
+    const sliderSelectSpy = vi.spyOn(slider, "select");
+    act(() => {
+      slider.focus();
+    });
+    expect(sliderSelectSpy).not.toHaveBeenCalled();
+  });
 });

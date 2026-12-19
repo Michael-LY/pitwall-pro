@@ -60,6 +60,16 @@ interface ToastItem {
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
+const SELECTABLE_INPUT_TYPES = new Set([
+  "text",
+  "number",
+  "search",
+  "tel",
+  "url",
+  "email",
+  "password",
+]);
+
 const VALID_LOCALES: ReadonlyArray<LocaleCode> = [
   "zh-CN",
   "en-US",
@@ -1232,6 +1242,44 @@ export function App() {
   useEffect(() => {
     localeRef.current = locale;
   }, [locale]);
+
+  useEffect(() => {
+    let justFocused: HTMLInputElement | null = null;
+    const isSelectableInput = (
+      node: EventTarget | null
+    ): node is HTMLInputElement =>
+      node instanceof HTMLInputElement &&
+      !node.disabled &&
+      !node.readOnly &&
+      SELECTABLE_INPUT_TYPES.has(node.type);
+
+    const onFocusIn = (e: FocusEvent) => {
+      if (!isSelectableInput(e.target)) return;
+      justFocused = e.target;
+      e.target.select();
+    };
+    const onMouseUp = (e: MouseEvent) => {
+      if (e.button === 0 && e.target === justFocused) {
+        // Keep the full selection created by focusin instead of collapsing to the click caret.
+        e.preventDefault();
+      }
+      justFocused = null;
+    };
+    const clearJustFocused = () => {
+      justFocused = null;
+    };
+
+    document.addEventListener("focusin", onFocusIn);
+    document.addEventListener("mouseup", onMouseUp);
+    document.addEventListener("keydown", clearJustFocused);
+    document.addEventListener("focusout", clearJustFocused);
+    return () => {
+      document.removeEventListener("focusin", onFocusIn);
+      document.removeEventListener("mouseup", onMouseUp);
+      document.removeEventListener("keydown", clearJustFocused);
+      document.removeEventListener("focusout", clearJustFocused);
+    };
+  }, []);
 
   const handleLocaleChange = useCallback((next: LocaleCode) => {
     const normalized = normalizeLocale(next);
