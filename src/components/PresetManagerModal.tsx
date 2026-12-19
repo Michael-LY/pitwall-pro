@@ -6,6 +6,7 @@ import {
 } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type { TyrePreset } from "../types/telemetry";
+import { TirePressureInput } from "./TirePressureInput";
 
 export interface PresetManagerModalProps {
   isOpen: boolean;
@@ -590,18 +591,18 @@ export function PresetManagerModal({
                   >
                     {dict.presetModal.hotTargetLabel}
                   </label>
-                  <input
+                  <TirePressureInput
                     id={`${baseId}-hotTarget`}
-                    type="number"
                     step="0.01"
-                    min="0.01"
+                    min={0.01}
+                    allowEmpty
                     disabled={isReadOnly}
-                    value={numericInputValue(draft.hotTargetBar)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        hotTargetBar: parseNumericInput(e.target.value),
-                      })
+                    value={draft.hotTargetBar}
+                    onCommit={(next) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        hotTargetBar: next,
+                      }))
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-emerald-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-emerald-300 outline-none disabled:opacity-70"
                   />
@@ -613,18 +614,18 @@ export function PresetManagerModal({
                   >
                     {dict.presetModal.hotMinLabel}
                   </label>
-                  <input
+                  <TirePressureInput
                     id={`${baseId}-hotMin`}
-                    type="number"
                     step="0.01"
-                    min="0.01"
+                    min={0.01}
+                    allowEmpty
                     disabled={isReadOnly}
-                    value={numericInputValue(draft.hotMinBar)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        hotMinBar: parseNumericInput(e.target.value),
-                      })
+                    value={draft.hotMinBar}
+                    onCommit={(next) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        hotMinBar: next,
+                      }))
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
                   />
@@ -636,18 +637,18 @@ export function PresetManagerModal({
                   >
                     {dict.presetModal.hotMaxLabel}
                   </label>
-                  <input
+                  <TirePressureInput
                     id={`${baseId}-hotMax`}
-                    type="number"
                     step="0.01"
-                    min="0.01"
+                    min={0.01}
+                    allowEmpty
                     disabled={isReadOnly}
-                    value={numericInputValue(draft.hotMaxBar)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        hotMaxBar: parseNumericInput(e.target.value),
-                      })
+                    value={draft.hotMaxBar}
+                    onCommit={(next) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        hotMaxBar: next,
+                      }))
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
                   />
@@ -659,18 +660,18 @@ export function PresetManagerModal({
                   >
                     {dict.presetModal.coldRefLabel}
                   </label>
-                  <input
+                  <TirePressureInput
                     id={`${baseId}-coldRef`}
-                    type="number"
                     step="0.01"
-                    min="0.01"
+                    min={0.01}
+                    allowEmpty
                     disabled={isReadOnly}
-                    value={numericInputValue(draft.coldRefBar)}
-                    onChange={(e) =>
-                      setDraft({
-                        ...draft,
-                        coldRefBar: parseNumericInput(e.target.value),
-                      })
+                    value={draft.coldRefBar}
+                    onCommit={(next) =>
+                      setDraft((prev) => ({
+                        ...prev,
+                        coldRefBar: next,
+                      }))
                     }
                     className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-cyan-300 outline-none disabled:opacity-70"
                   />

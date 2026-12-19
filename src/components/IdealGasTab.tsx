@@ -23,6 +23,7 @@ import type {
   WorkbenchState,
 } from "../types/telemetry";
 import CarChassisSvg, { type ChassisWheelBadge } from "./CarChassisSvg";
+import { TirePressureInput } from "./TirePressureInput";
 
 export interface IdealGasTabProps {
   workbench: WorkbenchState;
@@ -797,9 +798,8 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
               <Minus className="w-4 h-4" />
             </button>
             <div className="flex-1 relative">
-              <NumericDraftInput
+              <TirePressureInput
                 value={activeInputPressure}
-                decimals={2}
                 step="0.01"
                 min={0.1}
                 max={5.0}

@@ -17,6 +17,7 @@ import type {
   WheelId,
   WorkbenchState,
 } from "../types/telemetry";
+import { TirePressureInput } from "./TirePressureInput";
 
 export interface TrialCorrectionTabProps {
   workbench: WorkbenchState;
@@ -39,57 +40,6 @@ function clampBar(n: number): number {
 
 function normalizeDisplayZero(n: number, eps = 0.005): number {
   return Math.abs(n) < eps ? 0 : n;
-}
-
-function TrialNumericInput({
-  value,
-  ariaLabel,
-  className,
-  onCommit,
-}: {
-  value: number;
-  ariaLabel: string;
-  className: string;
-  onCommit: (next: number) => void;
-}) {
-  const [focused, setFocused] = useState(false);
-  const [draft, setDraft] = useState(() => value.toFixed(2));
-
-  useEffect(() => {
-    if (!focused) setDraft(value.toFixed(2));
-  }, [value, focused]);
-
-  return (
-    <input
-      type="number"
-      step="0.01"
-      min="0.10"
-      max="5.00"
-      aria-label={ariaLabel}
-      value={focused ? draft : value.toFixed(2)}
-      onFocus={() => {
-        setDraft(value.toFixed(2));
-        setFocused(true);
-      }}
-      onBlur={() => {
-        setFocused(false);
-        const parsed = parseFloat(draft);
-        if (Number.isFinite(parsed)) onCommit(parsed);
-      }}
-      onChange={(e) => {
-        const raw = e.target.value;
-        setDraft(raw);
-        const parsed = parseFloat(raw);
-        if (Number.isFinite(parsed)) onCommit(parsed);
-      }}
-      onKeyDown={(e) => {
-        if (e.key === "Enter") {
-          (e.currentTarget as HTMLInputElement).blur();
-        }
-      }}
-      className={className}
-    />
-  );
 }
 
 function localFallbackTrialCorrection(
@@ -288,8 +238,11 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
         >
           <Minus className="w-3 h-3" />
         </button>
-        <TrialNumericInput
+        <TirePressureInput
           value={val}
+          min={0.1}
+          max={5.0}
+          step="0.01"
           ariaLabel={ariaLabel}
           onCommit={onCommit}
           className={`w-16 h-7 bg-[#090C10] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs font-semibold outline-none ${textColor}`}

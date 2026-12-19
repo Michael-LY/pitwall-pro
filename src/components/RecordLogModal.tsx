@@ -12,6 +12,7 @@ import type {
   WheelMeasurement,
   WorkbenchState,
 } from "../types/telemetry";
+import { TirePressureInput } from "./TirePressureInput";
 
 export interface RecordLogModalProps {
   isOpen: boolean;
@@ -186,6 +187,21 @@ export function RecordLogModal({
         };
       });
     }
+  };
+
+  const updateWheelPressure = (
+    wheelId: WheelId,
+    field: "coldBar" | "hotTargetBar" | "hotActualBar",
+    next: number,
+    nullable: boolean
+  ) => {
+    setWheels((prev) => ({
+      ...prev,
+      [wheelId]: {
+        ...prev[wheelId],
+        [field]: Number.isNaN(next) && nullable ? null : next,
+      },
+    }));
   };
 
   const updateWheelField = (
@@ -614,14 +630,14 @@ export function RecordLogModal({
                         >
                           {dict.recordModal.coldBarLabel}
                         </label>
-                        <input
+                        <TirePressureInput
                           id={`${baseId}-${id}-cold`}
-                          type="number"
                           step="0.01"
-                          min="0.01"
-                          value={numericInputValue(w.coldBar)}
-                          onChange={(e) =>
-                            updateWheelField(id, "coldBar", e.target.value, false)
+                          min={0.01}
+                          allowEmpty
+                          value={w.coldBar}
+                          onCommit={(next) =>
+                            updateWheelPressure(id, "coldBar", next, false)
                           }
                           className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-100 outline-none focus:border-cyan-500"
                         />
@@ -633,19 +649,14 @@ export function RecordLogModal({
                         >
                           {dict.recordModal.hotTargetBarLabel}
                         </label>
-                        <input
+                        <TirePressureInput
                           id={`${baseId}-${id}-hotTarget`}
-                          type="number"
                           step="0.01"
-                          min="0.01"
-                          value={numericInputValue(w.hotTargetBar)}
-                          onChange={(e) =>
-                            updateWheelField(
-                              id,
-                              "hotTargetBar",
-                              e.target.value,
-                              false
-                            )
+                          min={0.01}
+                          allowEmpty
+                          value={w.hotTargetBar}
+                          onCommit={(next) =>
+                            updateWheelPressure(id, "hotTargetBar", next, false)
                           }
                           className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-emerald-300 outline-none focus:border-emerald-500"
                         />
@@ -657,20 +668,15 @@ export function RecordLogModal({
                         >
                           {dict.recordModal.hotActualBarLabel}
                         </label>
-                        <input
+                        <TirePressureInput
                           id={`${baseId}-${id}-hotActual`}
-                          type="number"
                           step="0.01"
-                          min="0.01"
+                          min={0.01}
+                          allowEmpty
                           placeholder={dict.recordModal.hotActualPlaceholder}
-                          value={numericInputValue(w.hotActualBar)}
-                          onChange={(e) =>
-                            updateWheelField(
-                              id,
-                              "hotActualBar",
-                              e.target.value,
-                              true
-                            )
+                          value={w.hotActualBar}
+                          onCommit={(next) =>
+                            updateWheelPressure(id, "hotActualBar", next, true)
                           }
                           className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-amber-300 outline-none focus:border-amber-500 placeholder:text-slate-600"
                         />
