@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 All pressure values are expressed in **bar** and temperatures in **°C**.
 
+## [v0.7.0] - 2026-12-30
+
+### Added
+
+- **Backend (Rust / Tauri IPC)**
+  - `query_measurement_logs_paged` returns `{ items, total }` for a filtered query using `limit`/`offset` (ordered by date/time/ID descending) so the UI can page through large log sets without loading every row.
+  - `list_log_filter_options` returns distinct non-empty track names, session names, and tyre set codes for filter dropdowns across the full database.
+  - `restore_database` safely restores a `.db` snapshot: validates the SQLite header, runs `PRAGMA integrity_check`, verifies core tables exist, checkpoints WAL, snapshots the current database to `pitwall_telemetry.pre-restore.bak`, and rolls back to that snapshot if replacement fails. Runs asynchronously via `spawn_blocking`.
+  - `import_logs_csv` imports four-language 36-column UTF-8 BOM log CSVs inside a `SAVEPOINT`, skipping duplicates and reporting per-row errors without aborting valid rows.
+  - `open_data_dir` opens the application data directory in the OS file manager.
+  - Rotating file logging: startup errors and corrupt-state warnings are appended to `logs/pitwall.log` (timestamped severity lines); the file rotates to `pitwall.log.1` at 2 MiB, keeping one backup.
+  - `backup_database` now runs asynchronously on Tauri's blocking thread pool.
+  - `[profile.release]` size optimizations in `Cargo.toml` (`opt-level = "s"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`).
+- **Frontend (UI)**
+  - True backend pagination in the history log tab: 50-row pages via `queryMeasurementLogsPaged`, a footer showing `shown / total` counts with a "Load more" button that appends the next page, offset reset on filter or sort changes, and filter dropdowns driven by `listLogFilterOptions` instead of the current page. CSV export continues to export all logs matching the active filter.
+  - Database restore, CSV log import, and one-click "Open Data Folder" actions in the data maintenance UI.
+  - Tyre warmer quick modes in the Ideal Gas calculator: one-click ambient or blanket setpoint cold-temperature fill across all four wheels.
+  - Pitwall keyboard shortcuts (tab switching, record modal, copy setup sheet, report modal) with an `F1` / `Shift+?` shortcut help modal.
+  - Vendor code splitting in `vite.config.ts` (Rolldown `codeSplitting` groups for `recharts` and `lucide-react`) to reduce initial bundle size and startup work.
+- **Documentation**
+  - Synced `README.md`, `CHANGELOG.md`, and `docs/ARCHITECTURE.md` with the v0.7.0 capabilities, IPC commands, rotating log mechanism, restore/import safety behavior, and build optimizations.
+
+### Changed
+
+- History log filter fields for tyre set code, session, and circuit are now option dropdowns populated from `list_log_filter_options`; the history log tab requests paged results and preserves edit, batch delete, backfill-to-workbench, and CSV export behavior.
+- `backup_database` and `restore_database` execute on Tauri's blocking thread pool instead of the main IPC thread.
+
+### Security
+
+- Database restore rejects empty files, non-SQLite headers, directories, NUL paths, and snapshots missing core tables or failing `PRAGMA integrity_check`, and always creates a pre-restore backup before replacing the live database.
+- CSV log import validates paths, requires a recognized 36-column localized header, validates every row, and runs inside a `SAVEPOINT` that rolls back on fatal errors.
+
 ## [v0.6.0] - 2026-12-30
 
 ### Added

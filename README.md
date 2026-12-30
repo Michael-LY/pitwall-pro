@@ -16,6 +16,7 @@
   - **Auto-focus and select-all on wheel click** (`v0.5.1`): clicking a corner on the chassis diagram focuses its pressure input and selects the existing value for immediate overwrite.
   - **Omitted-decimal pressure shorthand** (`v0.5.0`): pure integers of 10 or more (or with a leading zero) are interpreted as hundredths of a bar — e.g. `185` → `1.85 bar`, `85` → `0.85 bar`, `05` → `0.05 bar` — while decimal inputs such as `1.85` are taken as `bar` directly. Single digits `0`–`9` remain `bar`.
   - **Single-line input UX** (`v0.5.2`): single-line inputs select their contents on focus/click for faster data entry.
+  - **Tyre warmer quick modes** (`v0.7.0`): one-click cold-temperature quick modes fill the target cold temperature from the current ambient temperature or a tyre-warmer blanket setpoint (`°C`) across all four wheels.
 - **Trial-Run Iterative Correction**
   - Computes both exact proportional next-session cold pressure and linear reference from `Cold Old`, `Hot Target`, and `Hot Actual` (`bar`).
   - Generates pitlane hot-state bleed/add-air action guidance (`bar`) and one-click workbench apply.
@@ -32,6 +33,11 @@
   - **Log editing and batch delete**: update any saved measurement log in place, or select multiple logs and delete them in a single atomic batch.
   - **Tyre set management**: edit a set's code, compound, and notes (the new code cascades to all linked logs), and delete empty sets directly or cascade-delete a non-empty set together with its logs.
   - **Database backup**: create a consistent single-file snapshot of the live SQLite database using `VACUUM INTO` (safe under WAL mode), written atomically to a `.db` file.
+  - **Database restore** (`v0.7.0`): restore a `.db` snapshot after validating the SQLite header and required core tables; the live database is checkpointed and copied to `pitwall_telemetry.pre-restore.bak` first, and a failed replacement automatically rolls back to the pre-restore copy.
+  - **CSV log import** (`v0.7.0`): import a 36-column UTF-8 BOM log CSV in any of the four supported locales; rows are validated inside a `SAVEPOINT`, duplicates are skipped, and per-row failures are reported without aborting valid rows.
+  - **Backend pagination** (`v0.7.0`): the history log tab queries `query_measurement_logs_paged` in 50-row pages with a true `total` count and a "Load more" footer, while track/session/tyre-set filter dropdowns are populated from `list_log_filter_options` across the full database (not just the current page). CSV export still exports all logs matching the active filter.
+  - **One-click open data folder** (`v0.7.0`): open the application data directory (database, workbench state, logs) directly from the data maintenance panel.
+  - **Rotating file log** (`v0.7.0`): startup and state-persistence failures are written to `logs/pitwall.log` with timestamped severity lines; the file rotates to `pitwall.log.1` once it reaches 2 MiB.
 - **Multi-Session Trend Analytics**
   - Interactive Recharts visualizations for cold/hot pressure (`bar`), target pressure window bands, `ΔP` (`bar`), ambient/track temperature (`°C`), OLS temperature-pressure slope, and a built-in 6-session demo data generator.
   - **Regression diagnostics**: the ambient-temperature OLS fit now reports the coefficient of determination `R²` (`rSquared`) alongside the pressure-gain slope, and a separate `trackTempSlopeBarPerC` fit describes how `ΔP` responds to track temperature.
@@ -43,6 +49,11 @@
   - Built-in Simplified Chinese (`zh-CN`), English (`en-US`), Japanese (`ja-JP`), and German (`de-DE`) UI localization via the top-bar language switcher, persisted across `localStorage` and `workbench_state.json`.
   - Localized 36-column UTF-8 BOM `.csv` export headers and localized A4 HTML/SVG + Print PDF engineering reports.
   - Strict metrology enforcement across every locale: pressures are always rendered in **`bar`** (UI displays and steppers use `2` decimals, `±0.01 bar`; `P_atm` and CSV exports use `3` decimals, `0.001 bar`) and temperatures in **`°C`**.
+- **Pitwall Keyboard Shortcuts** (`v0.7.0`)
+  - Global shortcuts switch engineering tabs and trigger quick actions (open the telemetry log modal, copy the setup sheet, open the A4 report export), with an `F1` / `Shift+?` shortcut help overlay. Shortcuts pause while typing in inputs or while a modal is open.
+- **Build-Size & Code-Splitting Optimizations** (`v0.7.0`)
+  - Vite/Rolldown splits heavy vendor dependencies (`recharts`, `lucide-react`) into separate chunks for smaller initial bundles and faster window startup.
+  - The Rust release profile enables size-oriented optimization (`opt-level = "s"`, `lto = true`, `codegen-units = 1`, `strip = true`, `panic = "abort"`) to reduce the portable executable and installer size.
 
 ### Adding a New Language
 
@@ -116,6 +127,8 @@ PitWall Pro stores telemetry and workbench state in the platform application dat
 - **Windows:**
   - SQLite Database: `%APPDATA%\com.pitwallpro.app\pitwall_telemetry.db`
   - Workbench State: `%APPDATA%\com.pitwallpro.app\workbench_state.json`
+  - Rotating Log: `%APPDATA%\com.pitwallpro.app\logs\pitwall.log` (rotates to `pitwall.log.1` at 2 MiB)
+  - Pre-restore Backup: `%APPDATA%\com.pitwallpro.app\pitwall_telemetry.pre-restore.bak` (created automatically before each database restore)
 
 ### Durability and Data Safety
 
@@ -125,6 +138,9 @@ PitWall Pro stores telemetry and workbench state in the platform application dat
 - **SQLite integrity**: the database runs with `journal_mode=WAL`, `foreign_keys=ON`, `synchronous=NORMAL`, `temp_store=MEMORY`, and a 5 s busy timeout. Multi-statement writes use `SAVEPOINT` transactions, and schema upgrades are versioned via `PRAGMA user_version`.
 - **CSV formula-injection protection**: exported text fields that begin with `=`, `@`, `+`, `-`, tab, or carriage return (including after leading spaces) are prefixed with a single quote so spreadsheet applications treat them as text. Plain signed decimal numbers such as `-5.5` or `+0.05` are preserved unchanged. CSV output is RFC 4180 quoted with a UTF-8 BOM and CRLF line endings.
 - **Database backup**: the backup command executes `VACUUM INTO` into a temporary `.db` file and atomically renames it to the chosen path, producing a standalone, consistent snapshot even while the live database is in WAL mode.
+- **Database restore safety**: restore validates the selected file's SQLite header, `PRAGMA integrity_check`, and required core tables before touching the live database, checkpoints WAL, snapshots the current database to `pitwall_telemetry.pre-restore.bak`, swaps connections under the database lock, and rolls back to the pre-restore snapshot if the replacement fails.
+- **CSV log import**: imported files must be UTF-8 (optional BOM) 36-column log CSVs whose header matches one of the four locales; valid rows are inserted atomically inside a `SAVEPOINT`, duplicates are skipped, and malformed rows are reported (up to 20 error details) without aborting the batch.
+- **File logging**: startup errors and corrupt-state warnings are appended to `logs/pitwall.log` with local timestamps and severity levels; when the log exceeds 2 MiB it is rotated to `pitwall.log.1` (keeping one backup).
 
 See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, the complete IPC command list, and the SQLite schema.
 
