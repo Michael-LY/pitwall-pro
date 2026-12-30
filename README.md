@@ -12,6 +12,10 @@
   - Interactive top-down race car chassis diagram (`FL`, `FR`, `RL`, `RR`) with single-corner, axle-symmetric, and 4-wheel sync controls.
   - Dynamic atmospheric pressure (`P_atm` bar) support (e.g., sea level `1.013 bar`, `1000 m` `0.899 bar`, `2000 m` `0.795 bar`, or custom `±0.001 bar`).
   - Automatic safety alerts (`TempInversion`, `LowPressureRisk < 0.40 bar`, `HighPressureRisk > 3.50 bar`).
+  - **Per-wheel independent `hotTempC` and `kFactor`** (`v0.3.0`): each corner can carry its own target hot tyre temperature (`°C`) and temperature-compensation coefficient (`bar/°C`), enabling asymmetric axle setups; legacy `workbench_state.json` files with only top-level values are migrated automatically.
+  - **Auto-focus and select-all on wheel click** (`v0.5.1`): clicking a corner on the chassis diagram focuses its pressure input and selects the existing value for immediate overwrite.
+  - **Omitted-decimal pressure shorthand** (`v0.5.0`): pure integers of 10 or more (or with a leading zero) are interpreted as hundredths of a bar — e.g. `185` → `1.85 bar`, `85` → `0.85 bar`, `05` → `0.05 bar` — while decimal inputs such as `1.85` are taken as `bar` directly. Single digits `0`–`9` remain `bar`.
+  - **Single-line input UX** (`v0.5.2`): single-line inputs select their contents on focus/click for faster data entry.
 - **Trial-Run Iterative Correction**
   - Computes both exact proportional next-session cold pressure and linear reference from `Cold Old`, `Hot Target`, and `Hot Actual` (`bar`).
   - Generates pitlane hot-state bleed/add-air action guidance (`bar`) and one-click workbench apply.
@@ -22,16 +26,23 @@
   - Outputs real-time `ΔTm` pressure diagnosis (`UnderInflated` / `Optimal` / `OverInflated`) and `ΔTio` camber diagnosis (`InsufficientNegative` / `Optimal` / `ExcessiveNegative`).
 - **10 Built-In + Custom Tyre Presets**
   - Includes 10 built-in compounds (`Pirelli P Zero DHF`, `Michelin Cup 2 R`, `Michelin Cup 2`, `Yokohama AD09`, `Hankook R-S4`, `Yokohama A052 / Nankang CR-S`, `Nankang AR-1 / Toyo R888R`, `Karting Soft/Hard Slick`, `Racing Wet`) plus custom preset cloning, editing, and deletion.
+  - **Custom preset JSON import/export**: export all custom presets to a `.json` file and import them into another installation. Built-in presets are never overwritten, and imports are applied atomically.
 - **SQLite Telemetry Database & UTF-8 BOM CSV Export**
-  - Persistent measurement logs (`COLD_SET`, `HOT_PIT_IN`, `POST_BLEED`), tyre set heat-cycle ledgers, multi-field filtering, one-click backfill into the workbench, and Excel-compatible UTF-8 BOM `.csv` export.
+  - Persistent measurement logs (`COLD_SET`, `HOT_PIT_IN`, `POST_BLEED`), tyre set heat-cycle ledgers, multi-field filtering (session, tyre set, track, date range, keyword, stage, limit/offset), one-click backfill into the workbench, and Excel-compatible UTF-8 BOM `.csv` export.
+  - **Log editing and batch delete**: update any saved measurement log in place, or select multiple logs and delete them in a single atomic batch.
+  - **Tyre set management**: edit a set's code, compound, and notes (the new code cascades to all linked logs), and delete empty sets directly or cascade-delete a non-empty set together with its logs.
+  - **Database backup**: create a consistent single-file snapshot of the live SQLite database using `VACUUM INTO` (safe under WAL mode), written atomically to a `.db` file.
 - **Multi-Session Trend Analytics**
   - Interactive Recharts visualizations for cold/hot pressure (`bar`), target pressure window bands, `ΔP` (`bar`), ambient/track temperature (`°C`), OLS temperature-pressure slope, and a built-in 6-session demo data generator.
+  - **Regression diagnostics**: the ambient-temperature OLS fit now reports the coefficient of determination `R²` (`rSquared`) alongside the pressure-gain slope, and a separate `trackTempSlopeBarPerC` fit describes how `ΔP` responds to track temperature.
+  - **Localized demo trend data**: the demo generator seeds localized track names, compounds, and notes for `zh-CN`, `en-US`, `ja-JP`, and `de-DE`, and skips re-seeding when a set already has at least two hot pit-in records.
+  - **Preset-aware hit rate**: the target-window hit rate prefers the matched compound preset's `[hotMinBar, hotMaxBar]` window, falling back to `target ± 0.03 bar` when no preset matches.
 - **A4 Engineering Report Export (HTML/SVG & Print PDF)**
   - Live A4 print preview and standalone `.html` export containing 4-wheel KPI statistics, next-start cold pressure recommendations (with ambient temperature normalization), automated axle-asymmetry and O-M-I diagnostics, and two inline vector `<svg>` charts.
 - **Multi-Language Support (`zh-CN`, `en-US`, `ja-JP`, `de-DE`)**
   - Built-in Simplified Chinese (`zh-CN`), English (`en-US`), Japanese (`ja-JP`), and German (`de-DE`) UI localization via the top-bar language switcher, persisted across `localStorage` and `workbench_state.json`.
   - Localized 36-column UTF-8 BOM `.csv` export headers and localized A4 HTML/SVG + Print PDF engineering reports.
-  - Strict metrology enforcement across every locale: pressures are always rendered in **`bar`** (UI displays and steppers use `2` decimals, `±0.01 bar`; `P_atm` and CSV exports use `3` decimals, `0.001 bar`) and temperatures in **`°C`** (never `psi` or `°F`).
+  - Strict metrology enforcement across every locale: pressures are always rendered in **`bar`** (UI displays and steppers use `2` decimals, `±0.01 bar`; `P_atm` and CSV exports use `3` decimals, `0.001 bar`) and temperatures in **`°C`**.
 
 ### Adding a New Language
 
@@ -40,13 +51,13 @@ Contributors can add an additional UI locale under `src/i18n/locales/`:
 1. Add the new locale code to `LocaleCode` in `src/types/telemetry.ts`.
 2. Create `src/i18n/locales/<locale>.ts` implementing `TranslationSchema` (from `src/i18n/types.ts`), preserving `bar` and `°C` units in all strings.
 3. Register the new locale metadata (`LOCALE_OPTIONS`), translation dictionary (`TRANSLATIONS`), and `normalizeLocale` mapping in `src/i18n/index.ts`.
-4. Add corresponding localized CSV headers (`src-tauri/src/db.rs`) and A4 report templates (`src-tauri/src/report.rs`), then run `npm run typecheck`, `npm test`, and `cargo test`.
+4. Add the locale variant to `AppLocale` (including CSV headers) in `src-tauri/src/common.rs`, and add corresponding localized labels/templates under `src-tauri/src/report/` (`i18n.rs`, `diagnostics.rs`, `svg.rs`, `html.rs`), then run `npm run typecheck`, `npm test`, and `cargo test`.
 
 ---
 
 ## Tech Stack
 
-- **Backend:** Rust, Tauri v2 (`tauri`, `tauri-plugin-dialog`), `rusqlite` (bundled SQLite), `serde` / `serde_json`
+- **Backend:** Rust, Tauri v2 (`tauri`, `tauri-plugin-dialog`), `rusqlite` (bundled SQLite), `serde` / `serde_json`, `chrono`
 - **Frontend:** React 19, TypeScript 7, Tailwind CSS v3.4, Recharts 3, Lucide Icons, Vite 8, Vitest 5
 
 ---
@@ -80,6 +91,22 @@ npm run tauri build
 cd src-tauri && cargo test -- --nocapture
 ```
 
+### Windows x64 Release Build
+
+PitWall Pro ships as a Windows x64 desktop application. To build locally on Windows 11 x64:
+
+1. Install **Node.js 22+**, the **Rust stable toolchain** (`x86_64-pc-windows-msvc`), and **Visual Studio Build Tools** with the MSVC C++ workload and Windows 10/11 SDK.
+2. Run `npm install` from the repository root.
+3. Optionally run the preflight checks: `npm run typecheck`, `npm test`, `cargo clippy --manifest-path src-tauri/Cargo.toml --all-targets -- -D warnings`, and `cargo test --manifest-path src-tauri/Cargo.toml`.
+4. Run `npm run tauri build` (or `npm run release` to build, tag, and publish through `scripts/release.ps1`).
+5. Collect the generated assets:
+   - NSIS installer: `src-tauri/target/release/bundle/nsis/PitWall Pro_<version>_x64-setup.exe`
+   - MSI installer: `src-tauri/target/release/bundle/msi/PitWall Pro_<version>_x64_en-US.msi`
+   - Portable executable: `src-tauri/target/release/pitwall-pro.exe` (published as `PitWall-Pro_<version>_x64-portable.exe`)
+   - Checksums: `SHA256SUMS.txt` generated by the release script or CI workflow.
+
+> The library target explicitly exports `pitwall_pro_export_anchor` to keep the `windows-gnu` cdylib export table small; do not remove it.
+
 ---
 
 ## Local Data Storage
@@ -89,6 +116,17 @@ PitWall Pro stores telemetry and workbench state in the platform application dat
 - **Windows:**
   - SQLite Database: `%APPDATA%\com.pitwallpro.app\pitwall_telemetry.db`
   - Workbench State: `%APPDATA%\com.pitwallpro.app\workbench_state.json`
+
+### Durability and Data Safety
+
+- **Atomic writes**: `workbench_state.json`, CSV exports, HTML reports, preset JSON exports, and database backups are written to a uniquely named temporary file in the target directory (`create_new`), flushed with `sync_all`, and atomically renamed into place. Stale temporary files are removed on failure; on Windows, replacement retries briefly when another process holds the destination open.
+- **Corrupt state backup**: if `workbench_state.json` contains invalid UTF-8, invalid JSON, a non-object root, or an incompatible schema, the original bytes (up to 10 MiB) are preserved as `workbench_state.json.corrupt` before the app falls back to defaults. Empty or whitespace-only files return defaults without creating a backup.
+- **Backward-compatible state loading**: unknown or `null` keys are tolerated, missing fields fall back to defaults, legacy top-level `hotTempC` / `tempCompKFactor` values migrate to all four wheels, and out-of-range values are sanitized individually on load. Saves are validated and serialized through an in-process `state_lock`.
+- **SQLite integrity**: the database runs with `journal_mode=WAL`, `foreign_keys=ON`, `synchronous=NORMAL`, `temp_store=MEMORY`, and a 5 s busy timeout. Multi-statement writes use `SAVEPOINT` transactions, and schema upgrades are versioned via `PRAGMA user_version`.
+- **CSV formula-injection protection**: exported text fields that begin with `=`, `@`, `+`, `-`, tab, or carriage return (including after leading spaces) are prefixed with a single quote so spreadsheet applications treat them as text. Plain signed decimal numbers such as `-5.5` or `+0.05` are preserved unchanged. CSV output is RFC 4180 quoted with a UTF-8 BOM and CRLF line endings.
+- **Database backup**: the backup command executes `VACUUM INTO` into a temporary `.db` file and atomically renames it to the chosen path, producing a standalone, consistent snapshot even while the live database is in WAL mode.
+
+See [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) for module responsibilities, the complete IPC command list, and the SQLite schema.
 
 ---
 
@@ -103,7 +141,7 @@ PitWall Pro supports both local one-command releases and automated GitHub Action
 npm run release
 
 # Pass flags directly to scripts/release.ps1
-npm run release -- -Version 0.2.0 -DryRun
+npm run release -- -Version 0.5.2 -DryRun
 ```
 
 Available flags for `scripts/release.ps1` (compatible with both Windows PowerShell 5.1 and PowerShell 7):
@@ -120,4 +158,10 @@ Each release publishes `PitWall Pro_<version>_x64-setup.exe`, `PitWall Pro_<vers
 
 ### CI Release Workflow (`.github/workflows/release.yml`)
 
-Pushing any version tag matching `v*.*.*` (or triggering **Actions -> Release -> Run workflow**) automatically verifies manifest and tag version consistency, runs `npm run typecheck`, `npm test`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `npm run tauri build` on `windows-latest`, generates `SHA256SUMS.txt`, and publishes all Windows x64 assets to GitHub Releases.
+Pushing any version tag matching `v*.*.*` (or triggering **Actions -> Release -> Run workflow**) automatically verifies manifest and tag version consistency across all five version fields, runs `npm run typecheck`, `npm test`, `cargo clippy --all-targets -- -D warnings`, `cargo test`, and `npm run tauri build` on `windows-latest`, generates `SHA256SUMS.txt`, and publishes all Windows x64 assets to GitHub Releases.
+
+---
+
+## Version History
+
+See [`CHANGELOG.md`](CHANGELOG.md) for the full release history and the current unreleased changes.
