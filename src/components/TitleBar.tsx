@@ -1,9 +1,12 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { save } from "@tauri-apps/plugin-dialog";
 import {
   Check,
   ChevronDown,
   ClipboardCopy,
+  Database,
+  Download,
   FileBarChart2,
   Gauge,
   Globe,
@@ -13,9 +16,9 @@ import {
   Square,
   X,
 } from "lucide-react";
-import { isTauriRuntime } from "../api/tauri";
+import { backupDatabase, getDbInfo, isTauriRuntime } from "../api/tauri";
 import { useI18n } from "../i18n";
-import type { TyrePreset } from "../types/telemetry";
+import type { DbInfo, TyrePreset } from "../types/telemetry";
 
 export interface TitleBarProps {
   presets: TyrePreset[];
@@ -27,6 +30,7 @@ export interface TitleBarProps {
   onOpenRecordModal: () => void;
   onOpenReportModal: () => void;
   onCopySetupSheet: () => void | boolean | Promise<boolean | void>;
+  onNotify?: (type: "success" | "error" | "info", message: string) => void;
 }
 
 const ALTITUDE_PRESETS = [
@@ -45,15 +49,23 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onOpenRecordModal,
   onOpenReportModal,
   onCopySetupSheet,
+  onNotify,
 }) => {
-  const { locale, setLocale, dict, locales, presetName, categoryLabel } =
+  const { locale, setLocale, dict, fmt, locales, presetName, categoryLabel } =
     useI18n();
   const [atmOpen, setAtmOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
+  const [maintOpen, setMaintOpen] = useState(false);
+  const [dbInfo, setDbInfo] = useState<DbInfo | null>(null);
+  const [dbInfoLoading, setDbInfoLoading] = useState(false);
+  const [dbInfoError, setDbInfoError] = useState<string | null>(null);
+  const [backingUp, setBackingUp] = useState(false);
   const [atmDraft, setAtmDraft] = useState<string>(atmPressureBar.toFixed(3));
   const [copied, setCopied] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const langPopoverRef = useRef<HTMLDivElement | null>(null);
+  const maintPopoverRef = useRef<HTMLDivElement | null>(null);
+  const backingUpRef = useRef(false);
   const atmValueRef = useRef<number>(atmPressureBar);
   const copiedTimerRef = useRef<number | null>(null);
 
@@ -76,7 +88,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   }, []);
 
   useEffect(() => {
-    if (!atmOpen && !langOpen) return;
+    if (!atmOpen && !langOpen && !maintOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       if (
         atmOpen &&
@@ -93,12 +105,20 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       ) {
         setLangOpen(false);
       }
+      if (
+        maintOpen &&
+        maintPopoverRef.current &&
+        !maintPopoverRef.current.contains(e.target as Node)
+      ) {
+        setMaintOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
         setAtmDraft(atmValueRef.current.toFixed(3));
         setAtmOpen(false);
         setLangOpen(false);
+        setMaintOpen(false);
       }
     };
     window.addEventListener("mousedown", onMouseDown);
@@ -107,7 +127,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [atmOpen, langOpen]);
+  }, [atmOpen, langOpen, maintOpen]);
 
   const groupedPresets = useMemo(() => {
     const groups = new Map<string, TyrePreset[]>();
@@ -164,6 +184,65 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       setCopied(false);
       copiedTimerRef.current = null;
     }, 1600);
+  };
+
+  const loadDbInfo = async () => {
+    if (!isTauriRuntime()) {
+      setDbInfo(null);
+      setDbInfoError(dict.titleBar.dbInfoUnavailable);
+      onNotify?.("info", dict.titleBar.dbInfoUnavailable);
+      return;
+    }
+    setDbInfoLoading(true);
+    setDbInfoError(null);
+    try {
+      const info = await getDbInfo();
+      setDbInfo(info);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      const text = fmt(dict.titleBar.dbInfoFailed, { err: msg });
+      setDbInfoError(text);
+      onNotify?.("error", text);
+    } finally {
+      setDbInfoLoading(false);
+    }
+  };
+
+  const handleToggleMaint = () => {
+    if (maintOpen) {
+      setMaintOpen(false);
+      return;
+    }
+    setAtmOpen(false);
+    setLangOpen(false);
+    setMaintOpen(true);
+    void loadDbInfo();
+  };
+
+  const handleBackupDatabase = async () => {
+    if (!isTauriRuntime()) {
+      onNotify?.("info", dict.titleBar.backupUnavailable);
+      return;
+    }
+    if (backingUpRef.current) return;
+    backingUpRef.current = true;
+    setBackingUp(true);
+    try {
+      const filePath = await save({
+        title: dict.titleBar.backupDialogTitle,
+        defaultPath: "pitwall-pro-backup.db",
+        filters: [{ name: "SQLite DB", extensions: ["db"] }],
+      });
+      if (!filePath) return;
+      await backupDatabase(filePath);
+      onNotify?.("success", dict.titleBar.backupSuccess);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify?.("error", fmt(dict.titleBar.backupFailed, { err: msg }));
+    } finally {
+      backingUpRef.current = false;
+      setBackingUp(false);
+    }
   };
 
   const handleMinimize = async () => {
@@ -393,6 +472,84 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
           </span>
         </button>
+
+        {/* Data Maintenance / Database Backup */}
+        <div className="relative flex items-center" ref={maintPopoverRef}>
+          <button
+            type="button"
+            onClick={handleToggleMaint}
+            aria-label={dict.titleBar.dataMaintenanceTitle}
+            aria-expanded={maintOpen}
+            aria-haspopup="dialog"
+            title={dict.titleBar.dataMaintenanceTitle}
+            className={`flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap ${
+              maintOpen
+                ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
+                : "bg-[#121721] hover:bg-[#1A2230] border-[#1F2937] text-slate-200"
+            }`}
+          >
+            <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+            <span>{dict.titleBar.dataMaintenance}</span>
+          </button>
+
+          {maintOpen && (
+            <div
+              role="dialog"
+              aria-label={dict.titleBar.dataMaintenanceTitle}
+              className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50 space-y-3"
+            >
+              <div className="text-xs font-semibold text-slate-200">
+                {dict.titleBar.dataMaintenanceTitle}
+              </div>
+
+              <div className="space-y-2">
+                <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400">
+                  {dict.titleBar.dbInfoHeading}
+                </div>
+                {dbInfoLoading ? (
+                  <div className="text-[11px] text-slate-400">
+                    {dict.titleBar.dbInfoLoading}
+                  </div>
+                ) : dbInfoError ? (
+                  <div className="text-[11px] text-red-300 break-words">
+                    {dbInfoError}
+                  </div>
+                ) : dbInfo ? (
+                  <div className="space-y-2">
+                    <div>
+                      <div className="text-[10px] text-slate-500 mb-0.5">
+                        {dict.titleBar.dbPathLabel}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-200 bg-[#090C10] border border-[#1F2937] rounded px-2 py-1 break-all">
+                        {dbInfo.dbPath}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-slate-500 mb-0.5">
+                        {dict.titleBar.statePathLabel}
+                      </div>
+                      <div className="text-[11px] font-mono text-slate-200 bg-[#090C10] border border-[#1F2937] rounded px-2 py-1 break-all">
+                        {dbInfo.statePath}
+                      </div>
+                    </div>
+                  </div>
+                ) : null}
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void handleBackupDatabase()}
+                disabled={backingUp}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+              >
+                <Download className="w-3.5 h-3.5 shrink-0" />
+                {backingUp
+                  ? dict.titleBar.backingUpBtn
+                  : dict.titleBar.backupDbBtn}
+              </button>
+            </div>
+          )}
+        </div>
 
         {/* Language Switcher */}
         <div className="relative flex items-center" ref={langPopoverRef}>

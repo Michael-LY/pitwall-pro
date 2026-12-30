@@ -996,6 +996,7 @@ function PitWallShell({
         onOpenRecordModal={handleOpenColdRecordModal}
         onOpenReportModal={handleOpenReportModal}
         onCopySetupSheet={handleCopySetupSheet}
+        onNotify={notify}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
