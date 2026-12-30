@@ -137,6 +137,25 @@ export interface TranslationSchema {
     backupSuccess: string;
     backupFailed: string;
     backupUnavailable: string;
+    restoreDbBtn: string;
+    restoreDialogTitle: string;
+    restoreConfirmMessage: string;
+    restoreConfirmBtn: string;
+    restoreCancelBtn: string;
+    restoringBtn: string;
+    restoreSuccess: string;
+    restoreFailed: string;
+    restoreUnavailable: string;
+    importCsvBtn: string;
+    importingCsvBtn: string;
+    importCsvDialogTitle: string;
+    importCsvSuccess: string;
+    importCsvFailed: string;
+    importCsvUnavailable: string;
+    openDataDirBtn: string;
+    openDataDirFailed: string;
+    openDataDirUnavailable: string;
+    loadingPanel: string;
     minimizeAria: string;
     maximizeAria: string;
     closeAria: string;
@@ -577,6 +596,9 @@ export interface TranslationSchema {
     reportPrintFailed: string;
     savedReportHtml: string;
     saveReportHtmlFailed: string;
+    loadPresetsFailed: string;
+    loadWorkbenchFailed: string;
+    saveWorkbenchFailed: string;
   };
   setupSheet: {
     header: string;

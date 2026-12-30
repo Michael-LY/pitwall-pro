@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { getCurrentWindow } from "@tauri-apps/api/window";
-import { save } from "@tauri-apps/plugin-dialog";
+import { open, save } from "@tauri-apps/plugin-dialog";
 import {
   Check,
   ChevronDown,
@@ -8,15 +8,25 @@ import {
   Database,
   Download,
   FileBarChart2,
+  FolderOpen,
   Gauge,
   Globe,
   Minus,
   Plus,
+  RotateCcw,
   Settings2,
   Square,
+  Upload,
   X,
 } from "lucide-react";
-import { backupDatabase, getDbInfo, isTauriRuntime } from "../api/tauri";
+import {
+  backupDatabase,
+  getDbInfo,
+  importLogsCsv,
+  isTauriRuntime,
+  openDataDir,
+  restoreDatabase,
+} from "../api/tauri";
 import { useI18n } from "../i18n";
 import type { DbInfo, TyrePreset } from "../types/telemetry";
 
@@ -31,6 +41,8 @@ export interface TitleBarProps {
   onOpenReportModal: () => void;
   onCopySetupSheet: () => void | boolean | Promise<boolean | void>;
   onNotify?: (type: "success" | "error" | "info", message: string) => void;
+  onRestoreComplete?: () => void | Promise<void>;
+  onDataChanged?: () => void;
 }
 
 const ALTITUDE_PRESETS = [
@@ -50,6 +62,8 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onOpenReportModal,
   onCopySetupSheet,
   onNotify,
+  onRestoreComplete,
+  onDataChanged,
 }) => {
   const { locale, setLocale, dict, fmt, locales, presetName, categoryLabel } =
     useI18n();
@@ -60,12 +74,21 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const [dbInfoLoading, setDbInfoLoading] = useState(false);
   const [dbInfoError, setDbInfoError] = useState<string | null>(null);
   const [backingUp, setBackingUp] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [importingCsv, setImportingCsv] = useState(false);
+  const [openingDataDir, setOpeningDataDir] = useState(false);
+  const [pendingRestorePath, setPendingRestorePath] = useState<string | null>(
+    null
+  );
   const [atmDraft, setAtmDraft] = useState<string>(atmPressureBar.toFixed(3));
   const [copied, setCopied] = useState(false);
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const langPopoverRef = useRef<HTMLDivElement | null>(null);
   const maintPopoverRef = useRef<HTMLDivElement | null>(null);
   const backingUpRef = useRef(false);
+  const restoringRef = useRef(false);
+  const importingCsvRef = useRef(false);
+  const openingDataDirRef = useRef(false);
   const atmValueRef = useRef<number>(atmPressureBar);
   const copiedTimerRef = useRef<number | null>(null);
 
@@ -111,6 +134,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         !maintPopoverRef.current.contains(e.target as Node)
       ) {
         setMaintOpen(false);
+        setPendingRestorePath(null);
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -119,6 +143,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         setAtmOpen(false);
         setLangOpen(false);
         setMaintOpen(false);
+        setPendingRestorePath(null);
       }
     };
     window.addEventListener("mousedown", onMouseDown);
@@ -211,12 +236,108 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const handleToggleMaint = () => {
     if (maintOpen) {
       setMaintOpen(false);
+      setPendingRestorePath(null);
       return;
     }
     setAtmOpen(false);
     setLangOpen(false);
     setMaintOpen(true);
     void loadDbInfo();
+  };
+
+  const handleRestoreDatabase = async () => {
+    if (!isTauriRuntime()) {
+      onNotify?.("info", dict.titleBar.restoreUnavailable);
+      return;
+    }
+    if (restoringRef.current) return;
+    try {
+      const filePath = await open({
+        title: dict.titleBar.restoreDialogTitle,
+        multiple: false,
+        directory: false,
+        filters: [{ name: "SQLite DB", extensions: ["db"] }],
+      });
+      if (!filePath || Array.isArray(filePath)) return;
+      setPendingRestorePath(filePath);
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify?.("error", fmt(dict.titleBar.restoreFailed, { err: msg }));
+    }
+  };
+
+  const handleConfirmRestore = async () => {
+    const filePath = pendingRestorePath;
+    if (!filePath || restoringRef.current) return;
+    restoringRef.current = true;
+    setRestoring(true);
+    try {
+      await restoreDatabase(filePath);
+      setPendingRestorePath(null);
+      onNotify?.("success", dict.titleBar.restoreSuccess);
+      await onRestoreComplete?.();
+      onDataChanged?.();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify?.("error", fmt(dict.titleBar.restoreFailed, { err: msg }));
+    } finally {
+      restoringRef.current = false;
+      setRestoring(false);
+    }
+  };
+
+  const handleImportCsv = async () => {
+    if (!isTauriRuntime()) {
+      onNotify?.("info", dict.titleBar.importCsvUnavailable);
+      return;
+    }
+    if (importingCsvRef.current) return;
+    importingCsvRef.current = true;
+    setImportingCsv(true);
+    try {
+      const filePath = await open({
+        title: dict.titleBar.importCsvDialogTitle,
+        multiple: false,
+        directory: false,
+        filters: [{ name: "CSV", extensions: ["csv"] }],
+      });
+      if (!filePath || Array.isArray(filePath)) return;
+      const result = await importLogsCsv(filePath);
+      onNotify?.(
+        result.failed > 0 ? "error" : "success",
+        fmt(dict.titleBar.importCsvSuccess, {
+          imported: result.imported,
+          skipped: result.skipped,
+          failed: result.failed,
+        })
+      );
+      onDataChanged?.();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify?.("error", fmt(dict.titleBar.importCsvFailed, { err: msg }));
+    } finally {
+      importingCsvRef.current = false;
+      setImportingCsv(false);
+    }
+  };
+
+  const handleOpenDataDir = async () => {
+    if (!isTauriRuntime()) {
+      onNotify?.("info", dict.titleBar.openDataDirUnavailable);
+      return;
+    }
+    if (openingDataDirRef.current) return;
+    openingDataDirRef.current = true;
+    setOpeningDataDir(true);
+    try {
+      await openDataDir();
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify?.("error", fmt(dict.titleBar.openDataDirFailed, { err: msg }));
+    } finally {
+      openingDataDirRef.current = false;
+      setOpeningDataDir(false);
+    }
   };
 
   const handleBackupDatabase = async () => {
@@ -546,6 +667,74 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 {backingUp
                   ? dict.titleBar.backingUpBtn
                   : dict.titleBar.backupDbBtn}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleRestoreDatabase()}
+                disabled={restoring}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
+              >
+                <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                {restoring
+                  ? dict.titleBar.restoringBtn
+                  : dict.titleBar.restoreDbBtn}
+              </button>
+
+              {pendingRestorePath && (
+                <div
+                  role="alertdialog"
+                  aria-label={dict.titleBar.restoreDbBtn}
+                  className="rounded border border-amber-500/50 bg-amber-500/10 p-2.5 space-y-2"
+                >
+                  <p className="text-[11px] leading-snug text-amber-100 break-words">
+                    {fmt(dict.titleBar.restoreConfirmMessage, {
+                      file: pendingRestorePath,
+                    })}
+                  </p>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => void handleConfirmRestore()}
+                      disabled={restoring}
+                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+                    >
+                      {restoring
+                        ? dict.titleBar.restoringBtn
+                        : dict.titleBar.restoreConfirmBtn}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPendingRestorePath(null)}
+                      disabled={restoring}
+                      className="flex-1 inline-flex items-center justify-center px-2.5 py-1.5 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] border border-[#1F2937] text-slate-300 disabled:opacity-50 transition-colors"
+                    >
+                      {dict.titleBar.restoreCancelBtn}
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              <button
+                type="button"
+                onClick={() => void handleImportCsv()}
+                disabled={importingCsv}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
+              >
+                <Upload className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                {importingCsv
+                  ? dict.titleBar.importingCsvBtn
+                  : dict.titleBar.importCsvBtn}
+              </button>
+
+              <button
+                type="button"
+                onClick={() => void handleOpenDataDir()}
+                disabled={openingDataDir}
+                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
+              >
+                <FolderOpen className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                {dict.titleBar.openDataDirBtn}
               </button>
             </div>
           )}
