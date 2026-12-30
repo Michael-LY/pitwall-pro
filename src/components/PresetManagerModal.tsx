@@ -1,7 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { Copy, Lock, Plus, Save, Sliders, Trash2, X } from "lucide-react";
+import { open, save } from "@tauri-apps/plugin-dialog";
+import { Copy, Download, Lock, Plus, Save, Sliders, Trash2, Upload, X } from "lucide-react";
 import {
   deleteCustomTyrePreset,
+  exportCustomPresetsJson,
+  importCustomPresetsJson,
+  isTauriRuntime,
   upsertCustomTyrePreset,
 } from "../api/tauri";
 import { useI18n } from "../i18n";
@@ -78,6 +82,8 @@ export function PresetManagerModal({
   const wasOpenRef = useRef(false);
   const savingRef = useRef(false);
   const deletingRef = useRef(false);
+  const exportingRef = useRef(false);
+  const importingRef = useRef(false);
 
   const [selectedId, setSelectedId] = useState<string>(activePresetId);
   const [draft, setDraft] = useState<TyrePreset>(createBlankDraft);
@@ -85,6 +91,8 @@ export function PresetManagerModal({
   const [saving, setSaving] = useState<boolean>(false);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [exporting, setExporting] = useState<boolean>(false);
+  const [importing, setImporting] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) {
@@ -112,7 +120,7 @@ export function PresetManagerModal({
     if (!isOpen) return;
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key !== "Escape") return;
-      if (savingRef.current || deletingRef.current) return;
+      if (savingRef.current || deletingRef.current || exportingRef.current || importingRef.current) return;
       if (confirmDeleteId !== null) {
         setConfirmDeleteId(null);
         return;
@@ -283,8 +291,75 @@ export function PresetManagerModal({
     }
   };
 
+  const handleExportPresets = async () => {
+    if (!isTauriRuntime()) {
+      onNotify("info", dict.presetModal.exportUnavailable);
+      return;
+    }
+    if (exportingRef.current) return;
+    exportingRef.current = true;
+    setExporting(true);
+    try {
+      const filePath = await save({
+        title: dict.presetModal.exportDialogTitle,
+        defaultPath: "pitwall-custom-presets.json",
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      if (!filePath) return;
+      const count = await exportCustomPresetsJson(filePath);
+      onNotify("success", fmt(dict.presetModal.exportSuccess, { count }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify("error", fmt(dict.presetModal.exportFailed, { err: msg }));
+    } finally {
+      exportingRef.current = false;
+      setExporting(false);
+    }
+  };
+
+  const handleImportPresets = async () => {
+    if (!isTauriRuntime()) {
+      onNotify("info", dict.presetModal.importUnavailable);
+      return;
+    }
+    if (importingRef.current) return;
+    importingRef.current = true;
+    setImporting(true);
+    try {
+      const selected = await open({
+        title: dict.presetModal.importDialogTitle,
+        multiple: false,
+        directory: false,
+        filters: [{ name: "JSON", extensions: ["json"] }],
+      });
+      const filePath =
+        typeof selected === "string"
+          ? selected
+          : Array.isArray(selected)
+            ? selected[0]
+            : null;
+      if (!filePath) return;
+      const updated = await importCustomPresetsJson(filePath);
+      const customCount = updated.filter((p) => !p.isBuiltin).length;
+      onPresetsUpdated(updated);
+      onNotify("success", fmt(dict.presetModal.importSuccess, { count: customCount }));
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify("error", fmt(dict.presetModal.importFailed, { err: msg }));
+    } finally {
+      importingRef.current = false;
+      setImporting(false);
+    }
+  };
+
   const handleBackdropClick = (e: React.MouseEvent<HTMLDivElement>) => {
-    if (e.target === e.currentTarget && !savingRef.current && !deletingRef.current) {
+    if (
+      e.target === e.currentTarget &&
+      !savingRef.current &&
+      !deletingRef.current &&
+      !exportingRef.current &&
+      !importingRef.current
+    ) {
       onClose();
     }
   };
@@ -339,6 +414,31 @@ export function PresetManagerModal({
               >
                 <Plus className="w-3.5 h-3.5" />
                 {dict.presetModal.newCustomBtn}
+              </button>
+            </div>
+
+            <div className="px-3 py-2 border-b border-[#1F2937] flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void handleExportPresets()}
+                disabled={exporting || importing}
+                className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 disabled:opacity-50 transition-colors"
+              >
+                <Download className="w-3 h-3" />
+                {exporting
+                  ? dict.presetModal.exportingBtn
+                  : dict.presetModal.exportJsonBtn}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleImportPresets()}
+                disabled={exporting || importing}
+                className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors"
+              >
+                <Upload className="w-3 h-3" />
+                {importing
+                  ? dict.presetModal.importingBtn
+                  : dict.presetModal.importJsonBtn}
               </button>
             </div>
 
