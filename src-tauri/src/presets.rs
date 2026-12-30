@@ -1,7 +1,10 @@
+use std::path::Path;
+
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::common::normalize_zero;
 use crate::AppState;
 
 const BUILTIN_PRESETS_JSON: &str = include_str!("../assets/tyre_presets.json");
@@ -140,9 +143,7 @@ pub fn upsert_custom_preset_db(
     if preset.k_factor < 0.0 || preset.k_factor > 0.05 {
         return Err("温度补偿系数 K 需在 0.000 ~ 0.050 bar/°C 范围内".to_string());
     }
-    if preset.k_factor == 0.0 {
-        preset.k_factor = 0.0;
-    }
+    preset.k_factor = normalize_zero(preset.k_factor);
 
     let existing_builtin: Option<i64> = conn
         .query_row(
@@ -234,6 +235,123 @@ pub fn list_tyre_presets(app_state: State<'_, AppState>) -> Result<Vec<TyrePrese
         .lock()
         .map_err(|e| format!("获取数据库锁失败: {e}"))?;
     list_presets_db(&conn)
+}
+
+/// Match a logged compound string against known presets (exact, then substring).
+pub fn match_preset<'a>(presets: &'a [TyrePreset], compound: &str) -> Option<&'a TyrePreset> {
+    let trimmed = compound.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    presets
+        .iter()
+        .find(|p| p.name.eq_ignore_ascii_case(trimmed))
+        .or_else(|| {
+            presets
+                .iter()
+                .find(|p| trimmed.contains(&p.name) || p.name.contains(trimmed))
+        })
+}
+
+fn validate_json_path(file_path: &Path, label: &str) -> Result<(), String> {
+    let raw = file_path.to_string_lossy();
+    if raw.trim().is_empty() {
+        return Err(format!("{label}不能为空"));
+    }
+    if raw.contains('\0') {
+        return Err(format!("{label}包含非法空字符"));
+    }
+    if file_path.is_dir() {
+        return Err(format!("{label}是目录: {}", file_path.display()));
+    }
+    let is_json = file_path
+        .extension()
+        .and_then(|e| e.to_str())
+        .is_some_and(|e| e.eq_ignore_ascii_case("json"));
+    if !is_json {
+        return Err(format!("{label}必须以 .json 结尾"));
+    }
+    Ok(())
+}
+
+pub fn export_custom_presets_json_to_path(
+    conn: &Connection,
+    file_path: &Path,
+) -> Result<usize, String> {
+    validate_json_path(file_path, "配方导出路径")?;
+    let custom: Vec<TyrePreset> = list_presets_db(conn)?
+        .into_iter()
+        .filter(|p| !p.is_builtin)
+        .collect();
+    let json = serde_json::to_string_pretty(&custom)
+        .map_err(|e| format!("序列化自定义轮胎配方失败: {e}"))?;
+    crate::storage::atomic_write_bytes(file_path, json.as_bytes())?;
+    Ok(custom.len())
+}
+
+pub fn import_custom_presets_json_from_path(
+    conn: &Connection,
+    file_path: &Path,
+) -> Result<Vec<TyrePreset>, String> {
+    validate_json_path(file_path, "配方导入路径")?;
+    if !file_path.is_file() {
+        return Err(format!("配方导入文件不存在: {}", file_path.display()));
+    }
+    let bytes = std::fs::read(file_path).map_err(|e| format!("读取配方导入文件失败: {e}"))?;
+    let raw = std::str::from_utf8(&bytes)
+        .map_err(|e| format!("配方导入文件不是有效的 UTF-8 文本: {e}"))?;
+    let contents = raw.strip_prefix('\u{FEFF}').unwrap_or(raw);
+    let presets: Vec<TyrePreset> =
+        serde_json::from_str(contents).map_err(|e| format!("解析配方导入 JSON 失败: {e}"))?;
+    if presets.is_empty() {
+        return list_presets_db(conn);
+    }
+
+    conn.execute_batch("SAVEPOINT sp_import_custom_presets;")
+        .map_err(|e| format!("开启导入事务失败: {e}"))?;
+    let result = (|| -> Result<(), String> {
+        for preset in presets {
+            upsert_custom_preset_db(conn, preset)?;
+        }
+        Ok(())
+    })();
+    match result {
+        Ok(()) => {
+            conn.execute_batch("RELEASE SAVEPOINT sp_import_custom_presets;")
+                .map_err(|e| format!("提交导入事务失败: {e}"))?;
+            list_presets_db(conn)
+        }
+        Err(err) => {
+            let _ = conn.execute_batch(
+                "ROLLBACK TO SAVEPOINT sp_import_custom_presets; RELEASE SAVEPOINT sp_import_custom_presets;",
+            );
+            Err(err)
+        }
+    }
+}
+
+#[tauri::command]
+pub fn export_custom_presets_json(
+    app_state: State<'_, AppState>,
+    file_path: String,
+) -> Result<usize, String> {
+    let conn = app_state
+        .db
+        .lock()
+        .map_err(|e| format!("获取数据库锁失败: {e}"))?;
+    export_custom_presets_json_to_path(&conn, Path::new(&file_path))
+}
+
+#[tauri::command]
+pub fn import_custom_presets_json(
+    app_state: State<'_, AppState>,
+    file_path: String,
+) -> Result<Vec<TyrePreset>, String> {
+    let conn = app_state
+        .db
+        .lock()
+        .map_err(|e| format!("获取数据库锁失败: {e}"))?;
+    import_custom_presets_json_from_path(&conn, Path::new(&file_path))
 }
 
 #[tauri::command]
@@ -397,21 +515,70 @@ mod tests {
 
         // Validation error cases
         let invalid_cases: Vec<TyrePreset> = vec![
-            TyrePreset { id: "   ".to_string(), ..base.clone() },
-            TyrePreset { name: "".to_string(), ..base.clone() },
-            TyrePreset { hot_min_bar: 0.0, ..base.clone() },
-            TyrePreset { cold_ref_bar: -1.0, ..base.clone() },
-            TyrePreset { hot_max_bar: 16.0, ..base.clone() },
-            TyrePreset { cold_ref_bar: 16.0, ..base.clone() },
-            TyrePreset { hot_min_bar: 2.10, hot_target_bar: 2.00, hot_max_bar: 2.20, ..base.clone() },
-            TyrePreset { temp_min_c: 90.0, temp_max_c: 90.0, ..base.clone() },
-            TyrePreset { temp_min_c: 95.0, temp_max_c: 90.0, ..base.clone() },
-            TyrePreset { temp_min_c: -60.0, ..base.clone() },
-            TyrePreset { temp_max_c: 350.0, ..base.clone() },
-            TyrePreset { k_factor: -0.001, ..base.clone() },
-            TyrePreset { k_factor: 0.06, ..base.clone() },
-            TyrePreset { hot_target_bar: f64::NAN, ..base.clone() },
-            TyrePreset { k_factor: f64::INFINITY, ..base.clone() },
+            TyrePreset {
+                id: "   ".to_string(),
+                ..base.clone()
+            },
+            TyrePreset {
+                name: "".to_string(),
+                ..base.clone()
+            },
+            TyrePreset {
+                hot_min_bar: 0.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                cold_ref_bar: -1.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                hot_max_bar: 16.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                cold_ref_bar: 16.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                hot_min_bar: 2.10,
+                hot_target_bar: 2.00,
+                hot_max_bar: 2.20,
+                ..base.clone()
+            },
+            TyrePreset {
+                temp_min_c: 90.0,
+                temp_max_c: 90.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                temp_min_c: 95.0,
+                temp_max_c: 90.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                temp_min_c: -60.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                temp_max_c: 350.0,
+                ..base.clone()
+            },
+            TyrePreset {
+                k_factor: -0.001,
+                ..base.clone()
+            },
+            TyrePreset {
+                k_factor: 0.06,
+                ..base.clone()
+            },
+            TyrePreset {
+                hot_target_bar: f64::NAN,
+                ..base.clone()
+            },
+            TyrePreset {
+                k_factor: f64::INFINITY,
+                ..base.clone()
+            },
         ];
         for case in invalid_cases {
             assert!(upsert_custom_preset_db(&conn, case).is_err());
@@ -423,5 +590,107 @@ mod tests {
         assert!(delete_custom_preset_db(&conn, "does_not_exist").is_err());
         let after_del = delete_custom_preset_db(&conn, "  custom_edge  ").expect("trimmed delete");
         assert_eq!(after_del.len(), 10);
+    }
+
+    #[test]
+    fn test_custom_presets_json_export_import_roundtrip_and_protection() {
+        use std::fs;
+
+        let dir = std::env::temp_dir().join(format!("pitwall_presets_json_{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let json_path = dir.join("custom_presets.json");
+
+        let conn = setup_mem_db();
+        let custom = |id: &str, target: f64| TyrePreset {
+            id: id.to_string(),
+            name: format!("Custom {id}"),
+            category: "Slick".to_string(),
+            hot_target_bar: target,
+            hot_min_bar: target - 0.05,
+            hot_max_bar: target + 0.05,
+            cold_ref_bar: 1.60,
+            temp_min_c: 70.0,
+            temp_max_c: 90.0,
+            k_factor: 0.007,
+            is_builtin: false,
+            notes: "custom".to_string(),
+        };
+        upsert_custom_preset_db(&conn, custom("custom_a", 2.00)).unwrap();
+        upsert_custom_preset_db(&conn, custom("custom_b", 2.10)).unwrap();
+
+        let exported = export_custom_presets_json_to_path(&conn, &json_path).unwrap();
+        assert_eq!(exported, 2);
+        let raw = fs::read_to_string(&json_path).unwrap();
+        let parsed: Vec<TyrePreset> = serde_json::from_str(&raw).unwrap();
+        assert_eq!(parsed.len(), 2);
+        assert!(parsed.iter().all(|p| !p.is_builtin));
+        assert!(!raw.contains("pirelli_gt3_dhf"));
+
+        // Import into a fresh database restores custom presets alongside built-ins
+        let fresh = setup_mem_db();
+        let after_import = import_custom_presets_json_from_path(&fresh, &json_path).unwrap();
+        assert_eq!(after_import.len(), 12);
+        assert!(after_import
+            .iter()
+            .any(|p| p.id == "custom_a" && !p.is_builtin));
+        assert!(after_import
+            .iter()
+            .any(|p| p.id == "custom_b" && !p.is_builtin));
+
+        // Import containing a built-in id is rejected atomically and never overwrites built-in
+        let hijack_path = dir.join("hijack.json");
+        let hijack = vec![
+            custom("custom_should_not_persist", 2.20),
+            TyrePreset {
+                id: "pirelli_gt3_dhf".to_string(),
+                name: "Hijacked".to_string(),
+                category: "Slick".to_string(),
+                hot_target_bar: 9.0,
+                hot_min_bar: 8.0,
+                hot_max_bar: 10.0,
+                cold_ref_bar: 5.0,
+                temp_min_c: 10.0,
+                temp_max_c: 20.0,
+                k_factor: 0.01,
+                is_builtin: true,
+                notes: "hijack".to_string(),
+            },
+        ];
+        fs::write(&hijack_path, serde_json::to_string_pretty(&hijack).unwrap()).unwrap();
+        assert!(import_custom_presets_json_from_path(&fresh, &hijack_path).is_err());
+        let list = list_presets_db(&fresh).unwrap();
+        let builtin = list.iter().find(|p| p.id == "pirelli_gt3_dhf").unwrap();
+        assert_eq!(builtin.name, "Pirelli P Zero DHF (GT3 光头胎)");
+        assert!((builtin.hot_target_bar - 1.85).abs() < 1e-9);
+        assert!(builtin.is_builtin);
+        assert!(!list.iter().any(|p| p.id == "custom_should_not_persist"));
+
+        // Empty array is a no-op returning the current preset list
+        let empty_path = dir.join("empty.json");
+        fs::write(&empty_path, "[]").unwrap();
+        assert_eq!(
+            import_custom_presets_json_from_path(&fresh, &empty_path)
+                .unwrap()
+                .len(),
+            12
+        );
+
+        // Invalid JSON and missing files rejected
+        let bad_path = dir.join("bad.json");
+        fs::write(&bad_path, "{ not json").unwrap();
+        assert!(import_custom_presets_json_from_path(&fresh, &bad_path).is_err());
+        assert!(import_custom_presets_json_from_path(&fresh, &dir.join("missing.json")).is_err());
+
+        // Path validation
+        assert!(export_custom_presets_json_to_path(&conn, Path::new("")).is_err());
+        assert!(export_custom_presets_json_to_path(&conn, Path::new("   ")).is_err());
+        assert!(export_custom_presets_json_to_path(&conn, Path::new("bad\0.json")).is_err());
+        assert!(export_custom_presets_json_to_path(&conn, &dir).is_err());
+        assert!(export_custom_presets_json_to_path(&conn, &dir.join("out.txt")).is_err());
+        assert!(import_custom_presets_json_from_path(&fresh, Path::new("")).is_err());
+        assert!(import_custom_presets_json_from_path(&fresh, &dir.join("in.txt")).is_err());
+
+        let _ = fs::remove_dir_all(&dir);
     }
 }

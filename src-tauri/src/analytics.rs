@@ -4,10 +4,12 @@ use rusqlite::{params, Connection};
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::common::{is_pressure_hit, AppLocale, FLOAT_EPS};
 use crate::db::{
     row_to_measurement_log, save_measurement_log_db, MeasurementLog, MeasurementStage,
     NewMeasurementLog, WheelMeasurement, LOG_SELECT_COLUMNS,
 };
+use crate::presets::{list_presets_db, match_preset, TyrePreset};
 use crate::AppState;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
@@ -50,11 +52,59 @@ pub struct TyreSetTrendReport {
     pub slope_bar_per_c: Option<f64>,
     #[serde(rename = "slopePer10CBar")]
     pub slope_per_10c_bar: Option<f64>,
+    pub r_squared: Option<f64>,
+    pub track_temp_slope_bar_per_c: Option<f64>,
     pub nodes: Vec<TrendNode>,
 }
 
-const HIT_WINDOW_BAR: f64 = 0.03;
-const FLOAT_EPS: f64 = 1e-9;
+struct LinearFit {
+    slope: f64,
+    r_squared: Option<f64>,
+}
+
+/// Welford online covariance avoids overflow and improves numerical stability on shifted X values.
+fn welford_linear_fit<I>(points: I) -> Option<LinearFit>
+where
+    I: IntoIterator<Item = (f64, f64)>,
+{
+    let mut count = 0usize;
+    let mut mean_x = 0.0_f64;
+    let mut mean_y = 0.0_f64;
+    let mut sxx = 0.0_f64;
+    let mut sxy = 0.0_f64;
+    let mut syy = 0.0_f64;
+
+    for (x, y) in points {
+        if !x.is_finite() || !y.is_finite() {
+            continue;
+        }
+        count += 1;
+        let n = count as f64;
+        let dx = x - mean_x;
+        mean_x += dx / n;
+        let dy = y - mean_y;
+        mean_y += dy / n;
+        let dx2 = x - mean_x;
+        sxx += dx * dx2;
+        sxy += dx * (y - mean_y);
+        syy += dy * (y - mean_y);
+    }
+
+    if count < 2 || !sxx.is_finite() || sxx <= FLOAT_EPS || !sxy.is_finite() {
+        return None;
+    }
+    let slope = sxy / sxx;
+    if !slope.is_finite() {
+        return None;
+    }
+    let r_squared = if syy.is_finite() && syy > FLOAT_EPS {
+        let r2 = (sxy * sxy) / (sxx * syy);
+        r2.is_finite().then(|| r2.clamp(0.0, 1.0))
+    } else {
+        None
+    };
+    Some(LinearFit { slope, r_squared })
+}
 
 fn mean_present_temps(w: &WheelMeasurement) -> Option<f64> {
     let mut count = 0.0_f64;
@@ -136,6 +186,14 @@ pub fn build_trend_report_from_logs(
     tyre_set_code: &str,
     logs: &[MeasurementLog],
 ) -> TyreSetTrendReport {
+    build_trend_report_from_logs_with_preset(tyre_set_code, logs, None)
+}
+
+pub fn build_trend_report_from_logs_with_preset(
+    tyre_set_code: &str,
+    logs: &[MeasurementLog],
+    preset: Option<&TyrePreset>,
+) -> TyreSetTrendReport {
     let mut pending_cold: HashMap<(String, String, String), &MeasurementLog> = HashMap::new();
     let mut nodes: Vec<TrendNode> = Vec::new();
     let mut tyre_compound = String::new();
@@ -210,11 +268,12 @@ pub fn build_trend_report_from_logs(
     let window_hit_rate_pct = if nodes.is_empty() {
         0.0
     } else {
+        let hit_window = preset.map(|p| (p.hot_min_bar, p.hot_max_bar));
         let mut hits = 0usize;
         let total_wheels = nodes.len() * 4;
         for n in &nodes {
             for w in [&n.fl, &n.fr, &n.rl, &n.rr] {
-                if (w.hot_actual_bar - w.hot_target_bar).abs() <= HIT_WINDOW_BAR + FLOAT_EPS {
+                if is_pressure_hit(w.hot_actual_bar, w.hot_target_bar, hit_window) {
                     hits += 1;
                 }
             }
@@ -222,43 +281,28 @@ pub fn build_trend_report_from_logs(
         (hits as f64 / total_wheels as f64) * 100.0
     };
 
-    // Welford online covariance avoids overflow and improves numerical stability on shifted X values
-    let (slope_bar_per_c, slope_per_10c_bar) = {
-        let mut count = 0usize;
-        let mut mean_x = 0.0_f64;
-        let mut mean_y = 0.0_f64;
-        let mut sxx = 0.0_f64;
-        let mut sxy = 0.0_f64;
-
-        for node in &nodes {
-            let x = node.ambient_temp_c;
-            let y = node.avg.delta_p_bar;
-            if !x.is_finite() || !y.is_finite() {
-                continue;
-            }
-            count += 1;
-            let n = count as f64;
-            let dx = x - mean_x;
-            mean_x += dx / n;
-            let dy = y - mean_y;
-            mean_y += dy / n;
-            let dx2 = x - mean_x;
-            sxx += dx * dx2;
-            sxy += dx * (y - mean_y);
-        }
-
-        if count >= 2 && sxx.is_finite() && sxx > 1e-9 && sxy.is_finite() {
-            let slope = sxy / sxx;
-            let slope_10c = slope * 10.0;
-            if slope.is_finite() && slope_10c.is_finite() {
-                (Some(slope), Some(slope_10c))
+    let (slope_bar_per_c, slope_per_10c_bar, r_squared) = match welford_linear_fit(
+        nodes
+            .iter()
+            .map(|node| (node.ambient_temp_c, node.avg.delta_p_bar)),
+    ) {
+        Some(fit) => {
+            let slope_10c = fit.slope * 10.0;
+            if slope_10c.is_finite() {
+                (Some(fit.slope), Some(slope_10c), fit.r_squared)
             } else {
-                (None, None)
+                (None, None, None)
             }
-        } else {
-            (None, None)
         }
+        None => (None, None, None),
     };
+
+    let track_temp_slope_bar_per_c = welford_linear_fit(
+        nodes
+            .iter()
+            .map(|node| (node.track_temp_c, node.avg.delta_p_bar)),
+    )
+    .map(|fit| fit.slope);
 
     TyreSetTrendReport {
         tyre_set_code: tyre_set_code.to_string(),
@@ -268,6 +312,8 @@ pub fn build_trend_report_from_logs(
         window_hit_rate_pct,
         slope_bar_per_c,
         slope_per_10c_bar,
+        r_squared,
+        track_temp_slope_bar_per_c,
         nodes,
     }
 }
@@ -316,16 +362,25 @@ pub fn get_tyre_set_trend_report_db(
             .map_err(|e| format!("读取趋势日志失败: {e}"))?
     };
 
-    let mut report = build_trend_report_from_logs(code, &logs);
-
-    if report.tyre_compound.is_empty() {
+    let mut tyre_compound = logs
+        .iter()
+        .find_map(|log| (!log.tyre_compound.trim().is_empty()).then(|| log.tyre_compound.clone()))
+        .unwrap_or_default();
+    if tyre_compound.is_empty() {
         if let Ok(compound) = conn.query_row(
             "SELECT compound FROM tyre_sets WHERE set_code = ?1",
             params![code],
             |row| row.get::<_, String>(0),
         ) {
-            report.tyre_compound = compound;
+            tyre_compound = compound;
         }
+    }
+
+    let presets = list_presets_db(conn)?;
+    let matched_preset = match_preset(&presets, &tyre_compound);
+    let mut report = build_trend_report_from_logs_with_preset(code, &logs, matched_preset);
+    if report.tyre_compound.is_empty() {
+        report.tyre_compound = tyre_compound;
     }
 
     Ok(report)
@@ -348,7 +403,82 @@ fn demo_wheel(
     }
 }
 
+struct DemoCopy {
+    track: &'static str,
+    compound: &'static str,
+    notes: [&'static str; 8],
+}
+
+fn demo_copy(locale: AppLocale) -> DemoCopy {
+    match locale {
+        AppLocale::ZhCn => DemoCopy {
+            track: "上海国际赛车场",
+            compound: "Pirelli P Zero DHF (GT3 光头胎)",
+            notes: [
+                "FP1 发车前冷压初始设定",
+                "FP1 进站热测，FL 升温偏快，下节降低前左冷压",
+                "FP2 按上节比例反算下调冷压",
+                "FP2 热压收敛至窗口上沿，左前压升 +0.45 bar",
+                "FP3 独立热测，四轮全部进入 1.80-1.88 bar 窗口",
+                "排位赛飞驰圈进站，热态抓地力处于巅峰窗口",
+                "热身赛高温补偿验证，FL 压升达 +0.49 bar",
+                "正赛第一回合 Stint 结束，四轮精准锁定 1.85 bar",
+            ],
+        },
+        AppLocale::EnUs => DemoCopy {
+            track: "Shanghai International Circuit",
+            compound: "Pirelli P Zero DHF",
+            notes: [
+                "FP1 cold pressure baseline set before leaving pit lane",
+                "FP1 pit-in hot reading: FL heats up fastest; lower front-left cold pressure next session",
+                "FP2 cold pressures lowered by proportional correction from previous session",
+                "FP2 hot pressures converged to upper window edge; front-left pressure gain +0.45 bar",
+                "FP3 standalone hot reading: all four wheels within the 1.80-1.88 bar window",
+                "Qualifying flying lap pit-in: hot grip at peak window",
+                "Warmup high-temperature compensation check: FL pressure gain reached +0.49 bar",
+                "Race 1 stint complete: all four wheels locked onto 1.85 bar",
+            ],
+        },
+        AppLocale::JaJp => DemoCopy {
+            track: "上海国際サーキット",
+            compound: "Pirelli P Zero DHF",
+            notes: [
+                "FP1 ピットアウト前の冷間内圧初期設定",
+                "FP1 ピットイン温間計測：FL の昇温が速く、次セッションは前左の冷間内圧を下げる",
+                "FP2 前セッションの比例補正で冷間内圧を引き下げ",
+                "FP2 温間内圧がウィンドウ上限に収束、左前の昇圧 +0.45 bar",
+                "FP3 単独温間計測：4輪すべて 1.80-1.88 bar ウィンドウ内",
+                "予選アタックラップ後のピットイン：温間グリップがピークウィンドウ",
+                "ウォームアップ高温補正検証：FL の昇圧 +0.49 bar",
+                "決勝第1レースのスティント終了：4輪すべて 1.85 bar に精密ロック",
+            ],
+        },
+        AppLocale::DeDe => DemoCopy {
+            track: "Shanghai International Circuit",
+            compound: "Pirelli P Zero DHF",
+            notes: [
+                "FP1 Kaltdruck-Ausgangsbasis vor dem Ausfahren aus der Boxengasse",
+                "FP1 Boxen-Einfahrt warm: FL erwärmt sich am schnellsten; vorne links Kaltdruck senken",
+                "FP2 Kaltdrücke per proportionaler Korrektur aus der Vorsession abgesenkt",
+                "FP2 Heißdrücke am oberen Fensterrand; Druckaufbau vorne links +0.45 bar",
+                "FP3 eigenständige Warmmessung: alle vier Räder im Fenster 1.80-1.88 bar",
+                "Qualifying-Runde, Boxen-Einfahrt: heißer Grip im optimalen Fenster",
+                "Warmup-Hochtemperatur-Kompensation: FL-Druckaufbau erreicht +0.49 bar",
+                "Rennen 1, Stint beendet: alle vier Räder exakt auf 1.85 bar",
+            ],
+        },
+    }
+}
+
 pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result<usize, String> {
+    seed_demo_trend_logs_db_with_locale(conn, tyre_set_code, None)
+}
+
+pub fn seed_demo_trend_logs_db_with_locale(
+    conn: &Connection,
+    tyre_set_code: &str,
+    locale: Option<&str>,
+) -> Result<usize, String> {
     let code = tyre_set_code.trim();
     if code.is_empty() {
         return Err("轮胎编号不能为空".to_string());
@@ -366,8 +496,9 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
         return Ok(0);
     }
 
-    let compound = "Pirelli P Zero DHF (GT3 光头胎)".to_string();
-    let track = "上海国际赛车场".to_string();
+    let copy = demo_copy(AppLocale::from_opt(locale));
+    let compound = copy.compound.to_string();
+    let track = copy.track.to_string();
 
     let demo_logs = vec![
         // HC #1 (FP1): COLD_SET + HOT_PIT_IN smart pairing
@@ -386,7 +517,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.50, None, None, None, None),
             rl: demo_wheel(1.49, None, None, None, None),
             rr: demo_wheel(1.51, None, None, None, None),
-            notes: "FP1 发车前冷压初始设定".to_string(),
+            notes: copy.notes[0].to_string(),
         },
         NewMeasurementLog {
             log_date: "2026-05-15".to_string(),
@@ -404,7 +535,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.50, Some(1.87), Some(87.0), Some(83.5), Some(79.5)),
             rl: demo_wheel(1.49, Some(1.89), Some(90.0), Some(86.0), Some(81.5)),
             rr: demo_wheel(1.51, Some(1.87), Some(86.5), Some(83.0), Some(79.0)),
-            notes: "FP1 进站热测，FL 升温偏快，下节降低前左冷压".to_string(),
+            notes: copy.notes[1].to_string(),
         },
         // HC #2 (FP2): COLD_SET + HOT_PIT_IN smart pairing
         NewMeasurementLog {
@@ -422,7 +553,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.47, None, None, None, None),
             rl: demo_wheel(1.45, None, None, None, None),
             rr: demo_wheel(1.48, None, None, None, None),
-            notes: "FP2 按上节比例反算下调冷压".to_string(),
+            notes: copy.notes[2].to_string(),
         },
         NewMeasurementLog {
             log_date: "2026-05-15".to_string(),
@@ -439,7 +570,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.47, Some(1.86), Some(88.5), Some(84.5), Some(80.5)),
             rl: demo_wheel(1.45, Some(1.86), Some(91.0), Some(86.5), Some(82.0)),
             rr: demo_wheel(1.48, Some(1.85), Some(87.5), Some(83.5), Some(80.0)),
-            notes: "FP2 热压收敛至窗口上沿，左前压升 +0.45 bar".to_string(),
+            notes: copy.notes[3].to_string(),
         },
         // HC #3 (FP3): Standalone HOT_PIT_IN
         NewMeasurementLog {
@@ -457,7 +588,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.45, Some(1.85), Some(89.5), Some(85.0), Some(81.5)),
             rl: demo_wheel(1.43, Some(1.86), Some(91.5), Some(87.0), Some(83.0)),
             rr: demo_wheel(1.46, Some(1.84), Some(88.0), Some(84.0), Some(80.5)),
-            notes: "FP3 独立热测，四轮全部进入 1.80-1.88 bar 窗口".to_string(),
+            notes: copy.notes[4].to_string(),
         },
         // HC #4 (Qualifying): Standalone HOT_PIT_IN
         NewMeasurementLog {
@@ -475,7 +606,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.43, Some(1.85), Some(91.0), Some(86.0), Some(82.5)),
             rl: demo_wheel(1.41, Some(1.85), Some(92.5), Some(88.0), Some(84.0)),
             rr: demo_wheel(1.44, Some(1.84), Some(89.5), Some(85.0), Some(81.5)),
-            notes: "排位赛飞驰圈进站，热态抓地力处于巅峰窗口".to_string(),
+            notes: copy.notes[5].to_string(),
         },
         // HC #5 (Warmup): Standalone HOT_PIT_IN
         NewMeasurementLog {
@@ -493,7 +624,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.41, Some(1.84), Some(91.5), Some(86.5), Some(83.0)),
             rl: demo_wheel(1.39, Some(1.85), Some(93.0), Some(88.5), Some(84.5)),
             rr: demo_wheel(1.43, Some(1.84), Some(90.0), Some(85.5), Some(82.0)),
-            notes: "热身赛高温补偿验证，FL 压升达 +0.49 bar".to_string(),
+            notes: copy.notes[6].to_string(),
         },
         // HC #6 (Race 1): Standalone HOT_PIT_IN
         NewMeasurementLog {
@@ -511,7 +642,7 @@ pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result
             fr: demo_wheel(1.40, Some(1.85), Some(92.5), Some(87.5), Some(84.0)),
             rl: demo_wheel(1.38, Some(1.86), Some(94.0), Some(89.0), Some(85.0)),
             rr: demo_wheel(1.41, Some(1.85), Some(91.0), Some(86.5), Some(83.0)),
-            notes: "正赛第一回合 Stint 结束，四轮精准锁定 1.85 bar".to_string(),
+            notes: copy.notes[7].to_string(),
         },
     ];
 
@@ -566,12 +697,13 @@ pub fn get_tyre_set_trend_report(
 pub fn seed_demo_trend_logs(
     app_state: State<'_, AppState>,
     tyre_set_code: String,
+    locale: Option<String>,
 ) -> Result<usize, String> {
     let conn = app_state
         .db
         .lock()
         .map_err(|e| format!("获取数据库锁失败: {e}"))?;
-    seed_demo_trend_logs_db(&conn, &tyre_set_code)
+    seed_demo_trend_logs_db_with_locale(&conn, &tyre_set_code, locale.as_deref())
 }
 
 #[cfg(test)]
@@ -729,13 +861,41 @@ mod tests {
     #[test]
     fn test_trend_report_serde_uses_uppercase_10c_key() {
         let logs = vec![
-            make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 20.0, 1.45, 1.85, 1.85, (None, None, None)),
-            make_hot_log(2, "2026-06-01", "11:00", "T", "S2", 30.0, 1.35, 1.85, 1.85, (None, None, None)),
+            make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "S1",
+                20.0,
+                1.45,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                2,
+                "2026-06-01",
+                "11:00",
+                "T",
+                "S2",
+                30.0,
+                1.35,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
         ];
         let report = build_trend_report_from_logs("Set #Json", &logs);
         let json = serde_json::to_value(&report).expect("serialize trend report");
-        assert!(json.get("slopePer10CBar").is_some(), "expected slopePer10CBar key");
-        assert!(json.get("slopePer10cBar").is_none(), "unexpected lowercase slopePer10cBar key");
+        assert!(
+            json.get("slopePer10CBar").is_some(),
+            "expected slopePer10CBar key"
+        );
+        assert!(
+            json.get("slopePer10cBar").is_none(),
+            "unexpected lowercase slopePer10cBar key"
+        );
         assert!((json["slopePer10CBar"].as_f64().unwrap() - 0.10).abs() < 1e-9);
     }
 
@@ -752,7 +912,18 @@ mod tests {
         // Single point -> no OLS slope
         let single = build_trend_report_from_logs(
             "Set #1",
-            &[make_hot_log(1, "2026-06-01", "09:00", "T", "FP1", 20.0, 1.45, 1.88, 1.85, (Some(90.0), None, Some(80.0)))],
+            &[make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "FP1",
+                20.0,
+                1.45,
+                1.88,
+                1.85,
+                (Some(90.0), None, Some(80.0)),
+            )],
         );
         assert_eq!(single.total_heat_cycles, 1);
         assert!(single.slope_bar_per_c.is_none());
@@ -764,8 +935,30 @@ mod tests {
         let const_x = build_trend_report_from_logs(
             "Set #ConstX",
             &[
-                make_hot_log(1, "2026-06-01", "09:00", "T", "FP1", 22.0, 1.45, 1.85, 1.85, (None, None, None)),
-                make_hot_log(2, "2026-06-01", "10:00", "T", "FP2", 22.0, 1.40, 1.85, 1.85, (None, None, None)),
+                make_hot_log(
+                    1,
+                    "2026-06-01",
+                    "09:00",
+                    "T",
+                    "FP1",
+                    22.0,
+                    1.45,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
+                make_hot_log(
+                    2,
+                    "2026-06-01",
+                    "10:00",
+                    "T",
+                    "FP2",
+                    22.0,
+                    1.40,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
             ],
         );
         assert!(const_x.slope_bar_per_c.is_none());
@@ -774,8 +967,30 @@ mod tests {
         let tiny_dx = build_trend_report_from_logs(
             "Set #TinyDx",
             &[
-                make_hot_log(1, "2026-06-01", "09:00", "T", "FP1", 20.0, 1.45, 1.85, 1.85, (None, None, None)),
-                make_hot_log(2, "2026-06-01", "10:00", "T", "FP2", 20.0 + 1e-5, 1.44, 1.85, 1.85, (None, None, None)),
+                make_hot_log(
+                    1,
+                    "2026-06-01",
+                    "09:00",
+                    "T",
+                    "FP1",
+                    20.0,
+                    1.45,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
+                make_hot_log(
+                    2,
+                    "2026-06-01",
+                    "10:00",
+                    "T",
+                    "FP2",
+                    20.0 + 1e-5,
+                    1.44,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
             ],
         );
         assert!(tiny_dx.slope_bar_per_c.is_none());
@@ -784,19 +999,96 @@ mod tests {
         let shifted = build_trend_report_from_logs(
             "Set #Shift",
             &[
-                make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 1e9, 1.45, 1.85, 1.85, (None, None, None)),
-                make_hot_log(2, "2026-06-01", "10:00", "T", "S2", 1e9 + 1.0, 1.44, 1.85, 1.85, (None, None, None)),
-                make_hot_log(3, "2026-06-01", "11:00", "T", "S3", 1e9 + 2.0, 1.43, 1.85, 1.85, (None, None, None)),
+                make_hot_log(
+                    1,
+                    "2026-06-01",
+                    "09:00",
+                    "T",
+                    "S1",
+                    1e9,
+                    1.45,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
+                make_hot_log(
+                    2,
+                    "2026-06-01",
+                    "10:00",
+                    "T",
+                    "S2",
+                    1e9 + 1.0,
+                    1.44,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
+                make_hot_log(
+                    3,
+                    "2026-06-01",
+                    "11:00",
+                    "T",
+                    "S3",
+                    1e9 + 2.0,
+                    1.43,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
             ],
         );
         assert!((shifted.slope_bar_per_c.unwrap() - 0.01).abs() < 1e-9);
 
         // NaN/Inf corrupt records skipped or excluded from mean & slope
         let corrupt = vec![
-            make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 20.0, f64::NAN, 1.85, 1.85, (None, None, None)),
-            make_hot_log(2, "2026-06-01", "10:00", "T", "S2", f64::INFINITY, 1.40, 1.85, 1.85, (Some(f64::NAN), Some(90.0), None)),
-            make_hot_log(3, "2026-06-01", "11:00", "T", "S3", 20.0, 1.45, 1.85, 1.85, (Some(f64::INFINITY), Some(80.0), Some(84.0))),
-            make_hot_log(4, "2026-06-01", "12:00", "T", "S4", 30.0, 1.35, 1.85, 1.85, (None, None, None)),
+            make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "S1",
+                20.0,
+                f64::NAN,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                2,
+                "2026-06-01",
+                "10:00",
+                "T",
+                "S2",
+                f64::INFINITY,
+                1.40,
+                1.85,
+                1.85,
+                (Some(f64::NAN), Some(90.0), None),
+            ),
+            make_hot_log(
+                3,
+                "2026-06-01",
+                "11:00",
+                "T",
+                "S3",
+                20.0,
+                1.45,
+                1.85,
+                1.85,
+                (Some(f64::INFINITY), Some(80.0), Some(84.0)),
+            ),
+            make_hot_log(
+                4,
+                "2026-06-01",
+                "12:00",
+                "T",
+                "S4",
+                30.0,
+                1.35,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
         ];
         let cleaned = build_trend_report_from_logs("Set #Corrupt", &corrupt);
         // Row 1 dropped due to NaN cold_bar; rows 2-4 kept, row 2 excluded from OLS due to Inf ambient temp
@@ -809,21 +1101,88 @@ mod tests {
         let outlier = build_trend_report_from_logs(
             "Set #Outlier",
             &[
-                make_hot_log(1, "2026-06-01", "09:00", "T", "S1", 20.0, 1.45, 1.85, 1.85, (None, None, None)),
-                make_hot_log(2, "2026-06-01", "10:00", "T", "S2", 25.0, 1.40, 1.85, 1.85, (None, None, None)),
-                make_hot_log(3, "2026-06-01", "11:00", "T", "S3", 1000.0, 1.35, 1.85, 1.85, (None, None, None)),
+                make_hot_log(
+                    1,
+                    "2026-06-01",
+                    "09:00",
+                    "T",
+                    "S1",
+                    20.0,
+                    1.45,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
+                make_hot_log(
+                    2,
+                    "2026-06-01",
+                    "10:00",
+                    "T",
+                    "S2",
+                    25.0,
+                    1.40,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
+                make_hot_log(
+                    3,
+                    "2026-06-01",
+                    "11:00",
+                    "T",
+                    "S3",
+                    1000.0,
+                    1.35,
+                    1.85,
+                    1.85,
+                    (None, None, None),
+                ),
             ],
         );
         assert!(outlier.slope_bar_per_c.unwrap().is_finite());
 
         // Cross-track same-date same-session COLD_SET must not pair across tracks, and PostBleed is ignored
-        let mut cross_cold = make_hot_log(1, "2026-06-01", "09:00", "TrackA", "FP1", 20.0, 1.11, 1.85, 1.85, (None, None, None));
+        let mut cross_cold = make_hot_log(
+            1,
+            "2026-06-01",
+            "09:00",
+            "TrackA",
+            "FP1",
+            20.0,
+            1.11,
+            1.85,
+            1.85,
+            (None, None, None),
+        );
         cross_cold.stage = MeasurementStage::ColdSet;
         cross_cold.fl.hot_actual_bar = None;
-        let cross_hot = make_hot_log(2, "2026-06-01", "09:40", "TrackB", "FP1", 20.0, 1.48, 1.85, 1.85, (None, None, None));
-        let mut post_bleed = make_hot_log(3, "2026-06-01", "09:45", "TrackB", "FP1", 20.0, 1.48, 1.80, 1.85, (None, None, None));
+        let cross_hot = make_hot_log(
+            2,
+            "2026-06-01",
+            "09:40",
+            "TrackB",
+            "FP1",
+            20.0,
+            1.48,
+            1.85,
+            1.85,
+            (None, None, None),
+        );
+        let mut post_bleed = make_hot_log(
+            3,
+            "2026-06-01",
+            "09:45",
+            "TrackB",
+            "FP1",
+            20.0,
+            1.48,
+            1.80,
+            1.85,
+            (None, None, None),
+        );
         post_bleed.stage = MeasurementStage::PostBleed;
-        let cross_report = build_trend_report_from_logs("Set #Cross", &[cross_cold, cross_hot, post_bleed]);
+        let cross_report =
+            build_trend_report_from_logs("Set #Cross", &[cross_cold, cross_hot, post_bleed]);
         assert_eq!(cross_report.total_heat_cycles, 1);
         assert!((cross_report.nodes[0].fl.cold_bar - 1.48).abs() < 1e-9);
     }
@@ -841,9 +1200,379 @@ mod tests {
         assert!((full.window_hit_rate_pct - (22.0 / 24.0 * 100.0)).abs() < 1e-9);
 
         // Non-matching track returns empty report while falling back to tyre_sets compound
-        let filtered =
-            get_tyre_set_trend_report_db(&conn, "Set #Demo2", Some("不存在的赛道")).expect("filtered");
+        let filtered = get_tyre_set_trend_report_db(&conn, "Set #Demo2", Some("不存在的赛道"))
+            .expect("filtered");
         assert_eq!(filtered.total_heat_cycles, 0);
         assert_eq!(filtered.tyre_compound, "Pirelli P Zero DHF (GT3 光头胎)");
+    }
+
+    fn preset_with_window(min_bar: f64, max_bar: f64) -> TyrePreset {
+        TyrePreset {
+            id: "test_preset".to_string(),
+            name: "Test Preset".to_string(),
+            category: "Slick".to_string(),
+            hot_target_bar: 1.85,
+            hot_min_bar: min_bar,
+            hot_max_bar: max_bar,
+            cold_ref_bar: 1.44,
+            temp_min_c: 70.0,
+            temp_max_c: 100.0,
+            k_factor: 0.0065,
+            is_builtin: false,
+            notes: String::new(),
+        }
+    }
+
+    #[test]
+    fn test_trend_report_hit_rate_prefers_preset_window_and_falls_back() {
+        let logs = vec![make_hot_log(
+            1,
+            "2026-06-01",
+            "09:00",
+            "T",
+            "S1",
+            20.0,
+            1.40,
+            1.81,
+            1.85,
+            (None, None, None),
+        )];
+
+        // Preset window 1.80–1.88 includes 1.81 -> hit
+        let with_preset = build_trend_report_from_logs_with_preset(
+            "Set #Hit",
+            &logs,
+            Some(&preset_with_window(1.80, 1.88)),
+        );
+        assert!((with_preset.window_hit_rate_pct - 100.0).abs() < 1e-9);
+
+        // Fallback target ±0.03 excludes 1.81 (diff 0.04) -> miss
+        let fallback = build_trend_report_from_logs("Set #Hit", &logs);
+        assert_eq!(fallback.window_hit_rate_pct, 0.0);
+
+        // Narrow preset 1.84–1.86 excludes 1.88; fallback includes exact +0.03 edge
+        let edge_logs = vec![make_hot_log(
+            1,
+            "2026-06-01",
+            "09:00",
+            "T",
+            "S1",
+            20.0,
+            1.45,
+            1.88,
+            1.85,
+            (None, None, None),
+        )];
+        let narrow = build_trend_report_from_logs_with_preset(
+            "Set #Edge",
+            &edge_logs,
+            Some(&preset_with_window(1.84, 1.86)),
+        );
+        assert_eq!(narrow.window_hit_rate_pct, 0.0);
+        assert!(
+            (build_trend_report_from_logs("Set #Edge", &edge_logs).window_hit_rate_pct - 100.0)
+                .abs()
+                < 1e-9
+        );
+
+        // DB path matches preset by compound, otherwise falls back to ±0.03
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+        let wheel = WheelMeasurement {
+            cold_bar: 1.40,
+            hot_target_bar: 1.85,
+            hot_actual_bar: Some(1.81),
+            temp_i: Some(90.0),
+            temp_m: Some(86.0),
+            temp_o: Some(82.0),
+        };
+        for (set_code, compound) in [
+            ("Set #PresetDb", "Pirelli P Zero DHF (GT3 光头胎)"),
+            ("Set #FallbackDb", "Unknown Tyre"),
+        ] {
+            save_measurement_log_db(
+                &conn,
+                NewMeasurementLog {
+                    log_date: "2026-06-01".to_string(),
+                    log_time: "09:00".to_string(),
+                    track_name: "T".to_string(),
+                    session_name: "FP1".to_string(),
+                    stage: MeasurementStage::HotPitIn,
+                    tyre_set_code: set_code.to_string(),
+                    tyre_compound: compound.to_string(),
+                    ambient_temp_c: 20.0,
+                    track_temp_c: 30.0,
+                    atm_pressure_bar: 1.013,
+                    fl: wheel.clone(),
+                    fr: wheel.clone(),
+                    rl: wheel.clone(),
+                    rr: wheel.clone(),
+                    notes: String::new(),
+                },
+            )
+            .unwrap();
+        }
+        let preset_report = get_tyre_set_trend_report_db(&conn, "Set #PresetDb", None).unwrap();
+        assert!((preset_report.window_hit_rate_pct - 100.0).abs() < 1e-9);
+        let fallback_report = get_tyre_set_trend_report_db(&conn, "Set #FallbackDb", None).unwrap();
+        assert_eq!(fallback_report.window_hit_rate_pct, 0.0);
+    }
+
+    #[test]
+    fn test_trend_report_r_squared_and_track_temp_slope_on_known_data() {
+        // Perfectly linear: ambient 20/25/30, deltaP 0.40/0.45/0.50, track 30/35/40
+        let mut perfect_logs = vec![
+            make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "S1",
+                20.0,
+                1.45,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                2,
+                "2026-06-01",
+                "10:00",
+                "T",
+                "S2",
+                25.0,
+                1.40,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                3,
+                "2026-06-01",
+                "11:00",
+                "T",
+                "S3",
+                30.0,
+                1.35,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+        ];
+        perfect_logs[0].track_temp_c = 30.0;
+        perfect_logs[1].track_temp_c = 35.0;
+        perfect_logs[2].track_temp_c = 40.0;
+        let perfect = build_trend_report_from_logs("Set #Perfect", &perfect_logs);
+        assert!((perfect.slope_bar_per_c.unwrap() - 0.01).abs() < 1e-9);
+        assert!((perfect.slope_per_10c_bar.unwrap() - 0.10).abs() < 1e-9);
+        assert!((perfect.r_squared.unwrap() - 1.0).abs() < 1e-9);
+        assert!((perfect.track_temp_slope_bar_per_c.unwrap() - 0.01).abs() < 1e-9);
+
+        // Noisy data: ambient [20,25,30,35], deltaP [0.40,0.42,0.44,0.47], track [25,35,45,55]
+        // OLS ambient slope = 0.0046, R² ≈ 0.988785, track-temp slope = 0.0023
+        let mut noisy_logs = vec![
+            make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "S1",
+                20.0,
+                1.45,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                2,
+                "2026-06-01",
+                "10:00",
+                "T",
+                "S2",
+                25.0,
+                1.43,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                3,
+                "2026-06-01",
+                "11:00",
+                "T",
+                "S3",
+                30.0,
+                1.41,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                4,
+                "2026-06-01",
+                "12:00",
+                "T",
+                "S4",
+                35.0,
+                1.38,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+        ];
+        noisy_logs[0].track_temp_c = 25.0;
+        noisy_logs[1].track_temp_c = 35.0;
+        noisy_logs[2].track_temp_c = 45.0;
+        noisy_logs[3].track_temp_c = 55.0;
+        let noisy = build_trend_report_from_logs("Set #Noisy", &noisy_logs);
+        assert!((noisy.slope_bar_per_c.unwrap() - 0.0046).abs() < 1e-9);
+        assert!((noisy.r_squared.unwrap() - 0.9887850467289719).abs() < 1e-6);
+        assert!((noisy.track_temp_slope_bar_per_c.unwrap() - 0.0023).abs() < 1e-9);
+
+        // Serde exposes the new fields as camelCase
+        let json = serde_json::to_value(&noisy).unwrap();
+        assert!(json.get("rSquared").is_some());
+        assert!(json.get("trackTempSlopeBarPerC").is_some());
+
+        // Insufficient / degenerate data -> None
+        let empty = build_trend_report_from_logs("Set #Empty", &[]);
+        assert!(empty.r_squared.is_none());
+        assert!(empty.track_temp_slope_bar_per_c.is_none());
+        let single = build_trend_report_from_logs("Set #One", &perfect_logs[..1]);
+        assert!(single.r_squared.is_none());
+        assert!(single.track_temp_slope_bar_per_c.is_none());
+
+        // Constant ambient -> ambient slope & R² None; track temp still varies
+        let mut const_ambient = vec![
+            make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "S1",
+                22.0,
+                1.45,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                2,
+                "2026-06-01",
+                "10:00",
+                "T",
+                "S2",
+                22.0,
+                1.40,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+            make_hot_log(
+                3,
+                "2026-06-01",
+                "11:00",
+                "T",
+                "S3",
+                22.0,
+                1.35,
+                1.85,
+                1.85,
+                (None, None, None),
+            ),
+        ];
+        const_ambient[0].track_temp_c = 30.0;
+        const_ambient[1].track_temp_c = 35.0;
+        const_ambient[2].track_temp_c = 40.0;
+        let const_report = build_trend_report_from_logs("Set #ConstAmb", &const_ambient);
+        assert!(const_report.slope_bar_per_c.is_none());
+        assert!(const_report.r_squared.is_none());
+        assert!((const_report.track_temp_slope_bar_per_c.unwrap() - 0.01).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_seed_demo_trend_logs_localized_for_four_locales() {
+        use crate::db::{query_measurement_logs_db, LogQueryFilter};
+
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        let cases = [
+            (
+                "zh-CN",
+                "Set #DemoZh",
+                "上海国际赛车场",
+                "FP1 发车前冷压初始设定",
+            ),
+            (
+                "en-US",
+                "Set #DemoEn",
+                "Shanghai International Circuit",
+                "FP1 cold pressure baseline set before leaving pit lane",
+            ),
+            (
+                "ja-JP",
+                "Set #DemoJa",
+                "上海国際サーキット",
+                "FP1 ピットアウト前の冷間内圧初期設定",
+            ),
+            (
+                "de-DE",
+                "Set #DemoDe",
+                "Shanghai International Circuit",
+                "FP1 Kaltdruck-Ausgangsbasis vor dem Ausfahren aus der Boxengasse",
+            ),
+        ];
+
+        for (locale, set_code, expected_track, expected_note) in cases {
+            let inserted =
+                seed_demo_trend_logs_db_with_locale(&conn, set_code, Some(locale)).unwrap();
+            assert_eq!(inserted, 8, "locale {locale}");
+
+            let logs = query_measurement_logs_db(
+                &conn,
+                &LogQueryFilter {
+                    tyre_set_code: Some(set_code.to_string()),
+                    ..Default::default()
+                },
+            )
+            .unwrap();
+            assert_eq!(logs.len(), 8, "locale {locale}");
+            assert!(
+                logs.iter().all(|l| l.track_name == expected_track),
+                "locale {locale} track mismatch"
+            );
+            assert!(
+                logs.iter().any(|l| l.notes == expected_note),
+                "locale {locale} notes mismatch"
+            );
+
+            let report = get_tyre_set_trend_report_db(&conn, set_code, None).unwrap();
+            assert_eq!(report.total_heat_cycles, 6, "locale {locale}");
+            assert!(
+                (report.window_hit_rate_pct - (22.0 / 24.0 * 100.0)).abs() < 1e-9,
+                "locale {locale} hit rate mismatch"
+            );
+        }
+
+        // Omitted locale defaults to zh-CN and existing 2-arg helper stays idempotent
+        let default_count =
+            seed_demo_trend_logs_db_with_locale(&conn, "Set #DemoDefault", None).unwrap();
+        assert_eq!(default_count, 8);
+        let default_logs = query_measurement_logs_db(
+            &conn,
+            &LogQueryFilter {
+                tyre_set_code: Some("Set #DemoDefault".to_string()),
+                ..Default::default()
+            },
+        )
+        .unwrap();
+        assert!(default_logs
+            .iter()
+            .all(|l| l.track_name == "上海国际赛车场"));
+        assert_eq!(
+            seed_demo_trend_logs_db(&conn, "Set #DemoDefault").unwrap(),
+            0
+        );
     }
 }

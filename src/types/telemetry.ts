@@ -175,6 +175,9 @@ export interface LogQueryFilter {
   startDate?: string | null;
   endDate?: string | null;
   keyword?: string | null;
+  stage?: MeasurementStage | null;
+  limit?: number | null;
+  offset?: number | null;
 }
 
 export interface TyreSetSummary {
@@ -221,6 +224,8 @@ export interface TyreSetTrendReport {
   windowHitRatePct: number;
   slopeBarPerC: number | null;
   slopePer10CBar: number | null;
+  rSquared?: number | null;
+  trackTempSlopeBarPerC?: number | null;
   nodes: TrendNode[];
 }
 

@@ -1,5 +1,7 @@
 use serde::{Deserialize, Serialize};
 
+use crate::common::{normalize_zero, FLOAT_EPS};
+
 const KELVIN_OFFSET: f64 = 273.15;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -152,14 +154,6 @@ pub struct OmiOutput {
     pub pressure_advice: String,
     pub camber_diagnosis: OmiCamberDiagnosis,
     pub camber_advice: String,
-}
-
-fn normalize_zero(v: f64) -> f64 {
-    if v == 0.0 {
-        0.0
-    } else {
-        v
-    }
 }
 
 pub fn compute_ideal_gas(input: &IdealGasInput) -> Result<IdealGasOutput, String> {
@@ -363,13 +357,12 @@ pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
     let zone_status_m = classify_zone(input.temp_m, input.window_min_c, input.window_max_c);
     let zone_status_o = classify_zone(input.temp_o, input.window_min_c, input.window_max_c);
 
-    const EPS: f64 = 1e-9;
-    let (pressure_diagnosis, pressure_advice) = if delta_tm_c > 2.0 + EPS {
+    let (pressure_diagnosis, pressure_advice) = if delta_tm_c > 2.0 + FLOAT_EPS {
         (
             OmiPressureDiagnosis::OverInflated,
             "胎面中部温度偏高（过压/鼓包），建议降低 0.03 ~ 0.05 bar".to_string(),
         )
-    } else if delta_tm_c < -(2.0 + EPS) {
+    } else if delta_tm_c < -(2.0 + FLOAT_EPS) {
         (
             OmiPressureDiagnosis::UnderInflated,
             "胎面中部温度偏低（欠压/凹陷），建议升高 0.03 ~ 0.05 bar".to_string(),
@@ -381,12 +374,12 @@ pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
         )
     };
 
-    let (camber_diagnosis, camber_advice) = if delta_tio_c > 10.0 + EPS {
+    let (camber_diagnosis, camber_advice) = if delta_tio_c > 10.0 + FLOAT_EPS {
         (
             OmiCamberDiagnosis::ExcessiveNegative,
             "内侧过热，负外倾角偏大，建议适当减小负外倾角".to_string(),
         )
-    } else if delta_tio_c < 5.0 - EPS {
+    } else if delta_tio_c < 5.0 - FLOAT_EPS {
         (
             OmiCamberDiagnosis::InsufficientNegative,
             "内外温差不足，负外倾偏小或不足，建议适当增大负外倾角".to_string(),
@@ -546,7 +539,11 @@ mod tests {
         })
         .unwrap();
         let expected_prop = (1.44 + 1.013) * (1.85 + 1.013) / (1.98 + 1.013) - 1.013;
-        assert!(approx_eq(bleed.cold_new_proportional_bar, expected_prop, 1e-6));
+        assert!(approx_eq(
+            bleed.cold_new_proportional_bar,
+            expected_prop,
+            1e-6
+        ));
         assert!(approx_eq(bleed.cold_new_linear_bar, 1.31, 1e-6));
         assert!(approx_eq(bleed.bleed_or_add_bar, -0.13, 1e-6));
         assert!(bleed.hot_action_guidance.contains("放气 0.13 bar"));
@@ -721,7 +718,9 @@ mod tests {
         })
         .unwrap();
         assert!(zero_gauge.hot_pressure_bar > 0.0);
-        assert!(zero_gauge.warnings.contains(&PressureWarning::LowPressureRisk));
+        assert!(zero_gauge
+            .warnings
+            .contains(&PressureWarning::LowPressureRisk));
 
         // Huge finite value that would overflow intermediate product still succeeds cleanly when ratio <= 1
         let safe_large = compute_ideal_gas(&IdealGasInput {
@@ -767,7 +766,9 @@ mod tests {
             atm_pressure_bar: 1.013,
         })
         .unwrap();
-        assert!(!low_exact.warnings.contains(&PressureWarning::LowPressureRisk));
+        assert!(!low_exact
+            .warnings
+            .contains(&PressureWarning::LowPressureRisk));
 
         let low_below = compute_ideal_gas(&IdealGasInput {
             direction: CalcDirection::ColdToHot,
@@ -777,7 +778,9 @@ mod tests {
             atm_pressure_bar: 1.013,
         })
         .unwrap();
-        assert!(low_below.warnings.contains(&PressureWarning::LowPressureRisk));
+        assert!(low_below
+            .warnings
+            .contains(&PressureWarning::LowPressureRisk));
 
         let high_exact = compute_ideal_gas(&IdealGasInput {
             direction: CalcDirection::ColdToHot,
@@ -787,7 +790,9 @@ mod tests {
             atm_pressure_bar: 1.013,
         })
         .unwrap();
-        assert!(!high_exact.warnings.contains(&PressureWarning::HighPressureRisk));
+        assert!(!high_exact
+            .warnings
+            .contains(&PressureWarning::HighPressureRisk));
 
         let high_above = compute_ideal_gas(&IdealGasInput {
             direction: CalcDirection::ColdToHot,
@@ -797,7 +802,9 @@ mod tests {
             atm_pressure_bar: 1.013,
         })
         .unwrap();
-        assert!(high_above.warnings.contains(&PressureWarning::HighPressureRisk));
+        assert!(high_above
+            .warnings
+            .contains(&PressureWarning::HighPressureRisk));
 
         // Exact Kelvin offset (273.15) property sweep across pressures, temps, and altitudes
         for p_hot in [0.82, 1.50, 1.85, 2.20, 3.10] {
@@ -852,7 +859,9 @@ mod tests {
         // Clamped to 1.0 K
         let expected = (1.85 + 1.013) * (1.0 / (85.0 + 273.15)) - 1.013;
         assert!(approx_eq(at_abs_zero.cold_pressure_bar, expected, 1e-12));
-        assert!(at_abs_zero.warnings.contains(&PressureWarning::LowPressureRisk));
+        assert!(at_abs_zero
+            .warnings
+            .contains(&PressureWarning::LowPressureRisk));
     }
 
     #[test]
@@ -1017,7 +1026,10 @@ mod tests {
             window_max_c: 100.0,
         })
         .unwrap();
-        assert_eq!(exact_upper_tm.pressure_diagnosis, OmiPressureDiagnosis::Optimal);
+        assert_eq!(
+            exact_upper_tm.pressure_diagnosis,
+            OmiPressureDiagnosis::Optimal
+        );
 
         let exact_lower_tm = compute_omi_diagnosis(&OmiInput {
             temp_i: 90.0,
@@ -1029,7 +1041,10 @@ mod tests {
         .unwrap();
         assert_eq!(exact_lower_tm.zone_status_i, OmiZoneStatus::Optimal);
         assert_eq!(exact_lower_tm.zone_status_o, OmiZoneStatus::Optimal);
-        assert_eq!(exact_lower_tm.pressure_diagnosis, OmiPressureDiagnosis::Optimal);
+        assert_eq!(
+            exact_lower_tm.pressure_diagnosis,
+            OmiPressureDiagnosis::Optimal
+        );
         assert_eq!(exact_lower_tm.camber_diagnosis, OmiCamberDiagnosis::Optimal);
 
         let exact_upper_tio = compute_omi_diagnosis(&OmiInput {
@@ -1040,7 +1055,10 @@ mod tests {
             window_max_c: 100.0,
         })
         .unwrap();
-        assert_eq!(exact_upper_tio.camber_diagnosis, OmiCamberDiagnosis::Optimal);
+        assert_eq!(
+            exact_upper_tio.camber_diagnosis,
+            OmiCamberDiagnosis::Optimal
+        );
 
         // Just past thresholds trigger diagnosis
         let just_over_tm = compute_omi_diagnosis(&OmiInput {
@@ -1051,7 +1069,10 @@ mod tests {
             window_max_c: 100.0,
         })
         .unwrap();
-        assert_eq!(just_over_tm.pressure_diagnosis, OmiPressureDiagnosis::OverInflated);
+        assert_eq!(
+            just_over_tm.pressure_diagnosis,
+            OmiPressureDiagnosis::OverInflated
+        );
 
         let just_under_tio = compute_omi_diagnosis(&OmiInput {
             temp_i: 89.99,
@@ -1061,7 +1082,10 @@ mod tests {
             window_max_c: 100.0,
         })
         .unwrap();
-        assert_eq!(just_under_tio.camber_diagnosis, OmiCamberDiagnosis::InsufficientNegative);
+        assert_eq!(
+            just_under_tio.camber_diagnosis,
+            OmiCamberDiagnosis::InsufficientNegative
+        );
 
         // Inverted window rejected
         assert!(compute_omi_diagnosis(&OmiInput {
