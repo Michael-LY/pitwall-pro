@@ -19,15 +19,10 @@ import {
   loadWorkbenchState,
   saveWorkbenchState,
 } from "./api/tauri";
-import { HistoryLogTab } from "./components/HistoryLogTab";
 import { IdealGasTab } from "./components/IdealGasTab";
 import { OmiThermalTab } from "./components/OmiThermalTab";
-import { PresetManagerModal } from "./components/PresetManagerModal";
-import { RecordLogModal } from "./components/RecordLogModal";
-import { ReportExportModal } from "./components/ReportExportModal";
 import { TempCompTab } from "./components/TempCompTab";
 import { TitleBar } from "./components/TitleBar";
-import { TrendAnalyticsTab } from "./components/TrendAnalyticsTab";
 import { TrialCorrectionTab } from "./components/TrialCorrectionTab";
 import {
   detectInitialLocale,
@@ -51,6 +46,44 @@ import type {
 } from "./types/telemetry";
 
 type TabId = "ideal" | "trial" | "temp" | "omi" | "history" | "trend";
+
+const HistoryLogTab = React.lazy(() =>
+  import("./components/HistoryLogTab").then((m) => ({
+    default: m.HistoryLogTab,
+  }))
+);
+const TrendAnalyticsTab = React.lazy(() =>
+  import("./components/TrendAnalyticsTab").then((m) => ({
+    default: m.TrendAnalyticsTab,
+  }))
+);
+const ReportExportModal = React.lazy(() =>
+  import("./components/ReportExportModal").then((m) => ({
+    default: m.ReportExportModal,
+  }))
+);
+const PresetManagerModal = React.lazy(() =>
+  import("./components/PresetManagerModal").then((m) => ({
+    default: m.PresetManagerModal,
+  }))
+);
+const RecordLogModal = React.lazy(() =>
+  import("./components/RecordLogModal").then((m) => ({
+    default: m.RecordLogModal,
+  }))
+);
+
+function PanelLoading({ label }: { label: string }) {
+  return (
+    <div
+      role="status"
+      className="h-full min-h-[200px] w-full flex items-center justify-center gap-2 text-xs text-slate-400"
+    >
+      <span className="w-4 h-4 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin shrink-0" />
+      <span>{label}</span>
+    </div>
+  );
+}
 
 interface ToastItem {
   id: number;
@@ -582,13 +615,24 @@ function PitWallShell({
       if (cancelled) return;
 
       if (isTauriRuntime()) {
+        const toastDict = TRANSLATIONS[localeRef.current].toasts;
         if (presetsRes.status === "rejected") {
           console.error("list_tyre_presets failed:", presetsRes.reason);
-          notify("error", `Failed to load tyre presets: ${String(presetsRes.reason)}`);
+          notify(
+            "error",
+            formatMessage(toastDict.loadPresetsFailed, {
+              err: String(presetsRes.reason),
+            })
+          );
         }
         if (stateRes.status === "rejected") {
           console.error("load_workbench_state failed:", stateRes.reason);
-          notify("error", `Failed to load workbench state: ${String(stateRes.reason)}`);
+          notify(
+            "error",
+            formatMessage(toastDict.loadWorkbenchFailed, {
+              err: String(stateRes.reason),
+            })
+          );
         }
       }
 
@@ -661,11 +705,11 @@ function PitWallShell({
           console.error("save_workbench_state failed:", err);
           if (lastSaveErrorRef.current !== msg) {
             lastSaveErrorRef.current = msg;
-            notify("error", `Failed to save workbench state: ${msg}`);
+            notify("error", fmt(dict.toasts.saveWorkbenchFailed, { err: msg }));
           }
         }
       });
-  }, [notify]);
+  }, [notify, fmt, dict]);
 
   // Debounced auto-save workbench state (~400ms)
   useEffect(() => {
@@ -964,6 +1008,38 @@ function PitWallShell({
     setRefreshTick((t) => t + 1);
   }, []);
 
+  const handleRestoreComplete = useCallback(async () => {
+    const [presetsRes, stateRes] = await Promise.allSettled([
+      listTyrePresets(),
+      loadWorkbenchState(),
+    ]);
+    if (isTauriRuntime()) {
+      if (presetsRes.status === "rejected") {
+        console.error("list_tyre_presets failed after restore:", presetsRes.reason);
+        notify(
+          "error",
+          fmt(dict.toasts.loadPresetsFailed, { err: String(presetsRes.reason) })
+        );
+      }
+      if (stateRes.status === "rejected") {
+        console.error("load_workbench_state failed after restore:", stateRes.reason);
+        notify(
+          "error",
+          fmt(dict.toasts.loadWorkbenchFailed, { err: String(stateRes.reason) })
+        );
+      }
+    }
+    const loadedPresets =
+      presetsRes.status === "fulfilled" && presetsRes.value.length > 0
+        ? presetsRes.value
+        : FALLBACK_PRESETS;
+    setPresets(loadedPresets);
+    if (stateRes.status === "fulfilled") {
+      setWorkbench(normalizeWorkbenchWheels(stateRes.value, loadedPresets[0]));
+      dirtyRef.current = false;
+    }
+  }, [setWorkbench, notify, fmt, dict]);
+
   const handleOpenPresetManager = useCallback(() => setPresetModalOpen(true), []);
   const handleClosePresetManager = useCallback(() => setPresetModalOpen(false), []);
   const handleOpenColdRecordModal = useCallback(() => {
@@ -997,6 +1073,8 @@ function PitWallShell({
         onOpenReportModal={handleOpenReportModal}
         onCopySetupSheet={handleCopySetupSheet}
         onNotify={notify}
+        onRestoreComplete={handleRestoreComplete}
+        onDataChanged={handleDataChanged}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
@@ -1092,99 +1170,113 @@ function PitWallShell({
         {/* Active Tab Viewport */}
         <main className="flex-1 min-w-0 overflow-y-auto telemetry-grid-bg p-3">
           <ErrorBoundary key={activeTab} fallbackTitle={dict.nav.tabs[activeTab].label}>
-            {activeTab === "ideal" && (
-              <IdealGasTab
-                workbench={workbench}
-                activePreset={activePreset}
-                onUpdateWorkbench={setWorkbench}
-                onImportToTrial={handleImportToTrial}
-                onNotify={notify}
-              />
-            )}
+            <React.Suspense fallback={<PanelLoading label={dict.titleBar.loadingPanel} />}>
+              {activeTab === "ideal" && (
+                <IdealGasTab
+                  workbench={workbench}
+                  activePreset={activePreset}
+                  onUpdateWorkbench={setWorkbench}
+                  onImportToTrial={handleImportToTrial}
+                  onNotify={notify}
+                />
+              )}
 
-            {activeTab === "trial" && (
-              <TrialCorrectionTab
-                workbench={workbench}
-                onUpdateWorkbench={setWorkbench}
-                onApplyProportionalCold={handleApplyProportionalCold}
-                onOpenRecordHotModal={handleOpenHotRecordModal}
-                onNotify={notify}
-              />
-            )}
+              {activeTab === "trial" && (
+                <TrialCorrectionTab
+                  workbench={workbench}
+                  onUpdateWorkbench={setWorkbench}
+                  onApplyProportionalCold={handleApplyProportionalCold}
+                  onOpenRecordHotModal={handleOpenHotRecordModal}
+                  onNotify={notify}
+                />
+              )}
 
-            {activeTab === "temp" && (
-              <TempCompTab
-                workbench={workbench}
-                activePreset={activePreset}
-                onUpdateWorkbench={setWorkbench}
-                onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
-                onNotify={notify}
-              />
-            )}
+              {activeTab === "temp" && (
+                <TempCompTab
+                  workbench={workbench}
+                  activePreset={activePreset}
+                  onUpdateWorkbench={setWorkbench}
+                  onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
+                  onNotify={notify}
+                />
+              )}
 
-            {activeTab === "omi" && (
-              <OmiThermalTab
-                workbench={workbench}
-                activePreset={activePreset}
-                onUpdateWorkbench={setWorkbench}
-                onNotify={notify}
-              />
-            )}
+              {activeTab === "omi" && (
+                <OmiThermalTab
+                  workbench={workbench}
+                  activePreset={activePreset}
+                  onUpdateWorkbench={setWorkbench}
+                  onNotify={notify}
+                />
+              )}
 
-            {activeTab === "history" && (
-              <HistoryLogTab
-                activeSetCode={workbench.tyreSetCode}
-                activeTrackName={workbench.trackName}
-                refreshTick={refreshTick}
-                onBackfillLog={handleBackfillLog}
-                onDataChanged={handleDataChanged}
-                onNotify={notify}
-              />
-            )}
+              {activeTab === "history" && (
+                <HistoryLogTab
+                  activeSetCode={workbench.tyreSetCode}
+                  activeTrackName={workbench.trackName}
+                  refreshTick={refreshTick}
+                  onBackfillLog={handleBackfillLog}
+                  onDataChanged={handleDataChanged}
+                  onNotify={notify}
+                />
+              )}
 
-            {activeTab === "trend" && (
-              <TrendAnalyticsTab
-                activePreset={activePreset}
-                activeSetCode={workbench.tyreSetCode}
-                activeTrackName={workbench.trackName}
-                refreshTick={refreshTick}
-                onSelectSetCode={handleSelectSetCode}
-                onDataChanged={handleDataChanged}
-                onNotify={notify}
-              />
-            )}
+              {activeTab === "trend" && (
+                <TrendAnalyticsTab
+                  activePreset={activePreset}
+                  activeSetCode={workbench.tyreSetCode}
+                  activeTrackName={workbench.trackName}
+                  refreshTick={refreshTick}
+                  onSelectSetCode={handleSelectSetCode}
+                  onDataChanged={handleDataChanged}
+                  onNotify={notify}
+                />
+              )}
+            </React.Suspense>
           </ErrorBoundary>
         </main>
       </div>
 
       {/* Modals */}
-      <RecordLogModal
-        isOpen={recordModalOpen}
-        initialStage={recordInitialStage}
-        workbench={workbench}
-        activePreset={activePreset}
-        onClose={handleCloseRecordModal}
-        onSaved={handleRecordSaved}
-        onNotify={notify}
-      />
+      {recordModalOpen && (
+        <React.Suspense fallback={null}>
+          <RecordLogModal
+            isOpen={recordModalOpen}
+            initialStage={recordInitialStage}
+            workbench={workbench}
+            activePreset={activePreset}
+            onClose={handleCloseRecordModal}
+            onSaved={handleRecordSaved}
+            onNotify={notify}
+          />
+        </React.Suspense>
+      )}
 
-      <PresetManagerModal
-        isOpen={presetModalOpen}
-        presets={presets}
-        activePresetId={activePreset.id}
-        onClose={handleClosePresetManager}
-        onPresetsUpdated={handlePresetsUpdated}
-        onNotify={notify}
-      />
+      {presetModalOpen && (
+        <React.Suspense fallback={null}>
+          <PresetManagerModal
+            isOpen={presetModalOpen}
+            presets={presets}
+            activePresetId={activePreset.id}
+            onClose={handleClosePresetManager}
+            onPresetsUpdated={handlePresetsUpdated}
+            onNotify={notify}
+          />
+        </React.Suspense>
+      )}
 
-      <ReportExportModal
-        isOpen={reportModalOpen}
-        activeSetCode={workbench.tyreSetCode}
-        activeTrackName={workbench.trackName}
-        ambientTempC={workbench.ambientTempC}
-        onClose={handleCloseReportModal}
-        onNotify={notify}
-      />
+      {reportModalOpen && (
+        <React.Suspense fallback={null}>
+          <ReportExportModal
+            isOpen={reportModalOpen}
+            activeSetCode={workbench.tyreSetCode}
+            activeTrackName={workbench.trackName}
+            ambientTempC={workbench.ambientTempC}
+            onClose={handleCloseReportModal}
+            onNotify={notify}
+          />
+        </React.Suspense>
+      )}
 
       {/* Toast Stack */}
       {toasts.length > 0 && (
