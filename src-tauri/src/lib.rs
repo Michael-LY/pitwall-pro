@@ -27,13 +27,18 @@ pub extern "C" fn pitwall_pro_export_anchor() {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let startup_log_dir: Arc<Mutex<Option<PathBuf>>> = Arc::new(Mutex::new(None));
+    let setup_log_dir = Arc::clone(&startup_log_dir);
     let result = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .setup(|app| {
+        .setup(move |app| {
             let app_dir = app
                 .path()
                 .app_data_dir()
                 .map_err(|e| format!("无法获取应用数据目录: {e}"))?;
+            if let Ok(mut guard) = setup_log_dir.lock() {
+                *guard = Some(app_dir.clone());
+            }
             std::fs::create_dir_all(&app_dir).map_err(|e| {
                 std::io::Error::other(format!("无法创建应用数据目录 ({}): {e}", app_dir.display()))
             })?;
@@ -41,13 +46,18 @@ pub fn run() {
             let db_path = app_dir.join("pitwall_telemetry.db");
             let state_path = app_dir.join("workbench_state.json");
 
-            let conn = Connection::open(&db_path).map_err(|e| {
-                std::io::Error::other(format!(
-                    "无法打开 SQLite 数据库 ({}): {e}",
-                    db_path.display()
-                ))
-            })?;
-            db::init_db(&conn).map_err(std::io::Error::other)?;
+            let conn = match Connection::open(&db_path) {
+                Ok(conn) => conn,
+                Err(e) => {
+                    let message = format!("无法打开 SQLite 数据库 ({}): {e}", db_path.display());
+                    storage::append_log(&app_dir, "ERROR", &message);
+                    return Err(std::io::Error::other(message).into());
+                }
+            };
+            if let Err(e) = db::init_db(&conn) {
+                storage::append_log(&app_dir, "ERROR", &format!("数据库初始化失败: {e}"));
+                return Err(std::io::Error::other(e).into());
+            }
 
             app.manage(AppState {
                 db: Arc::new(Mutex::new(conn)),
@@ -71,16 +81,21 @@ pub fn run() {
             storage::load_workbench_state,
             storage::save_workbench_state,
             storage::get_db_info,
+            storage::open_data_dir,
             db::save_measurement_log,
             db::update_measurement_log,
             db::query_measurement_logs,
+            db::query_measurement_logs_paged,
+            db::list_log_filter_options,
             db::delete_measurement_log,
             db::delete_measurement_logs_batch,
             db::get_tyre_sets_summary,
             db::update_tyre_set,
             db::delete_tyre_set,
             db::backup_database,
+            db::restore_database,
             db::export_logs_csv,
+            db::import_logs_csv,
             analytics::get_tyre_set_trend_report,
             analytics::seed_demo_trend_logs,
             report::preview_event_report,
@@ -90,6 +105,9 @@ pub fn run() {
 
     if let Err(err) = result {
         eprintln!("PitWall Pro 启动失败: {err}");
+        if let Some(dir) = startup_log_dir.lock().ok().and_then(|guard| guard.clone()) {
+            storage::append_log(&dir, "ERROR", &format!("应用启动失败: {err}"));
+        }
         std::process::exit(1);
     }
 }

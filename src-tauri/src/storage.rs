@@ -1,6 +1,6 @@
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -14,6 +14,47 @@ use crate::AppState;
 static TMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 const MAX_CORRUPT_BACKUP_BYTES: usize = 10 * 1024 * 1024;
 const MAX_K_FACTOR: f64 = 1.0;
+const MAX_LOG_BYTES: u64 = 2 * 1024 * 1024;
+
+pub fn log_file_path(app_dir: &Path) -> PathBuf {
+    app_dir.join("logs").join("pitwall.log")
+}
+
+fn app_dir_for_path(path: &Path) -> PathBuf {
+    path.parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .map(Path::to_path_buf)
+        .unwrap_or_else(|| PathBuf::from("."))
+}
+
+fn append_log_line(path: &Path, level: &str, message: &str, max_bytes: u64) -> io::Result<()> {
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            fs::create_dir_all(parent)?;
+        }
+    }
+    if fs::metadata(path)
+        .map(|m| m.len() >= max_bytes)
+        .unwrap_or(false)
+    {
+        let mut backup_os = path.as_os_str().to_os_string();
+        backup_os.push(".1");
+        let backup_path = PathBuf::from(backup_os);
+        let _ = fs::remove_file(&backup_path);
+        let _ = fs::rename(path, &backup_path);
+    }
+    let mut file = OpenOptions::new().create(true).append(true).open(path)?;
+    let timestamp = chrono::Local::now().format("%Y-%m-%d %H:%M:%S");
+    let single_line: String = message
+        .chars()
+        .map(|c| if c == '\n' || c == '\r' { ' ' } else { c })
+        .collect();
+    writeln!(file, "[{timestamp}] {level} {single_line}")
+}
+
+pub fn append_log(app_dir: &Path, level: &str, message: &str) {
+    let _ = append_log_line(&log_file_path(app_dir), level, message, MAX_LOG_BYTES);
+}
 
 pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
     if path.as_os_str().is_empty() {
@@ -100,7 +141,10 @@ pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String
 }
 
 fn preserve_corrupt_backup(path: &Path, bytes: &[u8], reason: &str) {
-    eprintln!("工作台状态文件异常 ({}): {reason}", path.display());
+    let app_dir = app_dir_for_path(path);
+    let message = format!("工作台状态文件异常 ({}): {reason}", path.display());
+    eprintln!("{message}");
+    append_log(&app_dir, "WARN", &message);
     if bytes.is_empty() || bytes.len() > MAX_CORRUPT_BACKUP_BYTES {
         return;
     }
@@ -113,7 +157,9 @@ fn preserve_corrupt_backup(path: &Path, bytes: &[u8], reason: &str) {
         _ => Path::new(&backup_name).to_path_buf(),
     };
     if let Err(e) = atomic_write_bytes(&backup_path, bytes) {
-        eprintln!("备份异常状态文件失败 ({}): {e}", backup_path.display());
+        let err_message = format!("备份异常状态文件失败 ({}): {e}", backup_path.display());
+        eprintln!("{err_message}");
+        append_log(&app_dir, "ERROR", &err_message);
     }
 }
 
@@ -380,7 +426,9 @@ pub fn load_state_from_path(path: &Path) -> WorkbenchState {
         Ok(b) => b,
         Err(e) if e.kind() == io::ErrorKind::NotFound => return WorkbenchState::default(),
         Err(e) => {
-            eprintln!("读取工作台状态文件失败 ({}): {e}", path.display());
+            let message = format!("读取工作台状态文件失败 ({}): {e}", path.display());
+            eprintln!("{message}");
+            append_log(&app_dir_for_path(path), "ERROR", &message);
             return WorkbenchState::default();
         }
     };
@@ -494,6 +542,62 @@ pub fn get_db_info(app_state: State<'_, AppState>) -> Result<DbInfo, String> {
         db_path: app_state.db_path.to_string_lossy().into_owned(),
         state_path: app_state.state_path.to_string_lossy().into_owned(),
     })
+}
+
+#[cfg(target_os = "windows")]
+fn launch_dir_opener(dir: &Path) -> Result<(), String> {
+    std::process::Command::new("explorer.exe")
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开数据目录失败: {e}"))
+}
+
+#[cfg(target_os = "macos")]
+fn launch_dir_opener(dir: &Path) -> Result<(), String> {
+    std::process::Command::new("open")
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开数据目录失败: {e}"))
+}
+
+#[cfg(all(unix, not(target_os = "macos")))]
+fn launch_dir_opener(dir: &Path) -> Result<(), String> {
+    std::process::Command::new("xdg-open")
+        .arg(dir)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| format!("打开数据目录失败: {e}"))
+}
+
+#[cfg(not(any(target_os = "windows", target_os = "macos", unix)))]
+fn launch_dir_opener(_dir: &Path) -> Result<(), String> {
+    Err("当前平台不支持打开数据目录".to_string())
+}
+
+fn open_dir_in_file_manager(dir: &Path) -> Result<(), String> {
+    if !dir.is_dir() {
+        return Err(format!("数据目录不存在: {}", dir.display()));
+    }
+    launch_dir_opener(dir)
+}
+
+#[tauri::command]
+pub fn open_data_dir(app_state: State<'_, AppState>) -> Result<(), String> {
+    let dir = app_state
+        .db_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .or_else(|| {
+            app_state
+                .state_path
+                .parent()
+                .filter(|p| !p.as_os_str().is_empty())
+        })
+        .map(Path::to_path_buf)
+        .ok_or_else(|| "无法确定应用数据目录".to_string())?;
+    open_dir_in_file_manager(&dir)
 }
 
 #[cfg(test)]
@@ -813,6 +917,62 @@ mod tests {
         let bad_wheels = load_state_from_path(&state_file);
         assert_eq!(bad_wheels.track_name, "Monza");
         assert_eq!(bad_wheels.wheels, WorkbenchState::default().wheels);
+    }
+
+    #[test]
+    fn test_append_log_creates_file_rotates_and_keeps_one_backup() {
+        let dir = TempDirGuard::new("pitwall_log_rotation");
+        let log_path = log_file_path(&dir.0);
+        assert_eq!(log_path, dir.0.join("logs").join("pitwall.log"));
+
+        append_log_line(&log_path, "INFO", "first line", 128).expect("write first log line");
+        let content = fs::read_to_string(&log_path).expect("read log");
+        assert!(content.contains("INFO first line"));
+        assert!(content.ends_with('\n'));
+
+        // Exceed the limit -> next write rotates to pitwall.log.1 and starts a fresh file
+        let mut big = "x".repeat(200);
+        big.push('\n');
+        append_log_line(&log_path, "ERROR", &big, 128).expect("write big log line");
+        let backup_path = dir.0.join("logs").join("pitwall.log.1");
+
+        append_log_line(&log_path, "WARN", "after rotation", 128).expect("write after rotation");
+        assert!(backup_path.is_file());
+        assert!(fs::read_to_string(&backup_path)
+            .unwrap()
+            .contains("INFO first line"));
+        let fresh = fs::read_to_string(&log_path).unwrap();
+        assert!(fresh.contains("WARN after rotation"));
+        assert!(!fresh.contains("first line"));
+
+        // Second rotation replaces the single .1 backup
+        append_log_line(&log_path, "ERROR", &big, 128).expect("exceed limit again");
+        append_log_line(&log_path, "INFO", "trigger second rotation", 128)
+            .expect("trigger second rotation");
+        let backup_again = fs::read_to_string(&backup_path).unwrap();
+        assert!(backup_again.contains("WARN after rotation"));
+        let fresh_again = fs::read_to_string(&log_path).unwrap();
+        assert!(fresh_again.contains("INFO trigger second rotation"));
+        assert_eq!(
+            fs::read_dir(dir.0.join("logs"))
+                .unwrap()
+                .filter_map(|e| e.ok().map(|x| x.file_name().to_string_lossy().into_owned()))
+                .filter(|n| n.starts_with("pitwall.log"))
+                .count(),
+            2
+        );
+
+        // Public helper creates the logs directory and swallows nothing
+        let other_dir = TempDirGuard::new("pitwall_log_public");
+        append_log(&other_dir.0, "ERROR", "startup failure");
+        let written = fs::read_to_string(log_file_path(&other_dir.0)).unwrap();
+        assert!(written.contains("ERROR startup failure"));
+    }
+
+    #[test]
+    fn test_open_dir_in_file_manager_rejects_missing_directory() {
+        let dir = TempDirGuard::new("pitwall_open_dir");
+        assert!(open_dir_in_file_manager(&dir.0.join("missing")).is_err());
     }
 
     #[test]

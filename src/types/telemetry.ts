@@ -285,3 +285,21 @@ export interface DbInfo {
   dbPath: string;
   statePath: string;
 }
+
+export interface ImportLogsCsvResult {
+  imported: number;
+  skipped: number;
+  failed: number;
+  errors: string[];
+}
+
+export interface PagedMeasurementLogs {
+  items: MeasurementLog[];
+  total: number;
+}
+
+export interface LogFilterOptions {
+  tracks: string[];
+  sessions: string[];
+  tyreSetCodes: string[];
+}

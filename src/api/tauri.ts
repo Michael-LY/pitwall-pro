@@ -5,12 +5,15 @@ import type {
   FourWheelValues,
   IdealGasInput,
   IdealGasOutput,
+  ImportLogsCsvResult,
   LocaleCode,
+  LogFilterOptions,
   LogQueryFilter,
   MeasurementLog,
   NewMeasurementLog,
   OmiInput,
   OmiOutput,
+  PagedMeasurementLogs,
   ReportFilter,
   TempCompInput,
   TempCompOutput,
@@ -143,6 +146,28 @@ export function deleteTyreSet(id: number, force: boolean): Promise<void> {
 
 export function backupDatabase(filePath: string): Promise<void> {
   return invoke<void>("backup_database", { filePath });
+}
+
+export function restoreDatabase(filePath: string): Promise<void> {
+  return invoke<void>("restore_database", { filePath });
+}
+
+export function importLogsCsv(filePath: string): Promise<ImportLogsCsvResult> {
+  return invoke<ImportLogsCsvResult>("import_logs_csv", { filePath });
+}
+
+export function queryMeasurementLogsPaged(
+  filter: LogQueryFilter
+): Promise<PagedMeasurementLogs> {
+  return invoke<PagedMeasurementLogs>("query_measurement_logs_paged", { filter });
+}
+
+export function listLogFilterOptions(): Promise<LogFilterOptions> {
+  return invoke<LogFilterOptions>("list_log_filter_options");
+}
+
+export function openDataDir(): Promise<void> {
+  return invoke<void>("open_data_dir");
 }
 
 export function exportLogsCsv(
