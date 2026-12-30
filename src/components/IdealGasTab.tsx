@@ -42,6 +42,8 @@ const AXLE_MATES: Record<WheelId, WheelId> = {
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
+const WARMER_BLANKET_TEMPS = [60, 70, 80] as const;
+
 function round1(n: number): number {
   const r = Math.round(n * 10) / 10;
   return Math.abs(r) < 1e-9 ? 0 : r;
@@ -173,6 +175,17 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
   const ipcErrorNotifiedRef = useRef(false);
   const pressureInputRef = useRef<HTMLInputElement | null>(null);
   const [focusTick, setFocusTick] = useState(0);
+  // ponytail: ambient mode is a local link, not persisted state. While linked,
+  // coldTempC follows workbench.ambientTempC; any manual/blanket edit unlinks it.
+  const [ambientLinked, setAmbientLinked] = useState(false);
+
+  useEffect(() => {
+    if (!ambientLinked) return;
+    const target = round1(Math.min(120, Math.max(-20, workbench.ambientTempC)));
+    onUpdateWorkbench((prev) =>
+      prev.coldTempC === target ? prev : { ...prev, coldTempC: target }
+    );
+  }, [ambientLinked, workbench.ambientTempC, onUpdateWorkbench]);
 
   const inputPayload = useMemo<FourWheelValues<IdealGasInput>>(() => {
     const build = (w: WheelId): IdealGasInput => ({
@@ -463,6 +476,26 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     );
   };
 
+  const handleColdTempChange = (computeNext: (cur: number) => number) => {
+    setAmbientLinked(false);
+    onUpdateWorkbench((prev) => {
+      const clamped = round1(
+        Math.min(120, Math.max(-20, computeNext(prev.coldTempC)))
+      );
+      return prev.coldTempC === clamped
+        ? prev
+        : { ...prev, coldTempC: clamped };
+    });
+  };
+
+  const handleSelectWarmerMode = (value: number, ambient: boolean) => {
+    setAmbientLinked(ambient);
+    const clamped = round1(Math.min(120, Math.max(-20, value)));
+    onUpdateWorkbench((prev) =>
+      prev.coldTempC === clamped ? prev : { ...prev, coldTempC: clamped }
+    );
+  };
+
   const handleSelectedHotTempChange = (nextTemp: number) => {
     const clamped = round1(Math.min(160, Math.max(-10, nextTemp)));
     onUpdateWorkbench((prev) => ({
@@ -669,6 +702,18 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
       ? selectedState.hotTargetBar
       : selectedState.coldBar;
   const selectedWheelMeta = dict.common.wheels[selectedWheel];
+  const ambientTargetC = round1(
+    Math.min(120, Math.max(-20, workbench.ambientTempC))
+  );
+  const isTempActive = (val: number) =>
+    Math.abs(workbench.coldTempC - val) < 0.05;
+  const ambientChipActive = ambientLinked || isTempActive(ambientTargetC);
+  const warmerChipClass = (active: boolean) =>
+    `px-2 py-1 rounded text-[11px] font-medium border transition-colors ${
+      active
+        ? "bg-cyan-500 text-[#090C10] border-cyan-400 font-semibold"
+        : "bg-[#121721] text-slate-300 border-[#1F2937] hover:border-cyan-500/50 hover:text-slate-100"
+    }`;
 
   return (
     <div className="min-h-full min-[1180px]:h-full flex flex-col min-[1180px]:flex-row gap-3">
@@ -866,12 +911,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                 <button
                   type="button"
                   aria-label={`${dict.idealGas.coldTempLabel} -1`}
-                  onClick={() =>
-                    onUpdateWorkbench((prev) => ({
-                      ...prev,
-                      coldTempC: round1(Math.max(-20, prev.coldTempC - 1)),
-                    }))
-                  }
+                  onClick={() => handleColdTempChange((cur) => cur - 1)}
                   className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
                 >
                   <Minus className="w-3 h-3" />
@@ -882,23 +922,13 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                   min={-20}
                   max={120}
                   ariaLabel={dict.idealGas.coldTempLabel}
-                  onCommit={(v) =>
-                    onUpdateWorkbench((prev) => ({
-                      ...prev,
-                      coldTempC: round1(Math.min(120, Math.max(-20, v))),
-                    }))
-                  }
+                  onCommit={(v) => handleColdTempChange(() => v)}
                   className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs text-slate-100 outline-none"
                 />
                 <button
                   type="button"
                   aria-label={`${dict.idealGas.coldTempLabel} +1`}
-                  onClick={() =>
-                    onUpdateWorkbench((prev) => ({
-                      ...prev,
-                      coldTempC: round1(Math.min(120, prev.coldTempC + 1)),
-                    }))
-                  }
+                  onClick={() => handleColdTempChange((cur) => cur + 1)}
                   className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
                 >
                   <Plus className="w-3 h-3" />
@@ -944,6 +974,42 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
                   <Plus className="w-3 h-3" />
                 </button>
               </div>
+            </div>
+          </div>
+
+          {/* Tyre Warmer / Ambient Quick Mode Chips */}
+          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5">
+            <div className="flex items-center gap-1 text-[11px] text-cyan-400 mb-1.5 leading-tight">
+              <Snowflake className="w-3 h-3 shrink-0" />
+              <span>{dict.idealGas.warmerModesLabel}</span>
+            </div>
+            <div
+              role="group"
+              aria-label={dict.idealGas.warmerModesLabel}
+              className="flex flex-wrap gap-1.5"
+            >
+              <button
+                type="button"
+                aria-pressed={ambientChipActive}
+                onClick={() => handleSelectWarmerMode(ambientTargetC, true)}
+                className={warmerChipClass(ambientChipActive)}
+              >
+                {dict.idealGas.warmerModeAmbient}
+              </button>
+              {WARMER_BLANKET_TEMPS.map((temp) => {
+                const active = isTempActive(temp);
+                return (
+                  <button
+                    key={temp}
+                    type="button"
+                    aria-pressed={active}
+                    onClick={() => handleSelectWarmerMode(temp, false)}
+                    className={warmerChipClass(active)}
+                  >
+                    {fmt(dict.idealGas.warmerModeBlanket, { temp })}
+                  </button>
+                );
+              })}
             </div>
           </div>
 

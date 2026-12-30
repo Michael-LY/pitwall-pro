@@ -142,6 +142,9 @@ export const jaJP: TranslationSchema = {
     syncHotTempAll: "温間温度を全輪へ",
     mirrorAxle: "同軸左右コピー",
     importToTrial: "試走反復補正へ送る",
+    warmerModesLabel: "冷間温度クイックモード",
+    warmerModeAmbient: "外気温",
+    warmerModeBlanket: "タイヤウォーマー {temp}°C",
   },
   trial: {
     title: "試走ピットイン反復補正 (Trial Run Correction)",
@@ -650,5 +653,17 @@ export const jaJP: TranslationSchema = {
     gasTempLine: "冷間基準温: {coldTemp} °C | 想定温間内気温: {hotTemp} °C",
     wheelLine:
       "{code} | 冷間: {cold} bar | 目標温間: {hotTarget} bar | 予測温間: {hotPredicted} bar | 実測温間: {hotActual} bar | 温間温度: {hotTemp} °C | k={kFactor} | O/M/I: {tempO}/{tempM}/{tempI} °C",
+  },
+  shortcuts: {
+    title: "キーボードショートカット",
+    subtitle: "Pitwall Pro エンジニアリングワークベンチのグローバルショートカット",
+    groupTabs: "エンジニアリングタブ",
+    groupActions: "クイック操作",
+    openRecordModal: "計測記録モーダルを開く",
+    copySetupSheet: "現在のセッティングシートをコピー",
+    openReportModal: "A4 イベントレポート出力を開く",
+    helpToggle: "ショートカットヘルプを開く / 閉じる",
+    footerHint:
+      "入力欄フォーカス中またはモーダル表示中はショートカット無効（ヘルプ F1 / Shift+? を除く）。macOS では Ctrl の代わりに ⌘ を使用",
   },
 };

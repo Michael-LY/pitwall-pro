@@ -177,6 +177,9 @@ export interface TranslationSchema {
     syncHotTempAll: string;
     mirrorAxle: string;
     importToTrial: string;
+    warmerModesLabel: string;
+    warmerModeAmbient: string;
+    warmerModeBlanket: string;
   };
   trial: {
     title: string;
@@ -584,5 +587,16 @@ export interface TranslationSchema {
     envLine: string;
     gasTempLine: string;
     wheelLine: string;
+  };
+  shortcuts: {
+    title: string;
+    subtitle: string;
+    groupTabs: string;
+    groupActions: string;
+    openRecordModal: string;
+    copySetupSheet: string;
+    openReportModal: string;
+    helpToggle: string;
+    footerHint: string;
   };
 }
