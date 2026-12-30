@@ -10,6 +10,7 @@ export interface PitwallShortcutOptions {
 
 export interface PitwallShortcutsState {
   helpOpen: boolean;
+  openHelp: () => void;
   closeHelp: () => void;
 }
 
@@ -34,6 +35,7 @@ export function usePitwallShortcuts(
   } = options;
 
   const [helpOpen, setHelpOpen] = useState(false);
+  const openHelp = useCallback(() => setHelpOpen(true), []);
   const closeHelp = useCallback(() => setHelpOpen(false), []);
 
   useEffect(() => {
@@ -108,5 +110,5 @@ export function usePitwallShortcuts(
     disabled,
   ]);
 
-  return { helpOpen, closeHelp };
+  return { helpOpen, openHelp, closeHelp };
 }

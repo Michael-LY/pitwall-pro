@@ -21,9 +21,11 @@ import {
 } from "./api/tauri";
 import { IdealGasTab } from "./components/IdealGasTab";
 import { OmiThermalTab } from "./components/OmiThermalTab";
+import { ShortcutsHelpModal } from "./components/ShortcutsHelpModal";
 import { TempCompTab } from "./components/TempCompTab";
 import { TitleBar } from "./components/TitleBar";
 import { TrialCorrectionTab } from "./components/TrialCorrectionTab";
+import { usePitwallShortcuts } from "./hooks/usePitwallShortcuts";
 import {
   detectInitialLocale,
   formatMessage,
@@ -464,6 +466,8 @@ const NAV_ITEMS: Array<{
   { id: "history", icon: History },
   { id: "trend", icon: Activity },
 ];
+
+const TAB_ORDER: TabId[] = NAV_ITEMS.map((item) => item.id);
 
 interface PitWallShellProps {
   userSwitchedLocaleRef: React.MutableRefObject<boolean>;
@@ -1058,6 +1062,17 @@ function PitWallShell({
       setWorkbench((prev) => ({ ...prev, tyreSetCode: setCode })),
     [setWorkbench]
   );
+  const handleShortcutSelectTab = useCallback((index: number) => {
+    const nextTab = TAB_ORDER[index];
+    if (nextTab) setActiveTab(nextTab);
+  }, []);
+  const { helpOpen, openHelp, closeHelp } = usePitwallShortcuts({
+    onSelectTab: handleShortcutSelectTab,
+    onOpenRecordModal: handleOpenColdRecordModal,
+    onCopySetupSheet: handleCopySetupSheet,
+    onOpenReportModal: handleOpenReportModal,
+    disabled: recordModalOpen || presetModalOpen || reportModalOpen,
+  });
 
   return (
     <div className="h-screen w-screen flex flex-col bg-[#090C10] text-slate-100 overflow-hidden">
@@ -1075,6 +1090,7 @@ function PitWallShell({
         onNotify={notify}
         onRestoreComplete={handleRestoreComplete}
         onDataChanged={handleDataChanged}
+        onOpenShortcuts={openHelp}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
@@ -1277,6 +1293,8 @@ function PitWallShell({
           />
         </React.Suspense>
       )}
+
+      <ShortcutsHelpModal open={helpOpen} onClose={closeHelp} />
 
       {/* Toast Stack */}
       {toasts.length > 0 && (

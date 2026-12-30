@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Gauge,
   Globe,
+  Keyboard,
   Minus,
   Plus,
   RotateCcw,
@@ -43,6 +44,7 @@ export interface TitleBarProps {
   onNotify?: (type: "success" | "error" | "info", message: string) => void;
   onRestoreComplete?: () => void | Promise<void>;
   onDataChanged?: () => void;
+  onOpenShortcuts?: () => void;
 }
 
 const ALTITUDE_PRESETS = [
@@ -64,6 +66,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onNotify,
   onRestoreComplete,
   onDataChanged,
+  onOpenShortcuts,
 }) => {
   const { locale, setLocale, dict, fmt, locales, presetName, categoryLabel } =
     useI18n();
@@ -593,6 +596,18 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
           </span>
         </button>
+
+        {onOpenShortcuts && (
+          <button
+            type="button"
+            onClick={onOpenShortcuts}
+            aria-label={dict.shortcuts.title}
+            title={dict.shortcuts.title}
+            className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+          >
+            <Keyboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          </button>
+        )}
 
         {/* Data Maintenance / Database Backup */}
         <div className="relative flex items-center" ref={maintPopoverRef}>
