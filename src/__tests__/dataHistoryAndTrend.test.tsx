@@ -3,11 +3,16 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
   deleteMeasurementLog,
+  deleteMeasurementLogsBatch,
+  deleteTyreSet,
   exportLogsCsv,
   getTyreSetsSummary,
   getTyreSetTrendReport,
   queryMeasurementLogs,
+  saveMeasurementLog,
   seedDemoTrendLogs,
+  updateMeasurementLog,
+  updateTyreSet,
 } from "../api/tauri";
 import { HistoryLogTab } from "../components/HistoryLogTab";
 import { TrendAnalyticsTab } from "../components/TrendAnalyticsTab";
@@ -28,6 +33,11 @@ vi.mock("../api/tauri", () => ({
   queryMeasurementLogs: vi.fn(),
   getTyreSetsSummary: vi.fn(),
   deleteMeasurementLog: vi.fn(),
+  deleteMeasurementLogsBatch: vi.fn(),
+  deleteTyreSet: vi.fn(),
+  updateTyreSet: vi.fn(),
+  saveMeasurementLog: vi.fn(),
+  updateMeasurementLog: vi.fn(),
   exportLogsCsv: vi.fn(),
   getTyreSetTrendReport: vi.fn(),
   seedDemoTrendLogs: vi.fn(),
@@ -37,6 +47,11 @@ const mockedSave = vi.mocked(save);
 const mockedQueryLogs = vi.mocked(queryMeasurementLogs);
 const mockedGetSets = vi.mocked(getTyreSetsSummary);
 const mockedDeleteLog = vi.mocked(deleteMeasurementLog);
+const mockedDeleteBatch = vi.mocked(deleteMeasurementLogsBatch);
+const mockedDeleteSet = vi.mocked(deleteTyreSet);
+const mockedUpdateSet = vi.mocked(updateTyreSet);
+const mockedSaveLog = vi.mocked(saveMeasurementLog);
+const mockedUpdateLog = vi.mocked(updateMeasurementLog);
 const mockedExportCsv = vi.mocked(exportLogsCsv);
 const mockedGetTrend = vi.mocked(getTyreSetTrendReport);
 const mockedSeedDemo = vi.mocked(seedDemoTrendLogs);
@@ -139,6 +154,11 @@ describe("HistoryLogTab", () => {
     mockedGetSets.mockResolvedValue([makeSet()]);
     mockedQueryLogs.mockResolvedValue([]);
     mockedDeleteLog.mockResolvedValue(undefined);
+    mockedDeleteBatch.mockResolvedValue(0);
+    mockedDeleteSet.mockResolvedValue(undefined);
+    mockedUpdateSet.mockResolvedValue(makeSet());
+    mockedSaveLog.mockResolvedValue(makeLog());
+    mockedUpdateLog.mockResolvedValue(makeLog());
     mockedExportCsv.mockResolvedValue(3);
     mockedSave.mockResolvedValue("C:/tmp/export.csv");
   });
@@ -391,6 +411,271 @@ describe("HistoryLogTab", () => {
     });
     expect(screen.queryByText("STALE_RESULT")).not.toBeInTheDocument();
     expect(screen.getByText("NEW_RESULT")).toBeInTheDocument();
+  });
+
+  it("passes the selected stage filter to queryMeasurementLogs", async () => {
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(1);
+    });
+    expect(mockedQueryLogs.mock.calls[0][0].stage).toBeNull();
+
+    fireEvent.change(screen.getByLabelText("Stage"), {
+      target: { value: "HOT_PIT_IN" },
+    });
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(2);
+    });
+    expect(mockedQueryLogs.mock.calls[1][0].stage).toBe("HOT_PIT_IN");
+
+    fireEvent.change(screen.getByLabelText("Stage"), {
+      target: { value: "POST_BLEED" },
+    });
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(3);
+    });
+    expect(mockedQueryLogs.mock.calls[2][0].stage).toBe("POST_BLEED");
+  });
+
+  it("opens the edit modal prefilled from a log row and saves through updateMeasurementLog", async () => {
+    const log = makeLog({
+      id: 21,
+      trackName: "Monza",
+      sessionName: "FP2",
+      notes: "initial note",
+    });
+    mockedQueryLogs.mockResolvedValue([log]);
+    mockedUpdateLog.mockResolvedValue({ ...log, notes: "edited note" });
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const editBtn = await screen.findByRole("button", {
+      name: /Edit this telemetry record #21/i,
+    });
+    fireEvent.click(editBtn);
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Edit Telemetry Log")).toBeInTheDocument();
+    expect(
+      (within(dialog).getByLabelText("Engineer Notes / Driver Feedback") as HTMLTextAreaElement).value
+    ).toBe("initial note");
+    expect((within(dialog).getByLabelText("Circuit") as HTMLInputElement).value).toBe("Monza");
+    expect((within(dialog).getByLabelText("Session") as HTMLInputElement).value).toBe("FP2");
+    expect((within(dialog).getByLabelText("Tyre Set Code") as HTMLInputElement).value).toBe("SET-01");
+    const coldInputs = within(dialog).getAllByLabelText("Cold (bar)");
+    expect((coldInputs[0] as HTMLInputElement).value).toBe("1.42");
+
+    fireEvent.change(
+      within(dialog).getByLabelText("Engineer Notes / Driver Feedback"),
+      { target: { value: "edited note" } }
+    );
+    fireEvent.click(
+      within(dialog).getByRole("button", { name: "Update Telemetry Log" })
+    );
+
+    await waitFor(() => {
+      expect(mockedUpdateLog).toHaveBeenCalledTimes(1);
+    });
+    expect(mockedUpdateLog).toHaveBeenCalledWith(
+      21,
+      expect.objectContaining({
+        trackName: "Monza",
+        sessionName: "FP2",
+        notes: "edited note",
+        stage: "HOT_PIT_IN",
+      })
+    );
+    expect(mockedSaveLog).not.toHaveBeenCalled();
+    await waitFor(() => {
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    });
+  });
+
+  it("supports multi-select batch delete with a second confirmation and refreshes", async () => {
+    mockedQueryLogs.mockResolvedValue([
+      makeLog({ id: 1, sessionName: "S1" }),
+      makeLog({ id: 2, sessionName: "S2" }),
+    ]);
+    mockedDeleteBatch.mockResolvedValue(2);
+    const onDataChanged = vi.fn();
+    const onNotify = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={onDataChanged}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    await screen.findByText("S1");
+    expect(screen.getByRole("button", { name: /Batch Delete \(0\)/i })).toBeDisabled();
+
+    fireEvent.click(screen.getByLabelText("Select telemetry record #1"));
+    fireEvent.click(screen.getByLabelText("Select telemetry record #2"));
+    expect(screen.getByText("2 selected")).toBeInTheDocument();
+
+    const batchBtn = screen.getByRole("button", { name: /Batch Delete \(2\)/i });
+    expect(batchBtn).toBeEnabled();
+    fireEvent.click(batchBtn);
+    expect(mockedDeleteBatch).not.toHaveBeenCalled();
+    expect(
+      screen.getByText(/Delete 2 selected telemetry records\?/)
+    ).toBeInTheDocument();
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Confirm Batch Delete" })
+    );
+    await waitFor(() => {
+      expect(mockedDeleteBatch).toHaveBeenCalledWith([1, 2]);
+    });
+    await waitFor(() => {
+      expect(onDataChanged).toHaveBeenCalledTimes(1);
+    });
+    expect(onNotify).toHaveBeenCalledWith(
+      "success",
+      expect.stringContaining("Deleted 2 telemetry records")
+    );
+  });
+
+  it("edits a tyre set via updateTyreSet", async () => {
+    mockedGetSets.mockResolvedValue([
+      makeSet({ id: 5, setCode: "SET-05", compound: "Old", notes: "old" }),
+    ]);
+    mockedUpdateSet.mockResolvedValue(
+      makeSet({ id: 5, setCode: "SET-06", compound: "New", notes: "new" })
+    );
+    const onDataChanged = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={onDataChanged}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Edit tyre set SET-05" })
+    );
+    const dialog = screen.getByRole("dialog");
+    expect((within(dialog).getByLabelText("Set Code") as HTMLInputElement).value).toBe("SET-05");
+    expect((within(dialog).getByLabelText("Compound") as HTMLInputElement).value).toBe("Old");
+    expect((within(dialog).getByLabelText("Notes") as HTMLTextAreaElement).value).toBe("old");
+
+    fireEvent.change(within(dialog).getByLabelText("Set Code"), {
+      target: { value: "SET-06" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Compound"), {
+      target: { value: "New" },
+    });
+    fireEvent.change(within(dialog).getByLabelText("Notes"), {
+      target: { value: "new" },
+    });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Save Set" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateSet).toHaveBeenCalledWith(5, "SET-06", "New", "new");
+    });
+    await waitFor(() => {
+      expect(onDataChanged).toHaveBeenCalledTimes(1);
+    });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("deletes empty sets directly and requires explicit confirmation for cascade delete", async () => {
+    mockedGetSets.mockResolvedValue([
+      makeSet({ id: 1, setCode: "EMPTY-1", totalLogs: 0 }),
+      makeSet({ id: 2, setCode: "FULL-1", totalLogs: 4 }),
+    ]);
+    mockedDeleteSet.mockResolvedValue(undefined);
+    const onDataChanged = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={onDataChanged}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete tyre set EMPTY-1" })
+    );
+    await waitFor(() => {
+      expect(mockedDeleteSet).toHaveBeenCalledWith(1, false);
+    });
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockedGetSets).toHaveBeenCalledTimes(2);
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 0));
+    });
+
+    // Set with logs: cancel rejects without deleting
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete tyre set FULL-1" })
+    );
+    const confirmDialog = screen.getByRole("alertdialog");
+    expect(confirmDialog).toHaveTextContent("FULL-1");
+    expect(confirmDialog).toHaveTextContent("4 linked telemetry logs");
+    fireEvent.click(
+      within(confirmDialog).getByRole("button", { name: "Cancel" })
+    );
+    expect(screen.queryByRole("alertdialog")).not.toBeInTheDocument();
+    expect(mockedDeleteSet).toHaveBeenCalledTimes(1);
+
+    // Confirm cascade delete
+    fireEvent.click(
+      screen.getByRole("button", { name: "Delete tyre set FULL-1" })
+    );
+    fireEvent.click(
+      within(screen.getByRole("alertdialog")).getByRole("button", {
+        name: "Confirm Cascade Delete",
+      })
+    );
+    await waitFor(() => {
+      expect(mockedDeleteSet).toHaveBeenCalledWith(2, true);
+    });
   });
 });
 

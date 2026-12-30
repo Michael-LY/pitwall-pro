@@ -303,6 +303,37 @@ export interface TranslationSchema {
     colHotActual: string;
     omiLabel: string;
     noteBadge: string;
+    editBtn: string;
+    editTitle: string;
+    filterStageLabel: string;
+    filterStageAll: string;
+    selectLogAria: string;
+    selectAll: string;
+    selectedCount: string;
+    batchDeleteBtn: string;
+    batchDeleteWarning: string;
+    batchConfirmBtn: string;
+    batchDeleting: string;
+    batchDeletedToast: string;
+    batchDeleteFailed: string;
+    editSetBtn: string;
+    editSetAria: string;
+    deleteSetBtn: string;
+    deleteSetAria: string;
+    editSetTitle: string;
+    editSetCodeLabel: string;
+    editSetCompoundLabel: string;
+    editSetNotesLabel: string;
+    editSetSaveBtn: string;
+    editSetSavingBtn: string;
+    deleteSetTitle: string;
+    deleteSetCascadeWarning: string;
+    deleteSetConfirmBtn: string;
+    setDeleting: string;
+    setUpdatedToast: string;
+    setUpdateFailed: string;
+    setDeletedToast: string;
+    setDeleteFailed: string;
   };
   trend: {
     tyreSetLabel: string;
@@ -362,6 +393,7 @@ export interface TranslationSchema {
   };
   recordModal: {
     title: string;
+    editTitle: string;
     subtitle: string;
     stageLabel: string;
     sessionLabel: string;
@@ -389,6 +421,8 @@ export interface TranslationSchema {
     notesPlaceholder: string;
     cancelBtn: string;
     saveBtn: string;
+    updateBtn: string;
+    updatedToast: string;
     savingBtn: string;
   };
   presetModal: {
