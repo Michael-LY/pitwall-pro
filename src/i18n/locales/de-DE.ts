@@ -355,6 +355,10 @@ export const deDE: TranslationSchema = {
     kpiSlope: "Gemessene P-T-Steigung",
     slopePer10C: "{sign}{val} bar je +10°C",
     slopeRaw: "Steigung: {val} bar/°C",
+    rSquared: "R² = {val}",
+    trackTempSlopeLabel: "Asphalttemp.-Steigung",
+    hitRateWindowPreset: "Basis: aktuelles Preset-Warmfenster {min} – {max} bar",
+    hitRateWindowFallback: "Basis: Standard ±0.03 bar um das Warmziel",
     insufficientTempDiff: "Zu geringe Temp.-Spanne",
     insufficientTempDiffHint:
       "Mind. 2 Sessions mit unterschiedlicher Strecken-/Lufttemp. nötig",
@@ -504,6 +508,8 @@ export const deDE: TranslationSchema = {
     summarySessionsHc: "Sessions / HC",
     summarySessionsValue: "{sessions} Läufe / {hc} HC",
     summaryHitRate: "Fenster-Trefferquote",
+    summaryHitRateHint:
+      "Trefferquote nutzt das Warmdruckfenster des passenden Mischungs-Presets, sonst Ziel ±0.03 bar.",
     summaryAvgDeltaP: "Ø Druckanstieg ΔP",
     summaryAvgTemps: "Ø Luft / Asphalt",
     previewErrorTitle: "Berichtsvorschau konnte nicht erstellt werden",

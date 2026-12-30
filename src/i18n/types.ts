@@ -373,6 +373,10 @@ export interface TranslationSchema {
     kpiSlope: string;
     slopePer10C: string;
     slopeRaw: string;
+    rSquared: string;
+    trackTempSlopeLabel: string;
+    hitRateWindowPreset: string;
+    hitRateWindowFallback: string;
     insufficientTempDiff: string;
     insufficientTempDiffHint: string;
     loadErrorTitle: string;
@@ -511,6 +515,7 @@ export interface TranslationSchema {
     summarySessionsHc: string;
     summarySessionsValue: string;
     summaryHitRate: string;
+    summaryHitRateHint: string;
     summaryAvgDeltaP: string;
     summaryAvgTemps: string;
     previewErrorTitle: string;

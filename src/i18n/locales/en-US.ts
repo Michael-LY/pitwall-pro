@@ -353,6 +353,10 @@ export const enUS: TranslationSchema = {
     kpiSlope: "Measured P-T Slope",
     slopePer10C: "{sign}{val} bar per +10°C",
     slopeRaw: "Slope: {val} bar/°C",
+    rSquared: "R² = {val}",
+    trackTempSlopeLabel: "Track temp slope",
+    hitRateWindowPreset: "Based on current preset hot window: {min} – {max} bar",
+    hitRateWindowFallback: "Based on default ±0.03 bar around hot target",
     insufficientTempDiff: "Insufficient Temp Spread",
     insufficientTempDiffHint:
       "Requires ≥ 2 sessions at different track/ambient temps",
@@ -502,6 +506,8 @@ export const enUS: TranslationSchema = {
     summarySessionsHc: "Sessions / HC",
     summarySessionsValue: "{sessions} runs / {hc} HC",
     summaryHitRate: "Window Hit Rate",
+    summaryHitRateHint:
+      "Uses the matched compound preset's hot-pressure window; falls back to target ±0.03 bar.",
     summaryAvgDeltaP: "Avg Gain ΔP",
     summaryAvgTemps: "Avg Amb / Track",
     previewErrorTitle: "Unable to render report preview",

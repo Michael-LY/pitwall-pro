@@ -351,6 +351,10 @@ export const jaJP: TranslationSchema = {
     kpiSlope: "実測温度-圧力回帰傾き",
     slopePer10C: "+10°C 当たり {sign}{val} bar",
     slopeRaw: "傾き: {val} bar/°C",
+    rSquared: "R² = {val}",
+    trackTempSlopeLabel: "路面温度傾き",
+    hitRateWindowPreset: "現在のプリセット温間レンジ基準: {min} – {max} bar",
+    hitRateWindowFallback: "デフォルトの目標 ±0.03 bar 基準",
     insufficientTempDiff: "サンプル温度差不足",
     insufficientTempDiffHint:
       "異なる路面/外気温のサンプルが2組以上必要です",
@@ -500,6 +504,8 @@ export const jaJP: TranslationSchema = {
     summarySessionsHc: "有効セッション / HC",
     summarySessionsValue: "{sessions} 走行 / {hc} HC",
     summaryHitRate: "レンジ的中率",
+    summaryHitRateHint:
+      "的中率は一致するコンパウンドのプリセット温間レンジを優先し、未一致時は目標 ±0.03 bar にフォールバックします。",
     summaryAvgDeltaP: "平均圧上昇 ΔP",
     summaryAvgTemps: "平均外気 / 路面",
     previewErrorTitle: "レポートプレビューを生成できません",
