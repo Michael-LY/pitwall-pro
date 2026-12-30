@@ -17,9 +17,9 @@ src-tauri/
 │   ├── lib.rs                      # AppState, Tauri setup, invoke_handler
 │   ├── common.rs                   # Shared constants, locale, CSV headers, hit-window helper
 │   ├── physics.rs                  # Ideal gas, trial correction, temp compensation, O-M-I
-│   ├── db.rs                       # SQLite schema/migrations, log/tyre-set CRUD, CSV, backup
+│   ├── db.rs                       # SQLite schema/migrations, log/tyre-set CRUD, paged queries, CSV import/export, backup/restore
 │   ├── presets.rs                  # Built-in/custom tyre presets + JSON import/export
-│   ├── storage.rs                  # workbench_state.json load/save, atomic writes, validation
+│   ├── storage.rs                  # workbench_state.json load/save, atomic writes, validation, rotating log, open data dir
 │   ├── analytics.rs                # Heat-cycle pairing, OLS regression, demo seeding
 │   └── report/
 │       ├── mod.rs                  # Report orchestration, summary types, IPC commands
@@ -50,6 +50,7 @@ src/
   - `state_path: PathBuf` — `%APPDATA%\com.pitwallpro.app\workbench_state.json`.
   - `state_lock: Mutex<()>` — serializes workbench state file writes independently of the DB lock.
 - `run()` registers `tauri_plugin_dialog`, creates the app data directory during setup, opens SQLite, runs `db::init_db`, manages `AppState`, and registers every command in `tauri::generate_handler![]`.
+- Database open/init failures and top-level startup failures are logged to `logs/pitwall.log` via `storage::append_log` (the log directory is captured before the builder runs so startup errors can still be persisted), in addition to stderr output.
 - Exports `#[no_mangle] pub extern "C" fn pitwall_pro_export_anchor() {}` to keep the `windows-gnu` cdylib export table below the 65,535 ordinal limit.
 - Startup failures print to stderr and exit with status `1`.
 - `main.rs` only disables the extra console window in release builds and calls `pitwall_pro_lib::run()`.
@@ -85,15 +86,18 @@ Pure functions with no I/O or database access:
 
 ### `db.rs` — SQLite Persistence and Exports
 
-- Owns the schema, pragmas, migration, validation, CRUD helpers, CSV rendering, and database backup.
-- Domain types: `MeasurementStage` (`COLD_SET`, `HOT_PIT_IN`, `POST_BLEED`), `WheelMeasurement`, `NewMeasurementLog`, `MeasurementLog`, `LogQueryFilter`, `TyreSetSummary`.
+- Owns the schema, pragmas, migration, validation, CRUD helpers, paged queries, filter options, CSV import/export, and database backup/restore.
+- Domain types: `MeasurementStage` (`COLD_SET`, `HOT_PIT_IN`, `POST_BLEED`), `WheelMeasurement`, `NewMeasurementLog`, `MeasurementLog`, `LogQueryFilter`, `PagedMeasurementLogs` (`items`, `total`), `LogFilterOptions` (`tracks`, `sessions`, `tyreSetCodes`), `ImportLogsCsvResult` (`imported`, `skipped`, `failed`, `errors`), `TyreSetSummary`.
 - `init_db` configures pragmas, creates tables/indexes, runs `PRAGMA user_version` migrations, and seeds built-in presets.
 - Validation enforces ISO dates (`YYYY-MM-DD`), times (`HH:MM` or `HH:MM:SS`), finite numbers, temperature/pressure/atmospheric bounds, non-empty identifiers, and rejects NUL characters in text fields.
 - All multi-statement writes run inside named `SAVEPOINT` transactions with explicit `RELEASE` / `ROLLBACK TO SAVEPOINT`.
 - Log save/update auto-registers a `tyre_sets` row and backfills an empty compound; queries escape `LIKE` wildcards (`%`, `_`, `\`) and are fully parameterized.
+- Paged queries: `query_measurement_logs_paged_db` counts all rows matching the filter, then applies `LIMIT`/`OFFSET` to the same filtered query ordered by `log_date DESC, log_time DESC, id DESC`, returning `{ items, total }`. `list_log_filter_options_db` returns `SELECT DISTINCT` non-empty `track_name`, `session_name`, and `tyre_set_code` values sorted ascending.
 - CSV export: UTF-8 BOM, CRLF rows, RFC 4180 quoting, 36 columns, localized headers, 3-decimal pressure values, 1-decimal temperatures, and formula-injection neutralization for text fields.
-- Backup: `VACUUM INTO` into a unique temporary `.db` file in the destination directory, then atomic rename (safe under WAL).
-- IPC commands: `save_measurement_log`, `update_measurement_log`, `query_measurement_logs`, `delete_measurement_log`, `delete_measurement_logs_batch`, `get_tyre_sets_summary`, `update_tyre_set`, `delete_tyre_set`, `backup_database`, `export_logs_csv`.
+- CSV import: accepts UTF-8 text (optional BOM), detects the header against the four localized 36-column headers, validates each row with the same log validation, skips rows whose log key already exists, and records up to 20 row-level error details. All row writes run inside `SAVEPOINT sp_import_logs_csv` and roll back on fatal errors.
+- Backup: `VACUUM INTO` into a unique temporary `.db` file in the destination directory, then atomic rename (safe under WAL); `backup_database` runs the work on `spawn_blocking`.
+- Restore: `restore_database_with_paths` validates the source (non-empty path, no NUL, not a directory, non-empty file, `SQLite format 3\0` header, read-only `PRAGMA integrity_check = ok`, and presence of `tyre_presets`, `tyre_sets`, `measurement_logs`), refuses restoring the live database file itself, takes the DB lock, runs `PRAGMA wal_checkpoint(TRUNCATE)`, snapshots the current database to `pitwall_telemetry.pre-restore.bak` via `VACUUM INTO`, swaps the connection to an in-memory placeholder, copies the restore file over the live database after removing `-wal`/`-shm` sidecars, re-runs `init_db`, and rolls back to the pre-restore snapshot if replacement or reopen fails. `restore_database` runs on `spawn_blocking`.
+- IPC commands: `save_measurement_log`, `update_measurement_log`, `query_measurement_logs`, `query_measurement_logs_paged`, `list_log_filter_options`, `delete_measurement_log`, `delete_measurement_logs_batch`, `get_tyre_sets_summary`, `update_tyre_set`, `delete_tyre_set`, `backup_database`, `restore_database`, `export_logs_csv`, `import_logs_csv`.
 
 ### `analytics.rs` — Trend Analytics and Demo Data
 
@@ -122,7 +126,9 @@ Pure functions with no I/O or database access:
 - `load_state_from_path` returns defaults for missing/empty/whitespace files, strips a UTF-8 BOM, strips `null` object keys, migrates legacy top-level `hotTempC` / `tempCompKFactor` into each wheel, fills missing wheels, sanitizes out-of-range values individually, and returns defaults on failure.
 - Corrupt files (invalid UTF-8, invalid JSON, non-object root, deserialization failure) are copied to `<filename>.corrupt` (up to 10 MiB) before returning defaults.
 - `save_state_to_path` validates the whole state before serializing pretty JSON and writing atomically; `save_workbench_state` holds `state_lock` for the duration.
-- IPC commands: `load_workbench_state`, `save_workbench_state`, `get_db_info`.
+- Rotating file log: `log_file_path` resolves `<app_data_dir>/logs/pitwall.log`. `append_log` writes timestamped lines (`[YYYY-MM-DD HH:MM:SS] LEVEL message`, newlines flattened) and rotates by renaming the file to `pitwall.log.1` when its size reaches `MAX_LOG_BYTES` (2 MiB), keeping one backup. Used for startup/database-init errors, corrupt-state warnings, and corrupt-state backup failures.
+- `open_data_dir` resolves the application data directory from `db_path`/`state_path` and launches the platform file manager (`explorer` on Windows, `open` on macOS, `xdg-open` on Linux).
+- IPC commands: `load_workbench_state`, `save_workbench_state`, `get_db_info`, `open_data_dir`.
 
 ### `report/` — A4 Engineering Report
 
@@ -137,7 +143,7 @@ Pure functions with no I/O or database access:
 
 ## 3. Tauri IPC Commands
 
-The authoritative command list is `invoke_handler` in `src-tauri/src/lib.rs` (27 commands). Frontend wrappers live in `src/api/tauri.ts`. Tauri maps Rust snake_case parameters to camelCase JavaScript keys (e.g. `file_path` ↔ `filePath`, `tyre_set_code` ↔ `tyreSetCode`). Commands taking `State<'_, AppState>` receive it from Tauri and do not expose it to the frontend. Errors are returned as `Err(String)` and reject the JS promise.
+The authoritative command list is `invoke_handler` in `src-tauri/src/lib.rs` (32 commands). Frontend wrappers live in `src/api/tauri.ts`. Tauri maps Rust snake_case parameters to camelCase JavaScript keys (e.g. `file_path` ↔ `filePath`, `tyre_set_code` ↔ `tyreSetCode`). Commands taking `State<'_, AppState>` receive it from Tauri and do not expose it to the frontend. Errors are returned as `Err(String)` and reject the JS promise.
 
 ### Physics (synchronous, pure)
 
@@ -166,6 +172,7 @@ The authoritative command list is `invoke_handler` in `src-tauri/src/lib.rs` (27
 | `load_workbench_state` | — | `WorkbenchState` |
 | `save_workbench_state` | `state: WorkbenchState` | `void` |
 | `get_db_info` | — | `DbInfo` (`dbPath`, `statePath`) |
+| `open_data_dir` | — | `void` (opens the app data directory in the OS file manager) |
 
 ### Measurement Logs and Tyre Sets (mostly synchronous)
 
@@ -174,13 +181,17 @@ The authoritative command list is `invoke_handler` in `src-tauri/src/lib.rs` (27
 | `save_measurement_log` | `log: NewMeasurementLog` | `MeasurementLog` (with assigned `id`) |
 | `update_measurement_log` | `id: number`, `log: NewMeasurementLog` | `MeasurementLog` |
 | `query_measurement_logs` | `filter: LogQueryFilter` (`sessionName?`, `tyreSetCode?`, `trackName?`, `startDate?`, `endDate?`, `keyword?`, `locale?`, `stage?`, `limit?`, `offset?`) | `MeasurementLog[]` ordered by date/time/ID descending |
+| `query_measurement_logs_paged` | `filter: LogQueryFilter` (same fields, including `limit?` / `offset?`) | `PagedMeasurementLogs` (`items: MeasurementLog[]`, `total: number`; `total` counts all rows matching the filter, `items` is the requested page ordered by date/time/ID descending) |
+| `list_log_filter_options` | — | `LogFilterOptions` (`tracks: string[]`, `sessions: string[]`, `tyreSetCodes: string[]` — distinct non-empty values across all logs, sorted ascending) |
 | `delete_measurement_log` | `id: number` | `void` |
 | `delete_measurement_logs_batch` | `ids: number[]` | `number` (rows deleted; atomic, deduplicated) |
 | `get_tyre_sets_summary` | — | `TyreSetSummary[]` (`id`, `setCode`, `compound`, `createdDate`, `notes`, `heatCycles`, `totalLogs`, `lastUsedDate`) |
 | `update_tyre_set` | `id: number`, `setCode: string`, `compound: string`, `notes: string` | `TyreSetSummary` (code change cascades to logs) |
 | `delete_tyre_set` | `id: number`, `force: boolean` | `void` (`force=false` rejects sets with logs; `force=true` deletes logs then set atomically) |
-| `backup_database` | `filePath: string` (must end in `.db`) | `void` (`VACUUM INTO` snapshot, atomic rename) |
+| `backup_database` | `filePath: string` (must end in `.db`) | `Promise<void>` (`VACUUM INTO` snapshot, atomic rename; async `spawn_blocking`) |
+| `restore_database` | `filePath: string` (must be a valid SQLite `.db` snapshot) | `Promise<void>` (async `spawn_blocking`; validates header/integrity/core tables, snapshots live DB to `pitwall_telemetry.pre-restore.bak`, swaps connection, rolls back on failure) |
 | `export_logs_csv` | `filter: LogQueryFilter`, `filePath: string` (must end in `.csv`) | `Promise<number>` (rows exported; async `spawn_blocking`) |
+| `import_logs_csv` | `filePath: string` (UTF-8 CSV with a recognized 36-column localized header) | `Promise<ImportLogsCsvResult>` (`imported`, `skipped`, `failed`, `errors[]`; async `spawn_blocking`, atomic `SAVEPOINT`, skips duplicates, tolerates row errors) |
 
 ### Analytics (synchronous)
 
@@ -274,7 +285,20 @@ Future schema changes should append a new `if user_version < N { ... PRAGMA user
 
 ### Backup
 
-`backup_database` validates the `.db` path, creates parent directories if needed, runs `VACUUM INTO` into a hidden temporary file in the same directory, and atomically renames it over the destination. This yields a single self-contained SQLite file even while the live database uses WAL.
+`backup_database` validates the `.db` path, creates parent directories if needed, runs `VACUUM INTO` into a hidden temporary file in the same directory, and atomically renames it over the destination. This yields a single self-contained SQLite file even while the live database uses WAL. The command executes inside `spawn_blocking` so backup I/O does not block the IPC thread.
+
+### Restore
+
+`restore_database` runs on `spawn_blocking` and delegates to `restore_database_with_paths`:
+
+1. Validates the restore source: non-empty path, no NUL characters, not a directory, existing non-empty file, `SQLite format 3\0` header, read-only `PRAGMA integrity_check` returning `ok`, and presence of the `tyre_presets`, `tyre_sets`, and `measurement_logs` tables. Restoring the live database file onto itself is rejected.
+2. Locks the shared connection, runs `PRAGMA wal_checkpoint(TRUNCATE)`, and snapshots the current database to `pitwall_telemetry.pre-restore.bak` in the app data directory via `VACUUM INTO`.
+3. Replaces the live connection with an in-memory placeholder, removes `-wal`/`-shm` sidecars, copies the restore file over the live database, reopens it, and runs `init_db` (pragmas + migrations).
+4. If replacement or reopen fails, copies the pre-restore snapshot back over the live database and reopens it; if rollback also fails, it attempts to reopen the existing file and runs `init_db`, returning a combined error.
+
+### CSV Import
+
+`import_logs_csv` reads a UTF-8 CSV (optional BOM), parses RFC 4180 records, matches the header against the four localized 36-column headers, and validates each row with the same rules as manual log entry. Rows matching an existing log key are counted as `skipped`; invalid rows increment `failed` and append a message to `errors` (capped at 20). All inserts run inside `SAVEPOINT sp_import_logs_csv` and roll back on fatal errors.
 
 ---
 
@@ -328,5 +352,30 @@ On load, if the file exists and is non-empty but fails validation:
 1. Frontend calls a typed wrapper in `src/api/tauri.ts`, which invokes the Rust command via Tauri IPC.
 2. The command receives `State<'_, AppState>`, locks the SQLite connection (or `state_lock` for workbench saves), and calls the corresponding `*_db` / `*_from_path` helper.
 3. Pure calculations in `physics.rs` and analytics in `analytics.rs` operate on validated domain structs with no side effects.
-4. File-producing commands (CSV, HTML, preset JSON, backup, state) validate paths and write atomically; async export commands run on a blocking worker and drop the database lock before rendering.
+4. File-producing commands (CSV, HTML, preset JSON, backup, restore, state) validate paths and write atomically; async export, backup, and restore commands run on a blocking worker and drop the database lock before rendering.
 5. Results serialize as camelCase JSON back to the React UI.
+
+---
+
+## 8. Build Optimizations
+
+### Rust Release Profile (`src-tauri/Cargo.toml`)
+
+```toml
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"
+```
+
+`opt-level = "s"` favors binary size over speed; `lto = true` and `codegen-units = 1` enable whole-program dead-code elimination and inlining across crates; `strip = true` removes symbol/debug tables; `panic = "abort"` removes unwind tables. Together these reduce the portable executable and installer size.
+
+### Frontend Code Splitting (`vite.config.ts`)
+
+Vite 8 (Rolldown) is configured with `build.rolldownOptions.output.codeSplitting.groups` that place `recharts` and `lucide-react` into separate named chunks. The heavy charting library is loaded as its own bundle instead of being folded into the entry chunk, reducing the initial JavaScript payload parsed on window startup.
+
+### History Log Paging (`src/components/HistoryLogTab.tsx`)
+
+The history tab no longer loads every log row at once: it calls `queryMeasurementLogsPaged` with `limit: 50` and the current `offset`, appends subsequent pages on "Load more", shows `shown / total` in the footer, and resets to `offset = 0` whenever a filter or sort changes. Filter dropdowns use `listLogFilterOptions` so options reflect the full database rather than the current page. `exportLogsCsv` still receives the unfiltered-by-paging filter and exports every matching row. If the paged command is unavailable (older backend or browser/test mocks), the tab falls back to `queryMeasurementLogs` and normalizes malformed responses defensively.

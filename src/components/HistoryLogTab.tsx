@@ -19,14 +19,18 @@ import {
   deleteTyreSet,
   exportLogsCsv,
   getTyreSetsSummary,
+  listLogFilterOptions,
   queryMeasurementLogs,
+  queryMeasurementLogsPaged,
   updateTyreSet,
 } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type {
+  LogFilterOptions,
   LogQueryFilter,
   MeasurementLog,
   MeasurementStage,
+  PagedMeasurementLogs,
   TyreSetSummary,
   WheelId,
   WheelMeasurement,
@@ -53,7 +57,87 @@ const STAGE_IDS: MeasurementStage[] = ["COLD_SET", "HOT_PIT_IN", "POST_BLEED"];
 const PAGE_SIZE = 50;
 const UNKNOWN_STAGE_CLASS = "bg-slate-500/15 text-slate-300 border-slate-500/35";
 
+const EMPTY_FILTER_OPTIONS: LogFilterOptions = {
+  tracks: [],
+  sessions: [],
+  tyreSetCodes: [],
+};
+
 type SortOrder = "newest" | "oldest";
+
+function isMeasurementLogLike(item: unknown): item is MeasurementLog {
+  if (!item || typeof item !== "object") return false;
+  const log = item as Partial<MeasurementLog>;
+  return (
+    typeof log.id === "number" &&
+    typeof log.logDate === "string" &&
+    typeof log.logTime === "string" &&
+    Boolean(log.fl && log.fr && log.rl && log.rr)
+  );
+}
+
+function normalizeFilterOptions(raw: unknown): LogFilterOptions {
+  const obj = (raw ?? {}) as Partial<LogFilterOptions>;
+  const list = (val: unknown): string[] =>
+    Array.isArray(val)
+      ? Array.from(
+          new Set(
+            val.filter(
+              (item): item is string =>
+                typeof item === "string" && item.trim().length > 0
+            )
+          )
+        )
+      : [];
+  return {
+    tracks: list(obj.tracks),
+    sessions: list(obj.sessions),
+    tyreSetCodes: list(obj.tyreSetCodes),
+  };
+}
+
+function normalizePage(
+  raw: unknown,
+  offset: number
+): { items: MeasurementLog[]; total: number } {
+  const obj = (raw ?? {}) as Partial<PagedMeasurementLogs>;
+  const items = Array.isArray(obj.items)
+    ? obj.items.filter(isMeasurementLogLike)
+    : [];
+  const total =
+    typeof obj.total === "number" &&
+    Number.isFinite(obj.total) &&
+    obj.total >= 0
+      ? obj.total
+      : offset + items.length;
+  return { items, total };
+}
+
+async function fetchLogsPage(
+  filter: LogQueryFilter,
+  offset: number
+): Promise<{ items: MeasurementLog[]; total: number }> {
+  try {
+    const raw = await queryMeasurementLogsPaged({
+      ...filter,
+      limit: PAGE_SIZE,
+      offset,
+    });
+    return normalizePage(raw, offset);
+  } catch (err) {
+    if (offset > 0) throw err;
+    // ponytail: legacy fallback for older backends / mocks that only stub query_measurement_logs
+    const raw = await queryMeasurementLogs(filter);
+    const items = Array.isArray(raw) ? raw.filter(isMeasurementLogLike) : [];
+    return { items, total: items.length };
+  }
+}
+
+function withCurrentOption(options: string[], current: string): string[] {
+  const trimmed = current.trim();
+  if (!trimmed || options.includes(trimmed)) return options;
+  return [trimmed, ...options];
+}
 
 function isFiniteNum(val: number | null | undefined): val is number {
   return typeof val === "number" && Number.isFinite(val);
@@ -328,10 +412,15 @@ export function HistoryLogTab({
   const deletingRef = useRef(false);
   const batchDeletingRef = useRef(false);
   const setBusyRef = useRef(false);
+  const loadingMoreRef = useRef(false);
 
   const [tyreSets, setTyreSets] = useState<TyreSetSummary[]>([]);
   const [logs, setLogs] = useState<MeasurementLog[]>([]);
+  const [totalCount, setTotalCount] = useState<number>(0);
+  const [filterOptions, setFilterOptions] =
+    useState<LogFilterOptions>(EMPTY_FILTER_OPTIONS);
   const [loading, setLoading] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [exporting, setExporting] = useState<boolean>(false);
 
@@ -343,7 +432,6 @@ export function HistoryLogTab({
   const [keyword, setKeyword] = useState<string>("");
   const [stageFilter, setStageFilter] = useState<MeasurementStage | "">("");
   const [sortOrder, setSortOrder] = useState<SortOrder>("newest");
-  const [visibleLimit, setVisibleLimit] = useState<number>(PAGE_SIZE);
 
   const [confirmDeleteId, setConfirmDeleteId] = useState<number | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -436,17 +524,22 @@ export function HistoryLogTab({
     setLoading(true);
     setErrorMsg(null);
     try {
-      const [setsRes, logsRes] = await Promise.all([
+      const [setsRes, optionsRes, page] = await Promise.all([
         getTyreSetsSummary(),
-        queryMeasurementLogs(buildFilter()),
+        listLogFilterOptions()
+          .then(normalizeFilterOptions)
+          .catch(() => EMPTY_FILTER_OPTIONS),
+        fetchLogsPage(buildFilter(), 0),
       ]);
       if (!mountedRef.current || reqId !== requestIdRef.current) return;
-      setTyreSets(setsRes);
-      setLogs(logsRes);
+      setTyreSets(Array.isArray(setsRes) ? setsRes : []);
+      setFilterOptions(optionsRes);
+      setLogs(page.items);
+      setTotalCount(page.total);
       setConfirmDeleteId((prev) =>
-        prev !== null && logsRes.some((item) => item.id === prev) ? prev : null
+        prev !== null && page.items.some((item) => item.id === prev) ? prev : null
       );
-      const presentIds = new Set(logsRes.map((item) => item.id));
+      const presentIds = new Set(page.items.map((item) => item.id));
       setSelectedIds((prev) => {
         if (prev.size === 0) return prev;
         const next = new Set<number>();
@@ -468,12 +561,46 @@ export function HistoryLogTab({
   }, [buildFilter, onNotify, dict.toasts.loadLogsFailed, fmt]);
 
   useEffect(() => {
-    setVisibleLimit(PAGE_SIZE);
     const timer = window.setTimeout(() => {
       void loadData();
     }, 150);
     return () => window.clearTimeout(timer);
-  }, [loadData, refreshTick]);
+  }, [loadData, refreshTick, sortOrder]);
+
+  const handleLoadMore = useCallback(async () => {
+    if (loadingMoreRef.current || loading) return;
+    loadingMoreRef.current = true;
+    const reqId = requestIdRef.current;
+    setLoadingMore(true);
+    try {
+      const offset = logs.length;
+      const page = await fetchLogsPage(buildFilter(), offset);
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
+      setLogs((prev) => {
+        const seen = new Set(prev.map((item) => item.id));
+        const appended = page.items.filter((item) => !seen.has(item.id));
+        return appended.length > 0 ? [...prev, ...appended] : prev;
+      });
+      setTotalCount(Math.max(page.total, offset + page.items.length));
+    } catch (err) {
+      if (!mountedRef.current || reqId !== requestIdRef.current) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      setErrorMsg(msg);
+      onNotify("error", fmt(dict.toasts.loadLogsFailed, { err: msg }));
+    } finally {
+      loadingMoreRef.current = false;
+      if (mountedRef.current && reqId === requestIdRef.current) {
+        setLoadingMore(false);
+      }
+    }
+  }, [
+    logs.length,
+    loading,
+    buildFilter,
+    onNotify,
+    dict.toasts.loadLogsFailed,
+    fmt,
+  ]);
 
   const handleToggleSetFilter = (setCode: string) => {
     setSelectedSetCode((prev) => (prev === setCode ? "" : setCode));
@@ -740,9 +867,24 @@ export function HistoryLogTab({
     });
   }, [logs, sortOrder]);
 
-  const visibleLogs = useMemo(
-    () => sortedLogs.slice(0, visibleLimit),
-    [sortedLogs, visibleLimit]
+  const totalDisplay = Math.max(totalCount, sortedLogs.length);
+  const hasMoreLogs = sortedLogs.length < totalDisplay;
+
+  const setCodeOptions = useMemo(
+    () => withCurrentOption(filterOptions.tyreSetCodes, selectedSetCode),
+    [filterOptions.tyreSetCodes, selectedSetCode]
+  );
+  const sessionOptions = useMemo(
+    () => withCurrentOption(filterOptions.sessions, sessionName),
+    [filterOptions.sessions, sessionName]
+  );
+  const trackOptions = useMemo(
+    () =>
+      withCurrentOption(
+        withCurrentOption(filterOptions.tracks, activeTrackName),
+        trackName
+      ),
+    [filterOptions.tracks, activeTrackName, trackName]
   );
 
   const hasInvalidDateRange = Boolean(
@@ -760,8 +902,8 @@ export function HistoryLogTab({
   );
 
   const allVisibleSelected =
-    visibleLogs.length > 0 &&
-    visibleLogs.every((log) => selectedIds.has(log.id));
+    sortedLogs.length > 0 &&
+    sortedLogs.every((log) => selectedIds.has(log.id));
 
   return (
     <div className="flex flex-col gap-4 h-full">
@@ -893,7 +1035,7 @@ export function HistoryLogTab({
               {dict.history.filterTitle}
             </span>
             <span className="text-[11px] font-mono tabular-nums text-slate-400">
-              {fmt(dict.history.matchedCount, { count: logs.length })}
+              {fmt(dict.history.matchedCount, { count: totalDisplay })}
             </span>
           </div>
 
@@ -909,7 +1051,6 @@ export function HistoryLogTab({
               value={sortOrder}
               onChange={(e) => {
                 setSortOrder(e.target.value as SortOrder);
-                setVisibleLimit(PAGE_SIZE);
               }}
               className="text-xs px-2 py-1.5 rounded bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 text-slate-200 outline-none"
             >
@@ -955,14 +1096,19 @@ export function HistoryLogTab({
             >
               {dict.history.filterSetCodeLabel}
             </label>
-            <input
+            <select
               id={`${baseId}-setCode`}
-              type="text"
               value={selectedSetCode}
               onChange={(e) => setSelectedSetCode(e.target.value)}
-              placeholder={dict.history.filterSetCodePlaceholder}
               className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none"
-            />
+            >
+              <option value="">{dict.history.filterSetCodeAll}</option>
+              {setCodeOptions.map((code) => (
+                <option key={code} value={code}>
+                  {code}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -996,14 +1142,19 @@ export function HistoryLogTab({
             >
               {dict.history.filterSessionLabel}
             </label>
-            <input
+            <select
               id={`${baseId}-session`}
-              type="text"
               value={sessionName}
               onChange={(e) => setSessionName(e.target.value)}
-              placeholder={dict.history.filterSessionPlaceholder}
               className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
-            />
+            >
+              <option value="">{dict.history.filterSessionAll}</option>
+              {sessionOptions.map((session) => (
+                <option key={session} value={session}>
+                  {session}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -1013,14 +1164,19 @@ export function HistoryLogTab({
             >
               {dict.history.filterTrackLabel}
             </label>
-            <input
+            <select
               id={`${baseId}-track`}
-              type="text"
               value={trackName}
               onChange={(e) => setTrackName(e.target.value)}
-              placeholder={dict.history.filterTrackPlaceholder}
               className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
-            />
+            >
+              <option value="">{dict.history.filterTrackAll}</option>
+              {trackOptions.map((track) => (
+                <option key={track} value={track}>
+                  {track}
+                </option>
+              ))}
+            </select>
           </div>
 
           <div>
@@ -1164,7 +1320,7 @@ export function HistoryLogTab({
                   type="checkbox"
                   checked={allVisibleSelected}
                   onChange={() =>
-                    handleToggleSelectAllVisible(visibleLogs.map((l) => l.id))
+                    handleToggleSelectAllVisible(sortedLogs.map((l) => l.id))
                   }
                   aria-label={dict.history.selectAll}
                   className="w-3.5 h-3.5 rounded border-[#1F2937] bg-carbon-900 accent-amber-500 cursor-pointer"
@@ -1214,7 +1370,7 @@ export function HistoryLogTab({
                 </button>
               )}
             </div>
-            {visibleLogs.map((log) => (
+            {sortedLogs.map((log) => (
               <HistoryLogCard
                 key={log.id}
                 log={log}
@@ -1229,20 +1385,26 @@ export function HistoryLogTab({
                 onCancelDelete={handleCancelDelete}
               />
             ))}
-            {sortedLogs.length > visibleLogs.length && (
-              <div className="pt-1 pb-2 flex justify-center">
+            <div className="pt-1 pb-2 flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-mono tabular-nums text-slate-400">
+                {fmt(dict.history.shownOfTotal, {
+                  shown: sortedLogs.length,
+                  total: totalDisplay,
+                })}
+              </span>
+              {hasMoreLogs && (
                 <button
                   type="button"
-                  onClick={() => setVisibleLimit((prev) => prev + PAGE_SIZE)}
-                  className="text-xs font-mono px-4 py-2 rounded-lg bg-[#121721] border border-[#1F2937] text-cyan-300 hover:border-cyan-500/50 hover:bg-cyan-500/10 transition-colors"
+                  disabled={loadingMore}
+                  onClick={() => void handleLoadMore()}
+                  className="text-xs font-mono px-4 py-2 rounded-lg bg-[#121721] border border-[#1F2937] text-cyan-300 hover:border-cyan-500/50 hover:bg-cyan-500/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
-                  {fmt(dict.history.showMoreLogs, {
-                    shown: visibleLogs.length,
-                    total: sortedLogs.length,
-                  })}
+                  {loadingMore
+                    ? dict.history.loadingMoreLogs
+                    : dict.history.loadMoreLogs}
                 </button>
-              </div>
-            )}
+              )}
+            </div>
           </>
         )}
       </section>

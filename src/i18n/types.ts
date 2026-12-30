@@ -305,10 +305,13 @@ export interface TranslationSchema {
     exportingCsv: string;
     filterSetCodeLabel: string;
     filterSetCodePlaceholder: string;
+    filterSetCodeAll: string;
     filterSessionLabel: string;
     filterSessionPlaceholder: string;
+    filterSessionAll: string;
     filterTrackLabel: string;
     filterTrackPlaceholder: string;
+    filterTrackAll: string;
     filterStartDateLabel: string;
     filterEndDateLabel: string;
     filterKeywordLabel: string;
@@ -320,6 +323,9 @@ export interface TranslationSchema {
     sortNewest: string;
     sortOldest: string;
     showMoreLogs: string;
+    shownOfTotal: string;
+    loadMoreLogs: string;
+    loadingMoreLogs: string;
     emptyFilteredTitle: string;
     emptyAllTitle: string;
     emptyFilteredDesc: string;

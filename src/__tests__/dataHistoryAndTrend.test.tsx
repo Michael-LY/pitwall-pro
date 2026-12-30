@@ -8,7 +8,9 @@ import {
   exportLogsCsv,
   getTyreSetsSummary,
   getTyreSetTrendReport,
+  listLogFilterOptions,
   queryMeasurementLogs,
+  queryMeasurementLogsPaged,
   saveMeasurementLog,
   seedDemoTrendLogs,
   updateMeasurementLog,
@@ -19,6 +21,7 @@ import { TrendAnalyticsTab } from "../components/TrendAnalyticsTab";
 import { I18nProvider } from "../i18n";
 import type {
   MeasurementLog,
+  PagedMeasurementLogs,
   TrendNode,
   TyrePreset,
   TyreSetSummary,
@@ -31,6 +34,8 @@ vi.mock("@tauri-apps/plugin-dialog", () => ({
 
 vi.mock("../api/tauri", () => ({
   queryMeasurementLogs: vi.fn(),
+  queryMeasurementLogsPaged: vi.fn(),
+  listLogFilterOptions: vi.fn(),
   getTyreSetsSummary: vi.fn(),
   deleteMeasurementLog: vi.fn(),
   deleteMeasurementLogsBatch: vi.fn(),
@@ -45,6 +50,8 @@ vi.mock("../api/tauri", () => ({
 
 const mockedSave = vi.mocked(save);
 const mockedQueryLogs = vi.mocked(queryMeasurementLogs);
+const mockedQueryPaged = vi.mocked(queryMeasurementLogsPaged);
+const mockedListOptions = vi.mocked(listLogFilterOptions);
 const mockedGetSets = vi.mocked(getTyreSetsSummary);
 const mockedDeleteLog = vi.mocked(deleteMeasurementLog);
 const mockedDeleteBatch = vi.mocked(deleteMeasurementLogsBatch);
@@ -55,6 +62,11 @@ const mockedUpdateLog = vi.mocked(updateMeasurementLog);
 const mockedExportCsv = vi.mocked(exportLogsCsv);
 const mockedGetTrend = vi.mocked(getTyreSetTrendReport);
 const mockedSeedDemo = vi.mocked(seedDemoTrendLogs);
+
+function mockLogs(rows: MeasurementLog[]) {
+  mockedQueryPaged.mockResolvedValue({ items: rows, total: rows.length });
+  mockedQueryLogs.mockResolvedValue(rows);
+}
 
 const TEST_PRESET: TyrePreset = {
   id: "pirelli_gt3_dhf",
@@ -152,6 +164,12 @@ describe("HistoryLogTab", () => {
   beforeEach(() => {
     vi.clearAllMocks();
     mockedGetSets.mockResolvedValue([makeSet()]);
+    mockedQueryPaged.mockResolvedValue({ items: [], total: 0 });
+    mockedListOptions.mockResolvedValue({
+      tracks: [],
+      sessions: [],
+      tyreSetCodes: [],
+    });
     mockedQueryLogs.mockResolvedValue([]);
     mockedDeleteLog.mockResolvedValue(undefined);
     mockedDeleteBatch.mockResolvedValue(0);
@@ -172,7 +190,20 @@ describe("HistoryLogTab", () => {
         sessionName: `S${idx + 1}`,
       })
     );
-    mockedQueryLogs.mockResolvedValue(manyLogs);
+    const serverOrder = [...manyLogs].sort((a, b) => b.id - a.id);
+    mockedQueryPaged.mockImplementation(async (filter) => {
+      const offset = filter.offset ?? 0;
+      const limit = filter.limit ?? 50;
+      return {
+        items: serverOrder.slice(offset, offset + limit),
+        total: serverOrder.length,
+      };
+    });
+    mockedListOptions.mockResolvedValue({
+      tracks: ["Suzuka"],
+      sessions: ["S1", "S2"],
+      tyreSetCodes: ["SET-01"],
+    });
 
     render(
       <I18nProvider locale="en-US">
@@ -191,9 +222,14 @@ describe("HistoryLogTab", () => {
       expect(screen.getByText(/#65 · 2026-12-10 10:00/)).toBeInTheDocument();
     });
 
-    // Only first 50 cards rendered initially
+    // First backend page (limit 50, offset 0) rendered
+    expect(mockedQueryPaged).toHaveBeenCalledTimes(1);
+    expect(mockedQueryPaged.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ limit: 50, offset: 0 })
+    );
     expect(screen.getAllByRole("article")).toHaveLength(50);
     expect(screen.queryByText(/#1 · 2026-12-10 10:00/)).not.toBeInTheDocument();
+    expect(screen.getByText("Showing 50 of 65")).toBeInTheDocument();
 
     // Associated labels exist
     expect(screen.getByLabelText("Tyre Set Code")).toBeInTheDocument();
@@ -203,13 +239,35 @@ describe("HistoryLogTab", () => {
     expect(screen.getByLabelText("End Date")).toBeInTheDocument();
     expect(screen.getByLabelText("Keyword (Compound / Notes)")).toBeInTheDocument();
 
-    // Sort oldest first -> #1 appears at top
+    // Sort oldest first -> re-queries from offset 0 and orders loaded page ascending
     fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "oldest" } });
-    expect(screen.getByText(/#1 · 2026-12-10 10:00/)).toBeInTheDocument();
+    await waitFor(() => {
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(2);
+    });
+    expect(mockedQueryPaged.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ limit: 50, offset: 0 })
+    );
+    await waitFor(() => {
+      expect(screen.getAllByRole("article")[0]).toHaveTextContent(
+        "#16 · 2026-12-10 10:00"
+      );
+    });
 
-    // Click Show more -> renders all 65
-    fireEvent.click(screen.getByRole("button", { name: /Show more \(50 of 65\)/i }));
-    expect(screen.getAllByRole("article")).toHaveLength(65);
+    // Load more -> requests next page incrementally and appends
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("article")).toHaveLength(65);
+    });
+    expect(mockedQueryPaged.mock.calls[2][0]).toEqual(
+      expect.objectContaining({ limit: 50, offset: 50 })
+    );
+    expect(screen.getAllByRole("article")[0]).toHaveTextContent(
+      "#1 · 2026-12-10 10:00"
+    );
+    expect(screen.getByText("Showing 65 of 65")).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Load more" })
+    ).not.toBeInTheDocument();
   });
 
   it("shows invalid date range warning and preserves exact null fields on backfill", async () => {
@@ -221,7 +279,7 @@ describe("HistoryLogTab", () => {
       rl: { coldBar: 1.35, hotTargetBar: 1.85, hotActualBar: null, tempI: null, tempM: null, tempO: null },
       rr: { coldBar: 1.36, hotTargetBar: 1.85, hotActualBar: null, tempI: null, tempM: null, tempO: null },
     });
-    mockedQueryLogs.mockResolvedValue([coldLog]);
+    mockLogs([coldLog]);
     const onBackfill = vi.fn();
 
     render(
@@ -260,7 +318,7 @@ describe("HistoryLogTab", () => {
       atmPressureBar: Number.NaN,
       fl: { coldBar: Number.NaN, hotTargetBar: 1.85, hotActualBar: Number.NaN, tempI: Number.NaN, tempM: 84, tempO: 80 },
     });
-    mockedQueryLogs.mockResolvedValue([corruptLog]);
+    mockLogs([corruptLog]);
 
     let resolveDelete!: () => void;
     mockedDeleteLog.mockImplementation(
@@ -308,6 +366,7 @@ describe("HistoryLogTab", () => {
   });
 
   it("shows error state with Retry on load failure and guards CSV export double-click", async () => {
+    mockedQueryPaged.mockRejectedValueOnce(new Error("sqlite locked"));
     mockedQueryLogs.mockRejectedValueOnce(new Error("sqlite locked"));
     const onNotify = vi.fn();
 
@@ -329,7 +388,7 @@ describe("HistoryLogTab", () => {
     expect(alert).toHaveTextContent("sqlite locked");
     expect(screen.queryByText("No telemetry logs recorded yet")).not.toBeInTheDocument();
 
-    mockedQueryLogs.mockResolvedValueOnce([makeLog()]);
+    mockedQueryPaged.mockResolvedValueOnce({ items: [makeLog()], total: 1 });
     fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     await waitFor(() => {
       expect(screen.getByText(/#1 · 2026-12-10 10:00/)).toBeInTheDocument();
@@ -360,15 +419,15 @@ describe("HistoryLogTab", () => {
   });
 
   it("ignores stale async query responses that resolve out of order", async () => {
-    let resolveFirst!: (rows: MeasurementLog[]) => void;
-    let resolveSecond!: (rows: MeasurementLog[]) => void;
+    let resolveFirst!: (page: PagedMeasurementLogs) => void;
+    let resolveSecond!: (page: PagedMeasurementLogs) => void;
 
-    mockedQueryLogs
+    mockedQueryPaged
       .mockImplementationOnce(
-        () => new Promise<MeasurementLog[]>((res) => { resolveFirst = res; })
+        () => new Promise<PagedMeasurementLogs>((res) => { resolveFirst = res; })
       )
       .mockImplementationOnce(
-        () => new Promise<MeasurementLog[]>((res) => { resolveSecond = res; })
+        () => new Promise<PagedMeasurementLogs>((res) => { resolveSecond = res; })
       );
 
     render(
@@ -386,7 +445,7 @@ describe("HistoryLogTab", () => {
 
     // Wait for first debounced query to fire
     await waitFor(() => {
-      expect(mockedQueryLogs).toHaveBeenCalledTimes(1);
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(1);
     });
 
     // Trigger a newer filter query
@@ -394,12 +453,15 @@ describe("HistoryLogTab", () => {
       target: { value: "fresh" },
     });
     await waitFor(() => {
-      expect(mockedQueryLogs).toHaveBeenCalledTimes(2);
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(2);
     });
 
     // Second resolves first with #2
     await act(async () => {
-      resolveSecond([makeLog({ id: 2, sessionName: "NEW_RESULT" })]);
+      resolveSecond({
+        items: [makeLog({ id: 2, sessionName: "NEW_RESULT" })],
+        total: 1,
+      });
     });
     await waitFor(() => {
       expect(screen.getByText("NEW_RESULT")).toBeInTheDocument();
@@ -407,13 +469,16 @@ describe("HistoryLogTab", () => {
 
     // First resolves later with stale #1 -> must be ignored
     await act(async () => {
-      resolveFirst([makeLog({ id: 1, sessionName: "STALE_RESULT" })]);
+      resolveFirst({
+        items: [makeLog({ id: 1, sessionName: "STALE_RESULT" })],
+        total: 1,
+      });
     });
     expect(screen.queryByText("STALE_RESULT")).not.toBeInTheDocument();
     expect(screen.getByText("NEW_RESULT")).toBeInTheDocument();
   });
 
-  it("passes the selected stage filter to queryMeasurementLogs", async () => {
+  it("passes the selected stage filter to queryMeasurementLogsPaged", async () => {
     render(
       <I18nProvider locale="en-US">
         <HistoryLogTab
@@ -428,25 +493,216 @@ describe("HistoryLogTab", () => {
     );
 
     await waitFor(() => {
-      expect(mockedQueryLogs).toHaveBeenCalledTimes(1);
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(1);
     });
-    expect(mockedQueryLogs.mock.calls[0][0].stage).toBeNull();
+    expect(mockedQueryPaged.mock.calls[0][0]).toEqual(
+      expect.objectContaining({ stage: null, limit: 50, offset: 0 })
+    );
 
     fireEvent.change(screen.getByLabelText("Stage"), {
       target: { value: "HOT_PIT_IN" },
     });
     await waitFor(() => {
-      expect(mockedQueryLogs).toHaveBeenCalledTimes(2);
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(2);
     });
-    expect(mockedQueryLogs.mock.calls[1][0].stage).toBe("HOT_PIT_IN");
+    expect(mockedQueryPaged.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ stage: "HOT_PIT_IN", limit: 50, offset: 0 })
+    );
 
     fireEvent.change(screen.getByLabelText("Stage"), {
       target: { value: "POST_BLEED" },
     });
     await waitFor(() => {
-      expect(mockedQueryLogs).toHaveBeenCalledTimes(3);
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(3);
     });
-    expect(mockedQueryLogs.mock.calls[2][0].stage).toBe("POST_BLEED");
+    expect(mockedQueryPaged.mock.calls[2][0]).toEqual(
+      expect.objectContaining({ stage: "POST_BLEED", limit: 50, offset: 0 })
+    );
+  });
+
+  it("drives filter dropdowns from listLogFilterOptions, resets offset on filter change, and exports all filtered logs", async () => {
+    mockedListOptions.mockResolvedValue({
+      tracks: ["Suzuka", "Spa"],
+      sessions: ["FP1", "Q1"],
+      tyreSetCodes: ["SET-01", "SET-02"],
+    });
+    const pageOne = Array.from({ length: 50 }, (_, idx) =>
+      makeLog({
+        id: 60 - idx,
+        trackName: "Suzuka",
+        sessionName: "FP1",
+        tyreSetCode: "SET-01",
+      })
+    );
+    const pageTwo = Array.from({ length: 10 }, (_, idx) =>
+      makeLog({
+        id: 10 - idx,
+        trackName: "Suzuka",
+        sessionName: "FP1",
+        tyreSetCode: "SET-01",
+      })
+    );
+    mockedQueryPaged.mockImplementation(async (filter) => {
+      const offset = filter.offset ?? 0;
+      return offset === 0
+        ? { items: pageOne, total: 60 }
+        : { items: pageTwo, total: 60 };
+    });
+    const onNotify = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("Showing 50 of 60")).toBeInTheDocument();
+    });
+
+    // Options come from the full database, not only the current page
+    const trackSelect = screen.getByLabelText("Circuit") as HTMLSelectElement;
+    expect(
+      within(trackSelect).getByRole("option", { name: "Spa" })
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText("Session")).getByRole("option", {
+        name: "Q1",
+      })
+    ).toBeInTheDocument();
+    expect(
+      within(screen.getByLabelText("Tyre Set Code")).getByRole("option", {
+        name: "SET-02",
+      })
+    ).toBeInTheDocument();
+
+    // Load second page, then change filters -> offset resets to 0
+    fireEvent.click(screen.getByRole("button", { name: "Load more" }));
+    await waitFor(() => {
+      expect(screen.getAllByRole("article")).toHaveLength(60);
+    });
+    expect(mockedQueryPaged.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ limit: 50, offset: 50 })
+    );
+
+    fireEvent.change(trackSelect, { target: { value: "Spa" } });
+    await waitFor(() => {
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(3);
+    });
+    expect(mockedQueryPaged.mock.calls[2][0]).toEqual(
+      expect.objectContaining({ trackName: "Spa", limit: 50, offset: 0 })
+    );
+
+    fireEvent.change(screen.getByLabelText("Session"), {
+      target: { value: "Q1" },
+    });
+    await waitFor(() => {
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(4);
+    });
+    expect(mockedQueryPaged.mock.calls[3][0]).toEqual(
+      expect.objectContaining({
+        trackName: "Spa",
+        sessionName: "Q1",
+        offset: 0,
+      })
+    );
+
+    fireEvent.change(screen.getByLabelText("Tyre Set Code"), {
+      target: { value: "SET-02" },
+    });
+    await waitFor(() => {
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(5);
+    });
+    expect(mockedQueryPaged.mock.calls[4][0]).toEqual(
+      expect.objectContaining({
+        trackName: "Spa",
+        sessionName: "Q1",
+        tyreSetCode: "SET-02",
+        offset: 0,
+      })
+    );
+
+    // CSV export still exports every log matching the current filter (no paging)
+    fireEvent.click(screen.getByRole("button", { name: /Export Excel CSV/i }));
+    await waitFor(() => {
+      expect(mockedExportCsv).toHaveBeenCalledTimes(1);
+    });
+    const [exportFilter, exportPath] = mockedExportCsv.mock.calls[0];
+    expect(exportPath).toBe("C:/tmp/export.csv");
+    expect(exportFilter).toEqual(
+      expect.objectContaining({
+        trackName: "Spa",
+        sessionName: "Q1",
+        tyreSetCode: "SET-02",
+        locale: "en-US",
+      })
+    );
+    expect(exportFilter.limit).toBeUndefined();
+    expect(exportFilter.offset).toBeUndefined();
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledWith(
+        "success",
+        expect.stringContaining("3")
+      );
+    });
+  });
+
+  it("handles malformed paged responses and falls back to legacy queryMeasurementLogs when paging is unavailable", async () => {
+    mockedQueryPaged.mockResolvedValueOnce({
+      items: null,
+      total: Number.NaN,
+    } as unknown as PagedMeasurementLogs);
+
+    const first = render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(1);
+    });
+    await waitFor(() => {
+      expect(screen.getByText("No telemetry logs recorded yet")).toBeInTheDocument();
+    });
+    first.unmount();
+
+    mockedQueryPaged.mockRejectedValueOnce(new Error("command not found"));
+    mockedQueryLogs.mockResolvedValueOnce([
+      makeLog({ id: 5, sessionName: "LEGACY" }),
+    ]);
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText("LEGACY")).toBeInTheDocument();
+    });
+    expect(screen.getByText("Showing 1 of 1")).toBeInTheDocument();
   });
 
   it("opens the edit modal prefilled from a log row and saves through updateMeasurementLog", async () => {
@@ -456,7 +712,7 @@ describe("HistoryLogTab", () => {
       sessionName: "FP2",
       notes: "initial note",
     });
-    mockedQueryLogs.mockResolvedValue([log]);
+    mockLogs([log]);
     mockedUpdateLog.mockResolvedValue({ ...log, notes: "edited note" });
 
     render(
@@ -515,7 +771,7 @@ describe("HistoryLogTab", () => {
   });
 
   it("supports multi-select batch delete with a second confirmation and refreshes", async () => {
-    mockedQueryLogs.mockResolvedValue([
+    mockLogs([
       makeLog({ id: 1, sessionName: "S1" }),
       makeLog({ id: 2, sessionName: "S2" }),
     ]);
