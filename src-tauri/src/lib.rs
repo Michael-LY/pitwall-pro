@@ -1,4 +1,5 @@
 pub mod analytics;
+pub mod common;
 pub mod db;
 pub mod physics;
 pub mod presets;
@@ -6,16 +7,23 @@ pub mod report;
 pub mod storage;
 
 use std::path::PathBuf;
-use std::sync::Mutex;
+use std::sync::{Arc, Mutex};
 
 use rusqlite::Connection;
 use tauri::Manager;
 
 pub struct AppState {
-    pub db: Mutex<Connection>,
+    pub db: Arc<Mutex<Connection>>,
     pub db_path: PathBuf,
     pub state_path: PathBuf,
+    pub state_lock: Mutex<()>,
 }
+
+/// Explicit cdylib export anchor. With an empty export list GNU ld on
+/// `windows-gnu` auto-exports every linked symbol (~95k for a Tauri app),
+/// which exceeds the 65535 export-ordinal limit on newer binutils.
+#[no_mangle]
+pub extern "C" fn pitwall_pro_export_anchor() {}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
@@ -27,10 +35,7 @@ pub fn run() {
                 .app_data_dir()
                 .map_err(|e| format!("无法获取应用数据目录: {e}"))?;
             std::fs::create_dir_all(&app_dir).map_err(|e| {
-                std::io::Error::other(format!(
-                    "无法创建应用数据目录 ({}): {e}",
-                    app_dir.display()
-                ))
+                std::io::Error::other(format!("无法创建应用数据目录 ({}): {e}", app_dir.display()))
             })?;
 
             let db_path = app_dir.join("pitwall_telemetry.db");
@@ -45,9 +50,10 @@ pub fn run() {
             db::init_db(&conn).map_err(std::io::Error::other)?;
 
             app.manage(AppState {
-                db: Mutex::new(conn),
+                db: Arc::new(Mutex::new(conn)),
                 db_path,
                 state_path,
+                state_lock: Mutex::new(()),
             });
             Ok(())
         })
@@ -60,13 +66,20 @@ pub fn run() {
             presets::list_tyre_presets,
             presets::upsert_custom_tyre_preset,
             presets::delete_custom_tyre_preset,
+            presets::export_custom_presets_json,
+            presets::import_custom_presets_json,
             storage::load_workbench_state,
             storage::save_workbench_state,
             storage::get_db_info,
             db::save_measurement_log,
+            db::update_measurement_log,
             db::query_measurement_logs,
             db::delete_measurement_log,
+            db::delete_measurement_logs_batch,
             db::get_tyre_sets_summary,
+            db::update_tyre_set,
+            db::delete_tyre_set,
+            db::backup_database,
             db::export_logs_csv,
             analytics::get_tyre_set_trend_report,
             analytics::seed_demo_trend_logs,

@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { save } from "@tauri-apps/plugin-dialog";
 import {
@@ -7,6 +7,7 @@ import {
   getTyreSetsSummary,
   previewEventReport,
   saveMeasurementLog,
+  updateMeasurementLog,
   upsertCustomTyrePreset,
 } from "../api/tauri";
 import { PresetManagerModal } from "../components/PresetManagerModal";
@@ -28,6 +29,7 @@ vi.mock("../api/tauri", () => ({
   upsertCustomTyrePreset: vi.fn(),
   deleteCustomTyrePreset: vi.fn(),
   saveMeasurementLog: vi.fn(),
+  updateMeasurementLog: vi.fn(),
   previewEventReport: vi.fn(),
   exportEventReportHtml: vi.fn(),
   getTyreSetsSummary: vi.fn(),
@@ -37,6 +39,7 @@ const mockedSave = vi.mocked(save);
 const mockedUpsertPreset = vi.mocked(upsertCustomTyrePreset);
 const mockedDeletePreset = vi.mocked(deleteCustomTyrePreset);
 const mockedSaveLog = vi.mocked(saveMeasurementLog);
+const mockedUpdateLog = vi.mocked(updateMeasurementLog);
 const mockedPreviewReport = vi.mocked(previewEventReport);
 const mockedExportReportHtml = vi.mocked(exportEventReportHtml);
 const mockedGetSets = vi.mocked(getTyreSetsSummary);
@@ -409,6 +412,94 @@ describe("RecordLogModal", () => {
       expect.stringContaining("FL has invalid pressure or temp values")
     );
     expect(mockedSaveLog).not.toHaveBeenCalled();
+  });
+
+  it("prefills the form from editingLog and saves through updateMeasurementLog", async () => {
+    const editingLog: MeasurementLog = {
+      id: 55,
+      logDate: "2026-11-20",
+      logTime: "09:15",
+      trackName: "Spa",
+      sessionName: "Qualifying",
+      stage: "POST_BLEED",
+      tyreSetCode: "SET-07",
+      tyreCompound: "Pirelli P Zero DHF",
+      ambientTempC: 18.5,
+      trackTempC: 28.4,
+      atmPressureBar: 1.02,
+      fl: { coldBar: 1.4, hotTargetBar: 1.85, hotActualBar: 1.87, tempI: 91, tempM: 87, tempO: 83 },
+      fr: { coldBar: 1.41, hotTargetBar: 1.85, hotActualBar: 1.86, tempI: 90, tempM: 86, tempO: 82 },
+      rl: { coldBar: 1.38, hotTargetBar: 1.85, hotActualBar: 1.84, tempI: 89, tempM: 85, tempO: 81 },
+      rr: { coldBar: 1.39, hotTargetBar: 1.85, hotActualBar: 1.83, tempI: 88, tempM: 84, tempO: 80 },
+      notes: "old notes",
+    };
+    mockedUpdateLog.mockResolvedValue({ ...editingLog, notes: "new notes" });
+    const onSaved = vi.fn();
+    const onClose = vi.fn();
+
+    render(
+      <I18nProvider locale="en-US">
+        <RecordLogModal
+          isOpen
+          editingLog={editingLog}
+          workbench={makeWorkbench()}
+          activePreset={BUILTIN_PRESET}
+          onClose={onClose}
+          onSaved={onSaved}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    const dialog = screen.getByRole("dialog");
+    expect(within(dialog).getByText("Edit Telemetry Log")).toBeInTheDocument();
+    expect(
+      (within(dialog).getByLabelText("Engineer Notes / Driver Feedback") as HTMLTextAreaElement).value
+    ).toBe("old notes");
+    expect((within(dialog).getByLabelText("Circuit") as HTMLInputElement).value).toBe("Spa");
+    expect((within(dialog).getByLabelText("Session") as HTMLInputElement).value).toBe("Qualifying");
+    expect((within(dialog).getByLabelText("Tyre Set Code") as HTMLInputElement).value).toBe("SET-07");
+    expect((within(dialog).getByLabelText("Date") as HTMLInputElement).value).toBe("2026-11-20");
+    expect((within(dialog).getByLabelText("Time") as HTMLInputElement).value).toBe("09:15");
+    expect(
+      (within(dialog).getByLabelText("P_atm (bar)") as HTMLInputElement).value
+    ).toBe("1.02");
+    const coldInputs = within(dialog).getAllByLabelText("Cold (bar)");
+    expect((coldInputs[0] as HTMLInputElement).value).toBe("1.40");
+    expect(within(dialog).getByRole("button", { name: /POST_BLEED/ })).toHaveAttribute(
+      "aria-pressed",
+      "true"
+    );
+
+    fireEvent.change(
+      within(dialog).getByLabelText("Engineer Notes / Driver Feedback"),
+      { target: { value: "new notes" } }
+    );
+    fireEvent.click(within(dialog).getByRole("button", { name: "Update Telemetry Log" }));
+
+    await waitFor(() => {
+      expect(mockedUpdateLog).toHaveBeenCalledTimes(1);
+    });
+    expect(mockedUpdateLog).toHaveBeenCalledWith(
+      55,
+      expect.objectContaining({
+        logDate: "2026-11-20",
+        logTime: "09:15",
+        trackName: "Spa",
+        sessionName: "Qualifying",
+        stage: "POST_BLEED",
+        tyreSetCode: "SET-07",
+        tyreCompound: "Pirelli P Zero DHF",
+        ambientTempC: 18.5,
+        trackTempC: 28.4,
+        atmPressureBar: 1.02,
+        notes: "new notes",
+        fl: editingLog.fl,
+      })
+    );
+    expect(mockedSaveLog).not.toHaveBeenCalled();
+    expect(onSaved).toHaveBeenCalledTimes(1);
+    expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
 

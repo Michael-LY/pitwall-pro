@@ -5,6 +5,7 @@ import type {
   FourWheelValues,
   IdealGasInput,
   IdealGasOutput,
+  LocaleCode,
   LogQueryFilter,
   MeasurementLog,
   NewMeasurementLog,
@@ -73,6 +74,16 @@ export function deleteCustomTyrePreset(id: string): Promise<TyrePreset[]> {
   return invoke<TyrePreset[]>("delete_custom_tyre_preset", { id });
 }
 
+export function exportCustomPresetsJson(filePath: string): Promise<number> {
+  return invoke<number>("export_custom_presets_json", { filePath });
+}
+
+export function importCustomPresetsJson(
+  filePath: string
+): Promise<TyrePreset[]> {
+  return invoke<TyrePreset[]>("import_custom_presets_json", { filePath });
+}
+
 export function loadWorkbenchState(): Promise<WorkbenchState> {
   return invoke<WorkbenchState>("load_workbench_state");
 }
@@ -93,12 +104,45 @@ export function queryMeasurementLogs(
   return invoke<MeasurementLog[]>("query_measurement_logs", { filter });
 }
 
+export function updateMeasurementLog(
+  id: number,
+  log: NewMeasurementLog
+): Promise<MeasurementLog> {
+  return invoke<MeasurementLog>("update_measurement_log", { id, log });
+}
+
 export function deleteMeasurementLog(id: number): Promise<void> {
   return invoke<void>("delete_measurement_log", { id });
 }
 
+export function deleteMeasurementLogsBatch(ids: number[]): Promise<number> {
+  return invoke<number>("delete_measurement_logs_batch", { ids });
+}
+
 export function getTyreSetsSummary(): Promise<TyreSetSummary[]> {
   return invoke<TyreSetSummary[]>("get_tyre_sets_summary");
+}
+
+export function updateTyreSet(
+  id: number,
+  setCode: string,
+  compound: string,
+  notes: string
+): Promise<TyreSetSummary> {
+  return invoke<TyreSetSummary>("update_tyre_set", {
+    id,
+    setCode,
+    compound,
+    notes,
+  });
+}
+
+export function deleteTyreSet(id: number, force: boolean): Promise<void> {
+  return invoke<void>("delete_tyre_set", { id, force });
+}
+
+export function backupDatabase(filePath: string): Promise<void> {
+  return invoke<void>("backup_database", { filePath });
 }
 
 export function exportLogsCsv(
@@ -118,8 +162,14 @@ export function getTyreSetTrendReport(
   });
 }
 
-export function seedDemoTrendLogs(tyreSetCode: string): Promise<number> {
-  return invoke<number>("seed_demo_trend_logs", { tyreSetCode });
+export function seedDemoTrendLogs(
+  tyreSetCode: string,
+  locale?: LocaleCode | null
+): Promise<number> {
+  return invoke<number>(
+    "seed_demo_trend_logs",
+    locale != null ? { tyreSetCode, locale } : { tyreSetCode }
+  );
 }
 
 export function previewEventReport(

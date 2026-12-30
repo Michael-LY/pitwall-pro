@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { ClipboardCheck, X } from "lucide-react";
-import { saveMeasurementLog } from "../api/tauri";
+import { saveMeasurementLog, updateMeasurementLog } from "../api/tauri";
 import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
@@ -17,8 +17,9 @@ import { TirePressureInput } from "./TirePressureInput";
 export interface RecordLogModalProps {
   isOpen: boolean;
   initialStage?: MeasurementStage;
-  workbench: WorkbenchState;
-  activePreset: TyrePreset;
+  editingLog?: MeasurementLog | null;
+  workbench?: WorkbenchState;
+  activePreset?: TyrePreset;
   onClose: () => void;
   onSaved: (saved: MeasurementLog) => void;
   onNotify: (type: "success" | "error" | "info", message: string) => void;
@@ -76,6 +77,29 @@ function buildWheelsFromWorkbench(
   };
 }
 
+function emptyWheels(): FourWheelValues<WheelMeasurement> {
+  const make = (): WheelMeasurement => ({
+    coldBar: 0,
+    hotTargetBar: 0,
+    hotActualBar: null,
+    tempI: null,
+    tempM: null,
+    tempO: null,
+  });
+  return { fl: make(), fr: make(), rl: make(), rr: make() };
+}
+
+function cloneWheels(
+  w: FourWheelValues<WheelMeasurement>
+): FourWheelValues<WheelMeasurement> {
+  return {
+    fl: { ...w.fl },
+    fr: { ...w.fr },
+    rl: { ...w.rl },
+    rr: { ...w.rr },
+  };
+}
+
 function parseNumericInput(raw: string): number {
   if (raw.trim() === "") return Number.NaN;
   return Number(raw);
@@ -96,6 +120,7 @@ function isValidTemp(val: number): boolean {
 export function RecordLogModal({
   isOpen,
   initialStage,
+  editingLog,
   workbench,
   activePreset,
   onClose,
@@ -105,8 +130,9 @@ export function RecordLogModal({
   const { dict, fmt, presetName } = useI18n();
   const baseId = useId();
   const titleId = `${baseId}-title`;
-  const wasOpenRef = useRef(false);
+  const initKeyRef = useRef<string | null>(null);
   const savingRef = useRef(false);
+  const isEditMode = editingLog != null;
 
   const [logDate, setLogDate] = useState<string>("");
   const [logTime, setLogTime] = useState<string>("");
@@ -120,32 +146,53 @@ export function RecordLogModal({
   const [atmPressureBar, setAtmPressureBar] = useState<number>(1.013);
   const [notes, setNotes] = useState<string>("");
   const [wheels, setWheels] = useState<FourWheelValues<WheelMeasurement>>(() =>
-    buildWheelsFromWorkbench(workbench, initialStage ?? "COLD_SET")
+    workbench
+      ? buildWheelsFromWorkbench(workbench, initialStage ?? "COLD_SET")
+      : emptyWheels()
   );
   const [saving, setSaving] = useState<boolean>(false);
 
   useEffect(() => {
     if (!isOpen) {
-      wasOpenRef.current = false;
+      initKeyRef.current = null;
       return;
     }
-    if (!wasOpenRef.current) {
-      wasOpenRef.current = true;
-      const initStage: MeasurementStage = initialStage ?? "COLD_SET";
-      setLogDate(getLocalDateStr());
-      setLogTime(getLocalTimeStr());
-      setStage(initStage);
-      setSessionName("FP1");
+    const initKey = editingLog ? `edit:${editingLog.id}` : "create";
+    if (initKeyRef.current === initKey) return;
+    initKeyRef.current = initKey;
+
+    if (editingLog) {
+      setLogDate(editingLog.logDate);
+      setLogTime(editingLog.logTime);
+      setStage(editingLog.stage);
+      setSessionName(editingLog.sessionName);
+      setTrackName(editingLog.trackName);
+      setTyreSetCode(editingLog.tyreSetCode);
+      setTyreCompound(editingLog.tyreCompound);
+      setAmbientTempC(editingLog.ambientTempC);
+      setTrackTempC(editingLog.trackTempC);
+      setAtmPressureBar(editingLog.atmPressureBar);
+      setNotes(editingLog.notes);
+      setWheels(cloneWheels(editingLog));
+      return;
+    }
+
+    const initStage: MeasurementStage = initialStage ?? "COLD_SET";
+    setLogDate(getLocalDateStr());
+    setLogTime(getLocalTimeStr());
+    setStage(initStage);
+    setSessionName("FP1");
+    setNotes("");
+    if (workbench) {
       setTrackName(workbench.trackName || "");
       setTyreSetCode(workbench.tyreSetCode || "SET-01");
-      setTyreCompound(presetName(activePreset));
+      setTyreCompound(activePreset ? presetName(activePreset) : "");
       setAmbientTempC(Number(workbench.ambientTempC.toFixed(1)));
       setTrackTempC(Number(workbench.trackTempC.toFixed(1)));
       setAtmPressureBar(Number(workbench.atmPressureBar.toFixed(3)));
-      setNotes("");
       setWheels(buildWheelsFromWorkbench(workbench, initStage));
     }
-  }, [isOpen, initialStage, workbench, activePreset, presetName]);
+  }, [isOpen, editingLog, initialStage, workbench, activePreset, presetName]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -171,14 +218,24 @@ export function RecordLogModal({
       }));
     } else {
       setWheels((prev) => {
-        const fillFromWb = (w: WheelId): WheelMeasurement => ({
-          ...prev[w],
-          hotActualBar:
-            prev[w].hotActualBar ?? Number(workbench.wheels[w].hotActualBar.toFixed(2)),
-          tempI: prev[w].tempI ?? Number(workbench.wheels[w].tempI.toFixed(1)),
-          tempM: prev[w].tempM ?? Number(workbench.wheels[w].tempM.toFixed(1)),
-          tempO: prev[w].tempO ?? Number(workbench.wheels[w].tempO.toFixed(1)),
-        });
+        const fillFromWb = (w: WheelId): WheelMeasurement => {
+          const wbWheel = workbench?.wheels[w];
+          return {
+            ...prev[w],
+            hotActualBar:
+              prev[w].hotActualBar ??
+              (wbWheel ? Number(wbWheel.hotActualBar.toFixed(2)) : null),
+            tempI:
+              prev[w].tempI ??
+              (wbWheel ? Number(wbWheel.tempI.toFixed(1)) : null),
+            tempM:
+              prev[w].tempM ??
+              (wbWheel ? Number(wbWheel.tempM.toFixed(1)) : null),
+            tempO:
+              prev[w].tempO ??
+              (wbWheel ? Number(wbWheel.tempO.toFixed(1)) : null),
+          };
+        };
         return {
           fl: fillFromWb("fl"),
           fr: fillFromWb("fr"),
@@ -286,7 +343,9 @@ export function RecordLogModal({
       sessionName: sessionName.trim(),
       stage,
       tyreSetCode: tyreSetCode.trim(),
-      tyreCompound: tyreCompound.trim() || presetName(activePreset),
+      tyreCompound:
+        tyreCompound.trim() ||
+        (activePreset ? presetName(activePreset) : editingLog?.tyreCompound ?? ""),
       ambientTempC,
       trackTempC,
       atmPressureBar,
@@ -300,14 +359,19 @@ export function RecordLogModal({
     savingRef.current = true;
     setSaving(true);
     try {
-      const saved = await saveMeasurementLog(payload);
+      const saved = editingLog
+        ? await updateMeasurementLog(editingLog.id, payload)
+        : await saveMeasurementLog(payload);
       onNotify(
         "success",
-        fmt(dict.toasts.savedRecord, {
-          id: saved.id,
-          session: saved.sessionName,
-          stage: saved.stage,
-        })
+        fmt(
+          editingLog ? dict.recordModal.updatedToast : dict.toasts.savedRecord,
+          {
+            id: saved.id,
+            session: saved.sessionName,
+            stage: saved.stage,
+          }
+        )
       );
       onSaved(saved);
       onClose();
@@ -343,7 +407,7 @@ export function RecordLogModal({
             <ClipboardCheck className="w-5 h-5 text-amber-400" />
             <div>
               <h2 id={titleId} className="text-sm font-semibold text-slate-100">
-                {dict.recordModal.title}
+                {isEditMode ? dict.recordModal.editTitle : dict.recordModal.title}
               </h2>
               <p className="text-[11px] text-slate-400">
                 {dict.recordModal.subtitle}
@@ -780,7 +844,11 @@ export function RecordLogModal({
               disabled={saving}
               className="px-5 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
             >
-              {saving ? dict.recordModal.savingBtn : dict.recordModal.saveBtn}
+              {saving
+                ? dict.recordModal.savingBtn
+                : isEditMode
+                  ? dict.recordModal.updateBtn
+                  : dict.recordModal.saveBtn}
             </button>
           </div>
         </form>

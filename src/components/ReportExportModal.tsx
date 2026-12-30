@@ -564,6 +564,9 @@ export function ReportExportModal({
                     {formatFixed(preview.summary.overallHitRatePct, 1)} %
                   </span>
                 </div>
+                <div className="text-[10px] text-slate-500 leading-snug">
+                  {dict.reportModal.summaryHitRateHint}
+                </div>
                 <div className="flex justify-between">
                   <span className="text-slate-400">
                     {dict.reportModal.summaryAvgDeltaP}

@@ -123,6 +123,20 @@ export interface TranslationSchema {
     copied: string;
     copySetupSheetTitle: string;
     languageSelectTitle: string;
+    dataMaintenance: string;
+    dataMaintenanceTitle: string;
+    dbInfoHeading: string;
+    dbPathLabel: string;
+    statePathLabel: string;
+    dbInfoLoading: string;
+    dbInfoUnavailable: string;
+    dbInfoFailed: string;
+    backupDbBtn: string;
+    backingUpBtn: string;
+    backupDialogTitle: string;
+    backupSuccess: string;
+    backupFailed: string;
+    backupUnavailable: string;
     minimizeAria: string;
     maximizeAria: string;
     closeAria: string;
@@ -303,6 +317,37 @@ export interface TranslationSchema {
     colHotActual: string;
     omiLabel: string;
     noteBadge: string;
+    editBtn: string;
+    editTitle: string;
+    filterStageLabel: string;
+    filterStageAll: string;
+    selectLogAria: string;
+    selectAll: string;
+    selectedCount: string;
+    batchDeleteBtn: string;
+    batchDeleteWarning: string;
+    batchConfirmBtn: string;
+    batchDeleting: string;
+    batchDeletedToast: string;
+    batchDeleteFailed: string;
+    editSetBtn: string;
+    editSetAria: string;
+    deleteSetBtn: string;
+    deleteSetAria: string;
+    editSetTitle: string;
+    editSetCodeLabel: string;
+    editSetCompoundLabel: string;
+    editSetNotesLabel: string;
+    editSetSaveBtn: string;
+    editSetSavingBtn: string;
+    deleteSetTitle: string;
+    deleteSetCascadeWarning: string;
+    deleteSetConfirmBtn: string;
+    setDeleting: string;
+    setUpdatedToast: string;
+    setUpdateFailed: string;
+    setDeletedToast: string;
+    setDeleteFailed: string;
   };
   trend: {
     tyreSetLabel: string;
@@ -328,6 +373,10 @@ export interface TranslationSchema {
     kpiSlope: string;
     slopePer10C: string;
     slopeRaw: string;
+    rSquared: string;
+    trackTempSlopeLabel: string;
+    hitRateWindowPreset: string;
+    hitRateWindowFallback: string;
     insufficientTempDiff: string;
     insufficientTempDiffHint: string;
     loadErrorTitle: string;
@@ -362,6 +411,7 @@ export interface TranslationSchema {
   };
   recordModal: {
     title: string;
+    editTitle: string;
     subtitle: string;
     stageLabel: string;
     sessionLabel: string;
@@ -389,6 +439,8 @@ export interface TranslationSchema {
     notesPlaceholder: string;
     cancelBtn: string;
     saveBtn: string;
+    updateBtn: string;
+    updatedToast: string;
     savingBtn: string;
   };
   presetModal: {
@@ -427,6 +479,18 @@ export interface TranslationSchema {
     closeBtn: string;
     saveBtn: string;
     savingBtn: string;
+    exportJsonBtn: string;
+    importJsonBtn: string;
+    exportingBtn: string;
+    importingBtn: string;
+    exportDialogTitle: string;
+    importDialogTitle: string;
+    exportSuccess: string;
+    exportFailed: string;
+    importSuccess: string;
+    importFailed: string;
+    exportUnavailable: string;
+    importUnavailable: string;
   };
   reportModal: {
     title: string;
@@ -451,6 +515,7 @@ export interface TranslationSchema {
     summarySessionsHc: string;
     summarySessionsValue: string;
     summaryHitRate: string;
+    summaryHitRateHint: string;
     summaryAvgDeltaP: string;
     summaryAvgTemps: string;
     previewErrorTitle: string;

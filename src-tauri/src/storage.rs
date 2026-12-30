@@ -7,16 +7,12 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use tauri::State;
 
+use crate::common::{MAX_ATM_BAR, MAX_TEMP_C, MAX_TYRE_PRESSURE_BAR, MIN_ATM_BAR, MIN_TEMP_C};
 use crate::physics::{CalcDirection, FourWheelValues, WheelId};
 use crate::AppState;
 
 static TMP_FILE_COUNTER: AtomicU64 = AtomicU64::new(0);
 const MAX_CORRUPT_BACKUP_BYTES: usize = 10 * 1024 * 1024;
-const MIN_TEMP_C: f64 = -273.15;
-const MAX_TEMP_C: f64 = 500.0;
-const MIN_ATM_BAR: f64 = 0.1;
-const MAX_ATM_BAR: f64 = 3.0;
-const MAX_TYRE_PRESSURE_BAR: f64 = 20.0;
 const MAX_K_FACTOR: f64 = 1.0;
 
 pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String> {
@@ -67,9 +63,7 @@ pub(crate) fn atomic_write_bytes(path: &Path, bytes: &[u8]) -> Result<(), String
         return Err("无法创建唯一的临时文件".to_string());
     };
 
-    let write_res = file
-        .write_all(bytes)
-        .and_then(|()| file.sync_all());
+    let write_res = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
 
     if let Err(e) = write_res {
@@ -279,9 +273,7 @@ pub fn validate_workbench_state(state: &WorkbenchState) -> Result<(), String> {
     if !state.temp_comp_k_factor.is_finite()
         || !(0.0..=MAX_K_FACTOR).contains(&state.temp_comp_k_factor)
     {
-        return Err(format!(
-            "温度补偿系数 K 必须在 0 ~ {MAX_K_FACTOR} 之间"
-        ));
+        return Err(format!("温度补偿系数 K 必须在 0 ~ {MAX_K_FACTOR} 之间"));
     }
     validate_wheel_state("FL", &state.wheels.fl)?;
     validate_wheel_state("FR", &state.wheels.fr)?;
@@ -357,10 +349,26 @@ fn sanitize_loaded_state(state: &mut WorkbenchState) {
     {
         state.temp_comp_k_factor = def.temp_comp_k_factor;
     }
-    sanitize_wheel_state(&mut state.wheels.fl, state.hot_temp_c, state.temp_comp_k_factor);
-    sanitize_wheel_state(&mut state.wheels.fr, state.hot_temp_c, state.temp_comp_k_factor);
-    sanitize_wheel_state(&mut state.wheels.rl, state.hot_temp_c, state.temp_comp_k_factor);
-    sanitize_wheel_state(&mut state.wheels.rr, state.hot_temp_c, state.temp_comp_k_factor);
+    sanitize_wheel_state(
+        &mut state.wheels.fl,
+        state.hot_temp_c,
+        state.temp_comp_k_factor,
+    );
+    sanitize_wheel_state(
+        &mut state.wheels.fr,
+        state.hot_temp_c,
+        state.temp_comp_k_factor,
+    );
+    sanitize_wheel_state(
+        &mut state.wheels.rl,
+        state.hot_temp_c,
+        state.temp_comp_k_factor,
+    );
+    sanitize_wheel_state(
+        &mut state.wheels.rr,
+        state.hot_temp_c,
+        state.temp_comp_k_factor,
+    );
 }
 
 fn strip_null_object_keys(map: &mut serde_json::Map<String, serde_json::Value>) {
@@ -473,6 +481,10 @@ pub fn save_workbench_state(
     app_state: State<'_, AppState>,
     state: WorkbenchState,
 ) -> Result<(), String> {
+    let _guard = app_state
+        .state_lock
+        .lock()
+        .map_err(|e| format!("获取状态文件锁失败: {e}"))?;
     save_state_to_path(&app_state.state_path, &state)
 }
 
@@ -523,8 +535,10 @@ mod tests {
 
     #[test]
     fn test_legacy_state_defaults_locale_and_roundtrips_all_locales() {
-        let temp_dir = std::env::temp_dir()
-            .join(format!("pitwall_storage_locale_test_{}", std::process::id()));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "pitwall_storage_locale_test_{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).expect("create temp dir");
         let state_file = temp_dir.join("workbench_state.json");
@@ -559,8 +573,10 @@ mod tests {
 
     #[test]
     fn test_legacy_v020_migrates_top_level_hot_temp_and_k_factor_to_all_wheels() {
-        let temp_dir = std::env::temp_dir()
-            .join(format!("pitwall_storage_v020_migration_{}", std::process::id()));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "pitwall_storage_v020_migration_{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&temp_dir);
         fs::create_dir_all(&temp_dir).expect("create temp dir");
         let state_file = temp_dir.join("workbench_state.json");
@@ -606,8 +622,10 @@ mod tests {
 
     #[test]
     fn test_asymmetric_per_wheel_hot_temp_and_k_factor_roundtrip() {
-        let temp_dir = std::env::temp_dir()
-            .join(format!("pitwall_storage_per_wheel_roundtrip_{}", std::process::id()));
+        let temp_dir = std::env::temp_dir().join(format!(
+            "pitwall_storage_per_wheel_roundtrip_{}",
+            std::process::id()
+        ));
         let _ = fs::remove_dir_all(&temp_dir);
         let state_file = temp_dir.join("workbench_state.json");
 
@@ -657,11 +675,7 @@ mod tests {
     impl TempDirGuard {
         fn new(prefix: &str) -> Self {
             let seq = TMP_FILE_COUNTER.fetch_add(1, Ordering::Relaxed);
-            let dir = std::env::temp_dir().join(format!(
-                "{prefix}_{}_{}",
-                std::process::id(),
-                seq
-            ));
+            let dir = std::env::temp_dir().join(format!("{prefix}_{}_{}", std::process::id(), seq));
             let _ = fs::remove_dir_all(&dir);
             fs::create_dir_all(&dir).expect("create isolated temp dir");
             Self(dir)

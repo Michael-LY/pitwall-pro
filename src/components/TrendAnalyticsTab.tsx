@@ -94,6 +94,18 @@ function formatSigned(val: number | null | undefined, digits: number): string {
   return `${sign}${val.toFixed(digits)}`;
 }
 
+// Mirrors backend `match_preset`: exact case-insensitive, then substring either way.
+function matchesPresetCompound(
+  compound: string | null | undefined,
+  presetName: string
+): boolean {
+  const trimmed = (compound ?? "").trim();
+  const name = presetName.trim();
+  if (!trimmed || !name) return false;
+  if (trimmed.toLowerCase() === name.toLowerCase()) return true;
+  return trimmed.includes(name) || name.includes(trimmed);
+}
+
 function buildChartRow(
   node: TrendNode,
   wheelView: WheelViewMode,
@@ -143,7 +155,7 @@ export function TrendAnalyticsTab({
   onDataChanged,
   onNotify,
 }: TrendAnalyticsTabProps) {
-  const { dict, fmt, presetName } = useI18n();
+  const { dict, fmt, presetName, locale } = useI18n();
   const baseId = useId();
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
@@ -241,7 +253,7 @@ export function TrendAnalyticsTab({
     const targetSet = (selectedSetCode || activeSetCode || "SET-01").trim();
     setSeeding(true);
     try {
-      const inserted = await seedDemoTrendLogs(targetSet);
+      const inserted = await seedDemoTrendLogs(targetSet, locale);
       if (!mountedRef.current) return;
       onNotify(
         "success",
@@ -379,6 +391,26 @@ export function TrendAnalyticsTab({
     report?.slopePer10CBar !== null &&
     report?.slopePer10CBar !== undefined &&
     Number.isFinite(report.slopePer10CBar);
+
+  const rSquaredVal = report?.rSquared;
+  const rSquaredText = fmt(dict.trend.rSquared, {
+    val:
+      typeof rSquaredVal === "number" && Number.isFinite(rSquaredVal)
+        ? rSquaredVal.toFixed(2)
+        : "—",
+  });
+  const trackSlopeVal = report?.trackTempSlopeBarPerC;
+  const trackTempSlopeText =
+    typeof trackSlopeVal === "number" && Number.isFinite(trackSlopeVal)
+      ? fmt(dict.trend.slopePer10C, {
+          sign: trackSlopeVal >= 0 ? "+" : "",
+          val: (trackSlopeVal * 10).toFixed(2),
+        })
+      : "—";
+  const hitRateUsesPreset = matchesPresetCompound(
+    report?.tyreCompound,
+    activePreset.name
+  );
 
   return (
     <div className="flex flex-col gap-4 h-full overflow-y-auto pr-1">
@@ -547,10 +579,12 @@ export function TrendAnalyticsTab({
             <span className="text-xs font-normal text-slate-400 ml-1">%</span>
           </div>
           <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
-            {fmt(dict.trend.refWindow, {
-              min: activePreset.hotMinBar.toFixed(2),
-              max: activePreset.hotMaxBar.toFixed(2),
-            })}
+            {hitRateUsesPreset
+              ? fmt(dict.trend.hitRateWindowPreset, {
+                  min: activePreset.hotMinBar.toFixed(2),
+                  max: activePreset.hotMaxBar.toFixed(2),
+                })
+              : dict.trend.hitRateWindowFallback}
           </div>
         </div>
 
@@ -588,6 +622,12 @@ export function TrendAnalyticsTab({
               </div>
             </>
           )}
+          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
+            {rSquaredText}
+          </div>
+          <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
+            {`${dict.trend.trackTempSlopeLabel}: ${trackTempSlopeText}`}
+          </div>
         </div>
       </section>
 
