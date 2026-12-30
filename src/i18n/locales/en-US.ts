@@ -164,6 +164,9 @@ export const enUS: TranslationSchema = {
     syncHotTempAll: "Sync Hot Temp All",
     mirrorAxle: "Mirror Axle",
     importToTrial: "Send to Trial Correction",
+    warmerModesLabel: "Cold Temp Quick Modes",
+    warmerModeAmbient: "Ambient",
+    warmerModeBlanket: "Blanket {temp}°C",
   },
   trial: {
     title: "Trial Run Pit-In Correction",
@@ -676,5 +679,17 @@ export const enUS: TranslationSchema = {
       "Cold Gas Ref: {coldTemp} °C | Est. Hot Gas Temp: {hotTemp} °C",
     wheelLine:
       "{code} | Cold: {cold} bar | Target Hot: {hotTarget} bar | Pred Hot: {hotPredicted} bar | Actual Hot: {hotActual} bar | Hot Temp: {hotTemp} °C | k={kFactor} | O/M/I: {tempO}/{tempM}/{tempI} °C",
+  },
+  shortcuts: {
+    title: "Keyboard Shortcuts",
+    subtitle: "Pitwall Pro global engineering shortcuts",
+    groupTabs: "Engineering Tabs",
+    groupActions: "Quick Actions",
+    openRecordModal: "Open telemetry log modal",
+    copySetupSheet: "Copy current setup sheet",
+    openReportModal: "Open A4 event report export",
+    helpToggle: "Open / close shortcut help",
+    footerHint:
+      "Shortcuts are paused while typing in inputs or when a modal is open (except help: F1 / Shift+?); use ⌘ instead of Ctrl on macOS",
   },
 };

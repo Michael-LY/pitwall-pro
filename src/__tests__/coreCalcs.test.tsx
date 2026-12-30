@@ -316,6 +316,145 @@ describe("IdealGasTab core interactions & edge cases", () => {
   });
 });
 
+describe("IdealGasTab tyre warmer quick mode chips", () => {
+  beforeEach(() => {
+    mockedInvoke.mockReset();
+    setupDefaultMocks();
+    setTauriFlag(false);
+  });
+
+  afterEach(() => {
+    setTauriFlag(false);
+  });
+
+  function renderWarmerHarness(initial: WorkbenchState) {
+    function Harness() {
+      const [wb, setWb] = useState(initial);
+      return (
+        <I18nProvider locale="zh-CN">
+          <IdealGasTab
+            workbench={wb}
+            activePreset={GT3_PRESET}
+            onUpdateWorkbench={setWb}
+            onImportToTrial={vi.fn()}
+            onNotify={vi.fn()}
+          />
+          <button
+            type="button"
+            onClick={() =>
+              setWb((prev) => ({
+                ...prev,
+                ambientTempC: prev.ambientTempC + 5,
+              }))
+            }
+          >
+            bump-ambient
+          </button>
+        </I18nProvider>
+      );
+    }
+    return render(<Harness />);
+  }
+
+  it("sets coldTempC, recalculates all 4 wheels, and highlights the active chip", async () => {
+    renderWarmerHarness(makeState({ coldTempC: 25, ambientTempC: 20 }));
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith(
+        "calc_four_wheel_ideal_gas",
+        expect.anything()
+      );
+    });
+    mockedInvoke.mockClear();
+
+    const coldInput = screen.getByRole("spinbutton", {
+      name: "冷胎温 (°C)",
+    }) as HTMLInputElement;
+    expect(coldInput.value).toBe("25");
+
+    const ambientChip = screen.getByRole("button", { name: "环境温" });
+    const blanket60 = screen.getByRole("button", { name: "暖胎毯 60°C" });
+    const blanket70 = screen.getByRole("button", { name: "暖胎毯 70°C" });
+    const blanket80 = screen.getByRole("button", { name: "暖胎毯 80°C" });
+
+    // Initially nothing matches coldTempC = 25
+    expect(ambientChip).toHaveAttribute("aria-pressed", "false");
+    expect(blanket60).toHaveAttribute("aria-pressed", "false");
+    expect(blanket70).toHaveAttribute("aria-pressed", "false");
+    expect(blanket80).toHaveAttribute("aria-pressed", "false");
+
+    fireEvent.click(blanket70);
+
+    await waitFor(() => {
+      expect(coldInput.value).toBe("70");
+    });
+    expect(blanket70).toHaveAttribute("aria-pressed", "true");
+    expect(blanket60).toHaveAttribute("aria-pressed", "false");
+    expect(blanket80).toHaveAttribute("aria-pressed", "false");
+    expect(ambientChip).toHaveAttribute("aria-pressed", "false");
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith(
+        "calc_four_wheel_ideal_gas",
+        expect.objectContaining({
+          inputs: expect.objectContaining({
+            fl: expect.objectContaining({ coldTempC: 70 }),
+            fr: expect.objectContaining({ coldTempC: 70 }),
+            rl: expect.objectContaining({ coldTempC: 70 }),
+            rr: expect.objectContaining({ coldTempC: 70 }),
+          }),
+        })
+      );
+    });
+
+    // Ambient chip syncs to ambientTempC and follows later ambient changes
+    mockedInvoke.mockClear();
+    fireEvent.click(ambientChip);
+    await waitFor(() => {
+      expect(coldInput.value).toBe("20");
+    });
+    expect(ambientChip).toHaveAttribute("aria-pressed", "true");
+    expect(blanket70).toHaveAttribute("aria-pressed", "false");
+
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith(
+        "calc_four_wheel_ideal_gas",
+        expect.objectContaining({
+          inputs: expect.objectContaining({
+            fl: expect.objectContaining({ coldTempC: 20 }),
+          }),
+        })
+      );
+    });
+
+    mockedInvoke.mockClear();
+    fireEvent.click(screen.getByRole("button", { name: "bump-ambient" }));
+    await waitFor(() => {
+      expect(coldInput.value).toBe("25");
+    });
+    expect(ambientChip).toHaveAttribute("aria-pressed", "true");
+    await waitFor(() => {
+      expect(mockedInvoke).toHaveBeenCalledWith(
+        "calc_four_wheel_ideal_gas",
+        expect.objectContaining({
+          inputs: expect.objectContaining({
+            fl: expect.objectContaining({ coldTempC: 25 }),
+          }),
+        })
+      );
+    });
+
+    // Selecting a blanket chip unlinks ambient mode, so later ambient changes don't override it
+    fireEvent.click(blanket60);
+    await waitFor(() => {
+      expect(coldInput.value).toBe("60");
+    });
+    expect(blanket60).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(screen.getByRole("button", { name: "bump-ambient" }));
+    expect(coldInput.value).toBe("60");
+  });
+});
+
 describe("TrialCorrectionTab core interactions & edge cases", () => {
   beforeEach(() => {
     mockedInvoke.mockReset();

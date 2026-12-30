@@ -165,6 +165,9 @@ export const deDE: TranslationSchema = {
     syncHotTempAll: "Heißtemp. auf alle",
     mirrorAxle: "Achse spiegeln",
     importToTrial: "An Testlauf-Korrektur senden",
+    warmerModesLabel: "Schnellmodi Kalttemperatur",
+    warmerModeAmbient: "Umgebung",
+    warmerModeBlanket: "Heizdecke {temp}°C",
   },
   trial: {
     title: "Boxenstopp Testlauf-Korrektur (Trial Run Correction)",
@@ -680,5 +683,17 @@ export const deDE: TranslationSchema = {
     gasTempLine: "Kalt-Ref.: {coldTemp} °C | Progn. Warmgas: {hotTemp} °C",
     wheelLine:
       "{code} | Kalt: {cold} bar | Ziel Warm: {hotTarget} bar | Progn. Warm: {hotPredicted} bar | Ist Warm: {hotActual} bar | Heißtemp.: {hotTemp} °C | k={kFactor} | O/M/I: {tempO}/{tempM}/{tempI} °C",
+  },
+  shortcuts: {
+    title: "Tastaturkürzel",
+    subtitle: "Globale Engineering-Kürzel für Pitwall Pro",
+    groupTabs: "Engineering-Tabs",
+    groupActions: "Schnellaktionen",
+    openRecordModal: "Messprotokoll-Dialog öffnen",
+    copySetupSheet: "Aktuelles Setup-Blatt kopieren",
+    openReportModal: "A4-Eventbericht-Export öffnen",
+    helpToggle: "Kürzel-Hilfe öffnen / schließen",
+    footerHint:
+      "Kürzel pausieren bei Eingabefeldern oder offenen Dialogen (außer Hilfe: F1 / Shift+?); unter macOS ⌘ statt Ctrl verwenden",
   },
 };

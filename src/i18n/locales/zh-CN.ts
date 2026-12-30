@@ -163,6 +163,9 @@ export const zhCN: TranslationSchema = {
     syncHotTempAll: "热温同步四轮",
     mirrorAxle: "同轴对称复制",
     importToTrial: "一键导入试跑修正",
+    warmerModesLabel: "冷胎初温快捷模式",
+    warmerModeAmbient: "环境温",
+    warmerModeBlanket: "暖胎毯 {temp}°C",
   },
   trial: {
     title: "试跑进站迭代修正 (Trial Run Correction)",
@@ -650,5 +653,17 @@ export const zhCN: TranslationSchema = {
       "冷态基准温: {coldTemp} °C | 预计热态内气温: {hotTemp} °C",
     wheelLine:
       "{code} | 冷: {cold} bar | 目标热: {hotTarget} bar | 预测热: {hotPredicted} bar | 实测热: {hotActual} bar | 热温: {hotTemp} °C | k={kFactor} | O/M/I: {tempO}/{tempM}/{tempI} °C",
+  },
+  shortcuts: {
+    title: "键盘快捷键",
+    subtitle: "Pitwall Pro 工程工作台全局快捷键",
+    groupTabs: "工程页签导航",
+    groupActions: "快捷操作",
+    openRecordModal: "打开记录测量弹窗",
+    copySetupSheet: "一键复制当前调校单",
+    openReportModal: "打开 A4 工程报告导出",
+    helpToggle: "打开 / 关闭快捷键帮助",
+    footerHint:
+      "输入框聚焦或弹窗打开时快捷键自动停用（帮助键 F1 / Shift+? 除外）；macOS 使用 ⌘ 代替 Ctrl",
   },
 };
