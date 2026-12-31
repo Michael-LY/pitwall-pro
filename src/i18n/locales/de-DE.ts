@@ -753,4 +753,54 @@ export const deDE: TranslationSchema = {
     nameTooLong: "Snapshot-Name darf höchstens 80 Zeichen lang sein",
     unavailable: "Setup-Snapshots sind nur in der Desktop-App verfügbar",
   },
+  appInfo: {
+    buttonLabel: "Info & Über",
+    buttonTitle: "Version, Physikmodelle und lokalen Speicherort anzeigen",
+    title: "Über PitWall Pro",
+    subtitle: "Motorsport-Werkbank für Reifendruck, Thermodynamik & Telemetrie",
+    versionLabel: "Version",
+    runtimeLabel: "Laufzeit",
+    runtimeDesktop: "Tauri Native Desktop",
+    runtimeBrowser: "Browser-Vorschau",
+    stackLabel: "Tech-Stack",
+    metrologyHeading: "Strikte SI-Metrologie",
+    metrologySummary:
+      "Durchgängig metrische SI-Einheiten: Drücke in bar (0.01 bar Schrittweite, P_atm auf 0.001 bar genau) und Temperaturen in °C (intern in Kelvin K berechnet).",
+    modelsHeading: "Integrierte Physikmodelle",
+    modelIdealTitle: "4-Rad-Idealgasmodell",
+    modelIdealDesc:
+      "Bidirektionale Kalt-/Warmdruck-Umrechnung über Absolutdruck (P + P_atm) und Kelvin-Temperatur (T + 273.15 K) inkl. Höhenkompensation.",
+    modelTrialTitle: "Proportionale Boxenstopp-Korrektur",
+    modelTrialDesc:
+      "Berechnet per exaktem Absolutdruck-Verhältnis den neuen Kaltdruck aus Ist-Warmdruck und Ziel-Warmdruck.",
+    modelTempTitle: "Umgebungstemperatur-Kompensation",
+    modelTempDesc:
+      "Nutzt den mischungsspezifischen Faktor k (bar/°C) zur Anpassung des Kaltdrucks bei Lufttemperaturänderungen.",
+    modelOmiTitle: "O-M-I Pyrometer-Diagnose",
+    modelOmiDesc:
+      "Bewertet Mittendifferenz ΔTm und Innen-Außen-Gefälle ΔTio zur Beurteilung von Aufstandsfläche und Sturz.",
+    storageHeading: "Lokale Daten & Datenschutz",
+    storageOfflineNote:
+      "100 % offline-fähig. Alle Messprotokolle, Presets und Snapshots bleiben lokal in SQLite gespeichert.",
+    dbPathLabel: "SQLite-Datenbank",
+    statePathLabel: "Workbench-Zustandsdatei",
+    storageLoading: "Lokale Speicherpfade werden geladen...",
+    storageUnavailable:
+      "Lokaler SQLite-Pfad ist im Browser-Vorschaumodus nicht verfügbar",
+    openShortcutsBtn: "Tastaturkürzel",
+    repoLabel: "Repository",
+    copyRepoBtn: "URL kopieren",
+    repoCopied: "Kopiert",
+    authorLabel: "Autor",
+    teamLabel: "Team",
+    changelogHeading: "Änderungsprotokoll",
+    changelogV082:
+      "Titelleisten- und Tab-Layouts optimiert, Datenwartungs-Popover korrigiert und In-App-Info-Ansicht ergänzt.",
+    changelogV080:
+      "Setup-Snapshots, Trend-CSV-Export, SQLite Schema v2 mit Vorab-Backup und serverseitige Sortierung hinzugefügt.",
+    changelogV070:
+      "Backend-Paginierung, sichere DB-Wiederherstellung, CSV-Import, Reifenwärmer-Modi und globale Tastaturkürzel.",
+    changelogV060:
+      "Protokollbearbeitung & Sammel-Löschen, Reifensatz-Verwaltung, Preset-JSON-Export/-Import und Trend-R²-Analyse.",
+  },
 };

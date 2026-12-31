@@ -19,6 +19,7 @@ import {
   loadWorkbenchState,
   saveWorkbenchState,
 } from "./api/tauri";
+import { APP_VERSION, AppInfoModal } from "./components/AppInfoModal";
 import { IdealGasTab } from "./components/IdealGasTab";
 import { OmiThermalTab } from "./components/OmiThermalTab";
 import { ShortcutsHelpModal } from "./components/ShortcutsHelpModal";
@@ -509,6 +510,7 @@ function PitWallShell({
   const [presetModalOpen, setPresetModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
   const [snapshotModalOpen, setSnapshotModalOpen] = useState(false);
+  const [infoModalOpen, setInfoModalOpen] = useState(false);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -1120,6 +1122,8 @@ function PitWallShell({
     () => setSnapshotModalOpen(false),
     []
   );
+  const handleOpenInfoModal = useCallback(() => setInfoModalOpen(true), []);
+  const handleCloseInfoModal = useCallback(() => setInfoModalOpen(false), []);
   const handleSelectSetCode = useCallback(
     (setCode: string) =>
       setWorkbench((prev) => ({ ...prev, tyreSetCode: setCode })),
@@ -1135,7 +1139,11 @@ function PitWallShell({
     onCopySetupSheet: handleCopySetupSheet,
     onOpenReportModal: handleOpenReportModal,
     disabled:
-      recordModalOpen || presetModalOpen || reportModalOpen || snapshotModalOpen,
+      recordModalOpen ||
+      presetModalOpen ||
+      reportModalOpen ||
+      snapshotModalOpen ||
+      infoModalOpen,
   });
 
   return (
@@ -1156,6 +1164,7 @@ function PitWallShell({
         onDataChanged={handleDataChanged}
         onOpenShortcuts={openHelp}
         onOpenSnapshots={handleOpenSnapshotModal}
+        onOpenInfo={handleOpenInfoModal}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
@@ -1245,6 +1254,21 @@ function PitWallShell({
                 </span>
               </div>
             </div>
+
+            <button
+              type="button"
+              onClick={handleOpenInfoModal}
+              title={dict.appInfo.buttonTitle}
+              className="w-full mt-1 pt-2 border-t border-[#1F2937] flex items-center justify-between gap-2 text-[11px] text-slate-400 hover:text-amber-300 transition-colors"
+            >
+              <span className="inline-flex items-center gap-1.5 min-w-0">
+                <Info className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <span className="truncate">{dict.appInfo.buttonLabel}</span>
+              </span>
+              <span className="font-mono text-[10px] text-slate-500 shrink-0 tabular-nums">
+                v{APP_VERSION}
+              </span>
+            </button>
           </div>
         </aside>
 
@@ -1373,6 +1397,11 @@ function PitWallShell({
       )}
 
       <ShortcutsHelpModal open={helpOpen} onClose={closeHelp} />
+      <AppInfoModal
+        open={infoModalOpen}
+        onClose={handleCloseInfoModal}
+        onOpenShortcuts={openHelp}
+      />
 
       {/* Toast Stack */}
       {toasts.length > 0 && (
