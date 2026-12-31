@@ -12,6 +12,7 @@ import {
   Gauge,
   Globe,
   Keyboard,
+  Layers,
   Minus,
   Plus,
   RotateCcw,
@@ -45,6 +46,7 @@ export interface TitleBarProps {
   onRestoreComplete?: () => void | Promise<void>;
   onDataChanged?: () => void;
   onOpenShortcuts?: () => void;
+  onOpenSnapshots?: () => void;
 }
 
 const ALTITUDE_PRESETS = [
@@ -67,6 +69,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onRestoreComplete,
   onDataChanged,
   onOpenShortcuts,
+  onOpenSnapshots,
 }) => {
   const { locale, setLocale, dict, fmt, locales, presetName, categoryLabel } =
     useI18n();
@@ -275,7 +278,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
     restoringRef.current = true;
     setRestoring(true);
     try {
-      await restoreDatabase(filePath);
+      await restoreDatabase(filePath, locale);
       setPendingRestorePath(null);
       onNotify?.("success", dict.titleBar.restoreSuccess);
       await onRestoreComplete?.();
@@ -305,7 +308,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         filters: [{ name: "CSV", extensions: ["csv"] }],
       });
       if (!filePath || Array.isArray(filePath)) return;
-      const result = await importLogsCsv(filePath);
+      const result = await importLogsCsv(filePath, locale);
       onNotify?.(
         result.failed > 0 ? "error" : "success",
         fmt(dict.titleBar.importCsvSuccess, {
@@ -596,6 +599,18 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
           </span>
         </button>
+
+        {onOpenSnapshots && (
+          <button
+            type="button"
+            onClick={onOpenSnapshots}
+            aria-label={dict.snapshots.title}
+            title={dict.snapshots.title}
+            className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+          >
+            <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          </button>
+        )}
 
         {onOpenShortcuts && (
           <button

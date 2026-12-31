@@ -213,7 +213,7 @@ describe("usePitwallShortcuts", () => {
     expect(onOpenRecordModal).not.toHaveBeenCalled();
   });
 
-  it("skips all action shortcuts when disabled, except the help toggle", () => {
+  it("skips all action shortcuts when disabled, and only F1 toggles help", () => {
     const { onSelectTab, onOpenRecordModal, onCopySetupSheet, onOpenReportModal } =
       renderHookHarness({ disabled: true });
     const state = screen.getByTestId("help-state");
@@ -228,10 +228,37 @@ describe("usePitwallShortcuts", () => {
     expect(onCopySetupSheet).not.toHaveBeenCalled();
     expect(onOpenReportModal).not.toHaveBeenCalled();
 
+    // "?" must not open help behind a modal
     dispatchKey(window, { key: "?", shiftKey: true });
+    expect(state).toHaveTextContent("closed");
+
+    dispatchKey(window, { key: "F1" });
     expect(state).toHaveTextContent("open");
     dispatchKey(window, { key: "F1" });
     expect(state).toHaveTextContent("closed");
+  });
+
+  it("types ? into inputs normally while F1 still toggles help", () => {
+    renderHookHarness();
+    const state = screen.getByTestId("help-state");
+
+    const input = screen.getByLabelText("text-input");
+    input.focus();
+    const qEvent = dispatchKey(input, { key: "?", shiftKey: true });
+    expect(qEvent.defaultPrevented).toBe(false);
+    expect(state).toHaveTextContent("closed");
+
+    const textarea = screen.getByLabelText("text-area");
+    textarea.focus();
+    dispatchKey(textarea, { key: "?", shiftKey: true });
+    expect(state).toHaveTextContent("closed");
+
+    const editable = screen.getByTestId("editable");
+    dispatchKey(editable, { key: "?", shiftKey: true });
+    expect(state).toHaveTextContent("closed");
+
+    dispatchKey(window, { key: "F1" });
+    expect(state).toHaveTextContent("open");
   });
 
   it("cleans up the keydown listener on unmount", () => {

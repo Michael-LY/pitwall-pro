@@ -41,6 +41,7 @@ import type {
   LocaleCode,
   MeasurementLog,
   MeasurementStage,
+  SetupSnapshot,
   TyrePreset,
   WheelId,
   WheelWorkbenchState,
@@ -72,6 +73,11 @@ const PresetManagerModal = React.lazy(() =>
 const RecordLogModal = React.lazy(() =>
   import("./components/RecordLogModal").then((m) => ({
     default: m.RecordLogModal,
+  }))
+);
+const SetupSnapshotsModal = React.lazy(() =>
+  import("./components/SetupSnapshotsModal").then((m) => ({
+    default: m.SetupSnapshotsModal,
   }))
 );
 
@@ -502,6 +508,7 @@ function PitWallShell({
     useState<MeasurementStage>("COLD_SET");
   const [presetModalOpen, setPresetModalOpen] = useState(false);
   const [reportModalOpen, setReportModalOpen] = useState(false);
+  const [snapshotModalOpen, setSnapshotModalOpen] = useState(false);
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -953,6 +960,54 @@ function PitWallShell({
     [presets, commitWithIdealRecalc, notify, fmt, dict]
   );
 
+  const handleApplySnapshot = useCallback(
+    async (snapshot: SetupSnapshot) => {
+      const knownPreset = presets.some((p) => p.id === snapshot.presetId);
+      await commitWithIdealRecalc((prev) => ({
+        ...prev,
+        presetId: knownPreset ? snapshot.presetId : prev.presetId,
+        trackName: snapshot.trackName,
+        tyreSetCode: snapshot.tyreSetCode,
+        calcDirection: snapshot.calcDirection,
+        atmPressureBar: snapshot.atmPressureBar,
+        ambientTempC: snapshot.ambientTempC,
+        trackTempC: snapshot.trackTempC,
+        baseAmbientTempC: snapshot.baseAmbientTempC,
+        targetAmbientTempC: snapshot.targetAmbientTempC,
+        tempCompKFactor: snapshot.tempCompKFactor,
+        coldTempC: snapshot.coldTempC,
+        hotTempC: snapshot.hotTempC,
+        wheels: {
+          fl: {
+            ...prev.wheels.fl,
+            ...snapshot.wheels.fl,
+            hotActualBar: round2(snapshot.wheels.fl.hotTargetBar),
+          },
+          fr: {
+            ...prev.wheels.fr,
+            ...snapshot.wheels.fr,
+            hotActualBar: round2(snapshot.wheels.fr.hotTargetBar),
+          },
+          rl: {
+            ...prev.wheels.rl,
+            ...snapshot.wheels.rl,
+            hotActualBar: round2(snapshot.wheels.rl.hotTargetBar),
+          },
+          rr: {
+            ...prev.wheels.rr,
+            ...snapshot.wheels.rr,
+            hotActualBar: round2(snapshot.wheels.rr.hotTargetBar),
+          },
+        },
+      }));
+      notify(
+        "success",
+        fmt(dict.snapshots.appliedToast, { name: snapshot.name })
+      );
+    },
+    [presets, commitWithIdealRecalc, notify, fmt, dict]
+  );
+
   const handlePresetsUpdated = useCallback(
     async (updatedPresets: TyrePreset[], selectPresetId?: string) => {
       setPresets(updatedPresets);
@@ -1057,6 +1112,14 @@ function PitWallShell({
   const handleCloseRecordModal = useCallback(() => setRecordModalOpen(false), []);
   const handleOpenReportModal = useCallback(() => setReportModalOpen(true), []);
   const handleCloseReportModal = useCallback(() => setReportModalOpen(false), []);
+  const handleOpenSnapshotModal = useCallback(
+    () => setSnapshotModalOpen(true),
+    []
+  );
+  const handleCloseSnapshotModal = useCallback(
+    () => setSnapshotModalOpen(false),
+    []
+  );
   const handleSelectSetCode = useCallback(
     (setCode: string) =>
       setWorkbench((prev) => ({ ...prev, tyreSetCode: setCode })),
@@ -1071,7 +1134,8 @@ function PitWallShell({
     onOpenRecordModal: handleOpenColdRecordModal,
     onCopySetupSheet: handleCopySetupSheet,
     onOpenReportModal: handleOpenReportModal,
-    disabled: recordModalOpen || presetModalOpen || reportModalOpen,
+    disabled:
+      recordModalOpen || presetModalOpen || reportModalOpen || snapshotModalOpen,
   });
 
   return (
@@ -1091,6 +1155,7 @@ function PitWallShell({
         onRestoreComplete={handleRestoreComplete}
         onDataChanged={handleDataChanged}
         onOpenShortcuts={openHelp}
+        onOpenSnapshots={handleOpenSnapshotModal}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
@@ -1289,6 +1354,19 @@ function PitWallShell({
             activeTrackName={workbench.trackName}
             ambientTempC={workbench.ambientTempC}
             onClose={handleCloseReportModal}
+            onNotify={notify}
+          />
+        </React.Suspense>
+      )}
+
+      {snapshotModalOpen && (
+        <React.Suspense fallback={null}>
+          <SetupSnapshotsModal
+            isOpen={snapshotModalOpen}
+            workbench={workbench}
+            activePresetId={activePreset.id}
+            onClose={handleCloseSnapshotModal}
+            onApplySnapshot={handleApplySnapshot}
             onNotify={notify}
           />
         </React.Suspense>
