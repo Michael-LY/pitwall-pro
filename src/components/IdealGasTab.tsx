@@ -709,7 +709,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
     Math.abs(workbench.coldTempC - val) < 0.05;
   const ambientChipActive = ambientLinked || isTempActive(ambientTargetC);
   const warmerChipClass = (active: boolean) =>
-    `px-2 py-1 rounded text-[11px] font-medium border transition-colors ${
+    `w-full px-2 py-1 rounded text-[11px] font-medium border text-center whitespace-nowrap truncate transition-colors ${
       active
         ? "bg-cyan-500 text-[#090C10] border-cyan-400 font-semibold"
         : "bg-[#121721] text-slate-300 border-[#1F2937] hover:border-cyan-500/50 hover:text-slate-100"
@@ -750,9 +750,9 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         </div>
 
         {/* 3-Column Interactive Chassis Grid */}
-        <div className="flex-1 telemetry-card rounded-lg p-3 grid grid-cols-1 md:grid-cols-[1fr_164px_1fr] min-[1360px]:grid-cols-[1fr_196px_1fr] gap-2.5 min-[1360px]:gap-4 items-center">
+        <div className="flex-1 telemetry-card rounded-lg p-4 grid grid-cols-1 md:grid-cols-[1fr_192px_1fr] min-[1360px]:grid-cols-[1fr_224px_1fr] gap-3 min-[1360px]:gap-5 items-center">
           {/* Left Side Corners (FL + RL) */}
-          <div className="flex flex-col gap-3 justify-between h-full">
+          <div className="flex flex-col gap-6 min-[1360px]:gap-8 justify-center">
             {renderCornerCard("fl")}
             {renderCornerCard("rl")}
           </div>
@@ -770,7 +770,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           </div>
 
           {/* Right Side Corners (FR + RR) */}
-          <div className="flex flex-col gap-3 justify-between h-full">
+          <div className="flex flex-col gap-6 min-[1360px]:gap-8 justify-center">
             {renderCornerCard("fr")}
             {renderCornerCard("rr")}
           </div>
@@ -986,7 +986,7 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             <div
               role="group"
               aria-label={dict.idealGas.warmerModesLabel}
-              className="flex flex-wrap gap-1.5"
+              className="grid grid-cols-2 gap-1.5"
             >
               <button
                 type="button"
