@@ -118,6 +118,8 @@ fn query_report_inputs(conn: &Connection, filter: &ReportFilter) -> Result<Repor
         stage: None,
         limit: None,
         offset: None,
+        sort_by: None,
+        sort_dir: None,
     };
 
     // query_measurement_logs_db returns DESC; reverse to ASC for chronological pairing and report tables

@@ -178,6 +178,8 @@ export interface LogQueryFilter {
   stage?: MeasurementStage | null;
   limit?: number | null;
   offset?: number | null;
+  sortBy?: string | null;
+  sortDir?: "asc" | "desc" | null;
 }
 
 export interface TyreSetSummary {
@@ -302,4 +304,50 @@ export interface LogFilterOptions {
   tracks: string[];
   sessions: string[];
   tyreSetCodes: string[];
+}
+
+export interface SetupSnapshotWheel {
+  coldBar: number;
+  hotTargetBar: number;
+  hotTempC: number;
+  kFactor: number;
+}
+
+export interface SetupSnapshot {
+  id: number;
+  name: string;
+  presetId: string;
+  trackName: string;
+  tyreSetCode: string;
+  calcDirection: CalcDirection;
+  atmPressureBar: number;
+  ambientTempC: number;
+  trackTempC: number;
+  baseAmbientTempC: number;
+  targetAmbientTempC: number;
+  tempCompKFactor: number;
+  coldTempC: number;
+  hotTempC: number;
+  wheels: FourWheelValues<SetupSnapshotWheel>;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface NewSetupSnapshot {
+  name: string;
+  presetId: string;
+  trackName: string;
+  tyreSetCode: string;
+  calcDirection: CalcDirection;
+  atmPressureBar: number;
+  ambientTempC: number;
+  trackTempC: number;
+  baseAmbientTempC: number;
+  targetAmbientTempC: number;
+  tempCompKFactor: number;
+  coldTempC: number;
+  hotTempC: number;
+  wheels: FourWheelValues<SetupSnapshotWheel>;
+  notes: string;
 }

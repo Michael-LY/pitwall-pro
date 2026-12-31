@@ -1,61 +1,17 @@
 use std::collections::HashMap;
 
 use rusqlite::{params, Connection};
-use serde::{Deserialize, Serialize};
-use tauri::State;
 
 use crate::common::{is_pressure_hit, AppLocale, FLOAT_EPS};
 use crate::db::{
-    row_to_measurement_log, save_measurement_log_db, MeasurementLog, MeasurementStage,
-    NewMeasurementLog, WheelMeasurement, LOG_SELECT_COLUMNS,
+    csv_escape, csv_escape_text, fmt_num, row_to_measurement_log, MeasurementLog, MeasurementStage,
+    WheelMeasurement, LOG_SELECT_COLUMNS,
 };
 use crate::presets::{list_presets_db, match_preset, TyrePreset};
-use crate::AppState;
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TrendWheelPoint {
-    pub cold_bar: f64,
-    pub hot_target_bar: f64,
-    pub hot_actual_bar: f64,
-    pub delta_p_bar: f64,
-    pub avg_tyre_temp_c: Option<f64>,
-}
+use super::{TrendNode, TrendWheelPoint, TyreSetTrendReport};
 
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TrendNode {
-    pub index: usize,
-    pub heat_cycle_label: String,
-    pub log_date: String,
-    pub log_time: String,
-    pub track_name: String,
-    pub session_name: String,
-    pub ambient_temp_c: f64,
-    pub track_temp_c: f64,
-    pub atm_pressure_bar: f64,
-    pub fl: TrendWheelPoint,
-    pub fr: TrendWheelPoint,
-    pub rl: TrendWheelPoint,
-    pub rr: TrendWheelPoint,
-    pub avg: TrendWheelPoint,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize, PartialEq)]
-#[serde(rename_all = "camelCase")]
-pub struct TyreSetTrendReport {
-    pub tyre_set_code: String,
-    pub tyre_compound: String,
-    pub total_heat_cycles: usize,
-    pub avg_delta_p_bar: f64,
-    pub window_hit_rate_pct: f64,
-    pub slope_bar_per_c: Option<f64>,
-    #[serde(rename = "slopePer10CBar")]
-    pub slope_per_10c_bar: Option<f64>,
-    pub r_squared: Option<f64>,
-    pub track_temp_slope_bar_per_c: Option<f64>,
-    pub nodes: Vec<TrendNode>,
-}
+const TREND_NODE_WHEEL_SAMPLES: usize = 4;
 
 struct LinearFit {
     slope: f64,
@@ -386,330 +342,83 @@ pub fn get_tyre_set_trend_report_db(
     Ok(report)
 }
 
-fn demo_wheel(
-    cold: f64,
-    hot_actual: Option<f64>,
-    ti: Option<f64>,
-    tm: Option<f64>,
-    to: Option<f64>,
-) -> WheelMeasurement {
-    WheelMeasurement {
-        cold_bar: cold,
-        hot_target_bar: 1.85,
-        hot_actual_bar: hot_actual,
-        temp_i: ti,
-        temp_m: tm,
-        temp_o: to,
-    }
+fn matched_preset_window(conn: &Connection, tyre_compound: &str) -> Option<(f64, f64)> {
+    let presets = list_presets_db(conn).ok()?;
+    let preset = match_preset(&presets, tyre_compound)?;
+    Some((preset.hot_min_bar, preset.hot_max_bar))
 }
 
-struct DemoCopy {
-    track: &'static str,
-    compound: &'static str,
-    notes: [&'static str; 8],
-}
-
-fn demo_copy(locale: AppLocale) -> DemoCopy {
-    match locale {
-        AppLocale::ZhCn => DemoCopy {
-            track: "上海国际赛车场",
-            compound: "Pirelli P Zero DHF (GT3 光头胎)",
-            notes: [
-                "FP1 发车前冷压初始设定",
-                "FP1 进站热测，FL 升温偏快，下节降低前左冷压",
-                "FP2 按上节比例反算下调冷压",
-                "FP2 热压收敛至窗口上沿，左前压升 +0.45 bar",
-                "FP3 独立热测，四轮全部进入 1.80-1.88 bar 窗口",
-                "排位赛飞驰圈进站，热态抓地力处于巅峰窗口",
-                "热身赛高温补偿验证，FL 压升达 +0.49 bar",
-                "正赛第一回合 Stint 结束，四轮精准锁定 1.85 bar",
-            ],
-        },
-        AppLocale::EnUs => DemoCopy {
-            track: "Shanghai International Circuit",
-            compound: "Pirelli P Zero DHF",
-            notes: [
-                "FP1 cold pressure baseline set before leaving pit lane",
-                "FP1 pit-in hot reading: FL heats up fastest; lower front-left cold pressure next session",
-                "FP2 cold pressures lowered by proportional correction from previous session",
-                "FP2 hot pressures converged to upper window edge; front-left pressure gain +0.45 bar",
-                "FP3 standalone hot reading: all four wheels within the 1.80-1.88 bar window",
-                "Qualifying flying lap pit-in: hot grip at peak window",
-                "Warmup high-temperature compensation check: FL pressure gain reached +0.49 bar",
-                "Race 1 stint complete: all four wheels locked onto 1.85 bar",
-            ],
-        },
-        AppLocale::JaJp => DemoCopy {
-            track: "上海国際サーキット",
-            compound: "Pirelli P Zero DHF",
-            notes: [
-                "FP1 ピットアウト前の冷間内圧初期設定",
-                "FP1 ピットイン温間計測：FL の昇温が速く、次セッションは前左の冷間内圧を下げる",
-                "FP2 前セッションの比例補正で冷間内圧を引き下げ",
-                "FP2 温間内圧がウィンドウ上限に収束、左前の昇圧 +0.45 bar",
-                "FP3 単独温間計測：4輪すべて 1.80-1.88 bar ウィンドウ内",
-                "予選アタックラップ後のピットイン：温間グリップがピークウィンドウ",
-                "ウォームアップ高温補正検証：FL の昇圧 +0.49 bar",
-                "決勝第1レースのスティント終了：4輪すべて 1.85 bar に精密ロック",
-            ],
-        },
-        AppLocale::DeDe => DemoCopy {
-            track: "Shanghai International Circuit",
-            compound: "Pirelli P Zero DHF",
-            notes: [
-                "FP1 Kaltdruck-Ausgangsbasis vor dem Ausfahren aus der Boxengasse",
-                "FP1 Boxen-Einfahrt warm: FL erwärmt sich am schnellsten; vorne links Kaltdruck senken",
-                "FP2 Kaltdrücke per proportionaler Korrektur aus der Vorsession abgesenkt",
-                "FP2 Heißdrücke am oberen Fensterrand; Druckaufbau vorne links +0.45 bar",
-                "FP3 eigenständige Warmmessung: alle vier Räder im Fenster 1.80-1.88 bar",
-                "Qualifying-Runde, Boxen-Einfahrt: heißer Grip im optimalen Fenster",
-                "Warmup-Hochtemperatur-Kompensation: FL-Druckaufbau erreicht +0.49 bar",
-                "Rennen 1, Stint beendet: alle vier Räder exakt auf 1.85 bar",
-            ],
-        },
-    }
-}
-
-pub fn seed_demo_trend_logs_db(conn: &Connection, tyre_set_code: &str) -> Result<usize, String> {
-    seed_demo_trend_logs_db_with_locale(conn, tyre_set_code, None)
-}
-
-pub fn seed_demo_trend_logs_db_with_locale(
+/// Queries the trend report and the matched preset window under the DB lock so
+/// the caller can release the lock before rendering and writing the CSV.
+pub(super) fn query_trend_csv_source(
     conn: &Connection,
     tyre_set_code: &str,
+    track_name: Option<&str>,
+) -> Result<(TyreSetTrendReport, Option<(f64, f64)>), String> {
+    let report = get_tyre_set_trend_report_db(conn, tyre_set_code, track_name)?;
+    let window = matched_preset_window(conn, &report.tyre_compound);
+    Ok((report, window))
+}
+
+/// Renders the trend report as a UTF-8 BOM CSV, one row per heat-cycle node.
+pub(crate) fn render_trend_csv(
+    report: &TyreSetTrendReport,
+    preset_window: Option<(f64, f64)>,
     locale: Option<&str>,
-) -> Result<usize, String> {
-    let code = tyre_set_code.trim();
-    if code.is_empty() {
-        return Err("轮胎编号不能为空".to_string());
-    }
+) -> String {
+    let locale = AppLocale::from_opt(locale);
+    let mut out = String::with_capacity(3 + 512 + report.nodes.len() * 256);
+    out.push('\u{FEFF}');
+    let headers: Vec<String> = locale
+        .trend_csv_headers()
+        .into_iter()
+        .map(|h| csv_escape(&h))
+        .collect();
+    out.push_str(&headers.join(","));
+    out.push_str("\r\n");
 
-    let existing_hot_count: i64 = conn
-        .query_row(
-            "SELECT COUNT(*) FROM measurement_logs WHERE tyre_set_code = ?1 AND stage = 'HOT_PIT_IN'",
-            params![code],
-            |row| row.get(0),
-        )
-        .map_err(|e| format!("检查现有趋势记录失败: {e}"))?;
-
-    if existing_hot_count >= 2 {
-        return Ok(0);
-    }
-
-    let copy = demo_copy(AppLocale::from_opt(locale));
-    let compound = copy.compound.to_string();
-    let track = copy.track.to_string();
-
-    let demo_logs = vec![
-        // HC #1 (FP1): COLD_SET + HOT_PIT_IN smart pairing
-        NewMeasurementLog {
-            log_date: "2026-05-15".to_string(),
-            log_time: "09:10".to_string(),
-            track_name: track.clone(),
-            session_name: "FP1".to_string(),
-            stage: MeasurementStage::ColdSet,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 18.0,
-            track_temp_c: 24.0,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.48, None, None, None, None),
-            fr: demo_wheel(1.50, None, None, None, None),
-            rl: demo_wheel(1.49, None, None, None, None),
-            rr: demo_wheel(1.51, None, None, None, None),
-            notes: copy.notes[0].to_string(),
-        },
-        NewMeasurementLog {
-            log_date: "2026-05-15".to_string(),
-            log_time: "09:50".to_string(),
-            track_name: track.clone(),
-            session_name: "FP1".to_string(),
-            stage: MeasurementStage::HotPitIn,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 18.0,
-            track_temp_c: 24.0,
-            atm_pressure_bar: 1.013,
-            // Clockwise Shanghai: FL heavy load -> +0.43 ΔP vs FR +0.37
-            fl: demo_wheel(1.48, Some(1.91), Some(93.0), Some(88.5), Some(83.0)),
-            fr: demo_wheel(1.50, Some(1.87), Some(87.0), Some(83.5), Some(79.5)),
-            rl: demo_wheel(1.49, Some(1.89), Some(90.0), Some(86.0), Some(81.5)),
-            rr: demo_wheel(1.51, Some(1.87), Some(86.5), Some(83.0), Some(79.0)),
-            notes: copy.notes[1].to_string(),
-        },
-        // HC #2 (FP2): COLD_SET + HOT_PIT_IN smart pairing
-        NewMeasurementLog {
-            log_date: "2026-05-15".to_string(),
-            log_time: "13:15".to_string(),
-            track_name: track.clone(),
-            session_name: "FP2".to_string(),
-            stage: MeasurementStage::ColdSet,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 20.5,
-            track_temp_c: 28.0,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.43, None, None, None, None),
-            fr: demo_wheel(1.47, None, None, None, None),
-            rl: demo_wheel(1.45, None, None, None, None),
-            rr: demo_wheel(1.48, None, None, None, None),
-            notes: copy.notes[2].to_string(),
-        },
-        NewMeasurementLog {
-            log_date: "2026-05-15".to_string(),
-            log_time: "13:55".to_string(),
-            track_name: track.clone(),
-            session_name: "FP2".to_string(),
-            stage: MeasurementStage::HotPitIn,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 20.5,
-            track_temp_c: 28.0,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.43, Some(1.88), Some(94.5), Some(89.0), Some(84.0)),
-            fr: demo_wheel(1.47, Some(1.86), Some(88.5), Some(84.5), Some(80.5)),
-            rl: demo_wheel(1.45, Some(1.86), Some(91.0), Some(86.5), Some(82.0)),
-            rr: demo_wheel(1.48, Some(1.85), Some(87.5), Some(83.5), Some(80.0)),
-            notes: copy.notes[3].to_string(),
-        },
-        // HC #3 (FP3): Standalone HOT_PIT_IN
-        NewMeasurementLog {
-            log_date: "2026-05-16".to_string(),
-            log_time: "09:40".to_string(),
-            track_name: track.clone(),
-            session_name: "FP3".to_string(),
-            stage: MeasurementStage::HotPitIn,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 23.0,
-            track_temp_c: 33.0,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.40, Some(1.86), Some(95.0), Some(89.5), Some(85.0)),
-            fr: demo_wheel(1.45, Some(1.85), Some(89.5), Some(85.0), Some(81.5)),
-            rl: demo_wheel(1.43, Some(1.86), Some(91.5), Some(87.0), Some(83.0)),
-            rr: demo_wheel(1.46, Some(1.84), Some(88.0), Some(84.0), Some(80.5)),
-            notes: copy.notes[4].to_string(),
-        },
-        // HC #4 (Qualifying): Standalone HOT_PIT_IN
-        NewMeasurementLog {
-            log_date: "2026-05-16".to_string(),
-            log_time: "14:20".to_string(),
-            track_name: track.clone(),
-            session_name: "Qualifying".to_string(),
-            stage: MeasurementStage::HotPitIn,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 26.5,
-            track_temp_c: 38.0,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.38, Some(1.86), Some(96.5), Some(90.5), Some(85.5)),
-            fr: demo_wheel(1.43, Some(1.85), Some(91.0), Some(86.0), Some(82.5)),
-            rl: demo_wheel(1.41, Some(1.85), Some(92.5), Some(88.0), Some(84.0)),
-            rr: demo_wheel(1.44, Some(1.84), Some(89.5), Some(85.0), Some(81.5)),
-            notes: copy.notes[5].to_string(),
-        },
-        // HC #5 (Warmup): Standalone HOT_PIT_IN
-        NewMeasurementLog {
-            log_date: "2026-05-17".to_string(),
-            log_time: "09:20".to_string(),
-            track_name: track.clone(),
-            session_name: "Warmup".to_string(),
-            stage: MeasurementStage::HotPitIn,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound.clone(),
-            ambient_temp_c: 29.0,
-            track_temp_c: 41.5,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.36, Some(1.85), Some(97.0), Some(91.0), Some(86.5)),
-            fr: demo_wheel(1.41, Some(1.84), Some(91.5), Some(86.5), Some(83.0)),
-            rl: demo_wheel(1.39, Some(1.85), Some(93.0), Some(88.5), Some(84.5)),
-            rr: demo_wheel(1.43, Some(1.84), Some(90.0), Some(85.5), Some(82.0)),
-            notes: copy.notes[6].to_string(),
-        },
-        // HC #6 (Race 1): Standalone HOT_PIT_IN
-        NewMeasurementLog {
-            log_date: "2026-05-17".to_string(),
-            log_time: "14:45".to_string(),
-            track_name: track,
-            session_name: "Race 1".to_string(),
-            stage: MeasurementStage::HotPitIn,
-            tyre_set_code: code.to_string(),
-            tyre_compound: compound,
-            ambient_temp_c: 31.0,
-            track_temp_c: 44.0,
-            atm_pressure_bar: 1.013,
-            fl: demo_wheel(1.34, Some(1.85), Some(98.0), Some(92.0), Some(87.0)),
-            fr: demo_wheel(1.40, Some(1.85), Some(92.5), Some(87.5), Some(84.0)),
-            rl: demo_wheel(1.38, Some(1.86), Some(94.0), Some(89.0), Some(85.0)),
-            rr: demo_wheel(1.41, Some(1.85), Some(91.0), Some(86.5), Some(83.0)),
-            notes: copy.notes[7].to_string(),
-        },
-    ];
-
-    // Clear partial/empty records (< 2 HOT_PIT_IN) atomically via SAVEPOINT
-    let sp_name = "seed_demo_trend_logs_sp";
-    conn.execute_batch(&format!("SAVEPOINT {sp_name};"))
-        .map_err(|e| format!("开启演示日志保存点失败: {e}"))?;
-
-    let result = (|| -> Result<usize, String> {
-        conn.execute(
-            "DELETE FROM measurement_logs WHERE tyre_set_code = ?1",
-            params![code],
-        )
-        .map_err(|e| format!("清理不完整演示日志失败: {e}"))?;
-
-        let count = demo_logs.len();
-        for log in demo_logs {
-            save_measurement_log_db(conn, log)?;
+    let mut cells: Vec<String> = Vec::with_capacity(20);
+    for node in &report.nodes {
+        cells.clear();
+        let hit = is_pressure_hit(
+            node.avg.hot_actual_bar,
+            node.avg.hot_target_bar,
+            preset_window,
+        );
+        cells.push(csv_escape_text(&node.log_date));
+        cells.push(csv_escape_text(&node.log_time));
+        cells.push(csv_escape_text(&node.track_name));
+        cells.push(csv_escape_text(&node.session_name));
+        cells.push(csv_escape_text(MeasurementStage::HotPitIn.as_str()));
+        cells.push(fmt_num(node.avg.cold_bar, 3));
+        cells.push(fmt_num(node.avg.hot_actual_bar, 3));
+        cells.push(fmt_num(node.avg.delta_p_bar, 3));
+        cells.push(fmt_num(node.ambient_temp_c, 1));
+        cells.push(fmt_num(node.track_temp_c, 1));
+        for wheel in [&node.fl, &node.fr, &node.rl, &node.rr] {
+            cells.push(fmt_num(wheel.cold_bar, 3));
+            cells.push(fmt_num(wheel.hot_actual_bar, 3));
         }
-        Ok(count)
-    })();
-
-    match result {
-        Ok(count) => {
-            conn.execute_batch(&format!("RELEASE SAVEPOINT {sp_name};"))
-                .map_err(|e| format!("提交演示日志保存点失败: {e}"))?;
-            Ok(count)
-        }
-        Err(err) => {
-            let _ = conn.execute_batch(&format!(
-                "ROLLBACK TO SAVEPOINT {sp_name}; RELEASE SAVEPOINT {sp_name};"
-            ));
-            Err(err)
-        }
+        cells.push(if hit { "1" } else { "0" }.to_string());
+        cells.push(TREND_NODE_WHEEL_SAMPLES.to_string());
+        out.push_str(&cells.join(","));
+        out.push_str("\r\n");
     }
-}
-
-#[tauri::command]
-pub fn get_tyre_set_trend_report(
-    app_state: State<'_, AppState>,
-    tyre_set_code: String,
-    track_name: Option<String>,
-) -> Result<TyreSetTrendReport, String> {
-    let conn = app_state
-        .db
-        .lock()
-        .map_err(|e| format!("获取数据库锁失败: {e}"))?;
-    get_tyre_set_trend_report_db(&conn, &tyre_set_code, track_name.as_deref())
-}
-
-#[tauri::command]
-pub fn seed_demo_trend_logs(
-    app_state: State<'_, AppState>,
-    tyre_set_code: String,
-    locale: Option<String>,
-) -> Result<usize, String> {
-    let conn = app_state
-        .db
-        .lock()
-        .map_err(|e| format!("获取数据库锁失败: {e}"))?;
-    seed_demo_trend_logs_db_with_locale(&conn, &tyre_set_code, locale.as_deref())
+    out
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::db::init_db;
+    use crate::analytics::demo::demo_wheel;
+    use crate::analytics::{seed_demo_trend_logs_db, seed_demo_trend_logs_db_with_locale};
+    use crate::db::test_support::{parse_rfc4180, TempDirGuard};
+    use crate::db::{
+        init_db, save_measurement_log_db, validate_csv_export_path, NewMeasurementLog,
+    };
+    use crate::storage::atomic_write_bytes;
+    use std::fs;
+    use std::path::Path;
 
     #[test]
     fn test_pairing_standalone_and_ols_regression() {
@@ -796,25 +505,6 @@ mod tests {
         assert!((slope - 0.01).abs() < 1e-6);
         assert!((report.slope_per_10c_bar.unwrap() - 0.10).abs() < 1e-6);
         assert!((report.window_hit_rate_pct - 100.0).abs() < 1e-6);
-    }
-
-    #[test]
-    fn test_seed_demo_trend_logs_produces_six_nodes() {
-        let conn = Connection::open_in_memory().expect("open mem db");
-        init_db(&conn).expect("init db");
-
-        let inserted = seed_demo_trend_logs_db(&conn, "Set #Demo").expect("seed demo");
-        assert_eq!(inserted, 8);
-
-        let report = get_tyre_set_trend_report_db(&conn, "Set #Demo", None).expect("trend report");
-        assert_eq!(report.total_heat_cycles, 6);
-        assert_eq!(report.nodes[0].heat_cycle_label, "HC #1");
-        assert_eq!(report.nodes[5].heat_cycle_label, "HC #6");
-        assert!(report.slope_bar_per_c.expect("positive slope") > 0.0);
-
-        // Second call should not duplicate when >=2 HOT_PIT_IN logs already exist
-        let second = seed_demo_trend_logs_db(&conn, "Set #Demo").expect("idempotent skip");
-        assert_eq!(second, 0);
     }
 
     #[allow(clippy::too_many_arguments)]
@@ -1491,88 +1181,157 @@ mod tests {
     }
 
     #[test]
-    fn test_seed_demo_trend_logs_localized_for_four_locales() {
-        use crate::db::{query_measurement_logs_db, LogQueryFilter};
-
-        let conn = Connection::open_in_memory().expect("open mem db");
-        init_db(&conn).expect("init db");
-
-        let cases = [
-            (
-                "zh-CN",
-                "Set #DemoZh",
-                "上海国际赛车场",
-                "FP1 发车前冷压初始设定",
+    fn test_render_trend_csv_bom_headers_locales_and_formatting() {
+        let logs = vec![
+            make_hot_log(
+                1,
+                "2026-06-01",
+                "09:00",
+                "T",
+                "FP1",
+                20.0,
+                1.45,
+                1.85,
+                1.85,
+                (None, None, None),
             ),
-            (
-                "en-US",
-                "Set #DemoEn",
-                "Shanghai International Circuit",
-                "FP1 cold pressure baseline set before leaving pit lane",
-            ),
-            (
-                "ja-JP",
-                "Set #DemoJa",
-                "上海国際サーキット",
-                "FP1 ピットアウト前の冷間内圧初期設定",
-            ),
-            (
-                "de-DE",
-                "Set #DemoDe",
-                "Shanghai International Circuit",
-                "FP1 Kaltdruck-Ausgangsbasis vor dem Ausfahren aus der Boxengasse",
+            make_hot_log(
+                2,
+                "2026-06-01",
+                "11:00",
+                "=Track",
+                "FP2",
+                30.0,
+                1.35,
+                1.80,
+                1.85,
+                (None, None, None),
             ),
         ];
+        let report = build_trend_report_from_logs_with_preset(
+            "Set #Csv",
+            &logs,
+            Some(&preset_with_window(1.80, 1.88)),
+        );
+        let window = Some((1.80, 1.88));
 
-        for (locale, set_code, expected_track, expected_note) in cases {
-            let inserted =
-                seed_demo_trend_logs_db_with_locale(&conn, set_code, Some(locale)).unwrap();
-            assert_eq!(inserted, 8, "locale {locale}");
+        let out = render_trend_csv(&report, window, Some("en-US"));
+        assert_eq!(&out.as_bytes()[..3], &[0xEF, 0xBB, 0xBF]);
+        assert!(out.ends_with("\r\n"));
+        let lower = out.to_ascii_lowercase();
+        assert!(!lower.contains("psi"));
+        assert!(!out.contains("°F"));
 
-            let logs = query_measurement_logs_db(
-                &conn,
-                &LogQueryFilter {
-                    tyre_set_code: Some(set_code.to_string()),
-                    ..Default::default()
-                },
-            )
-            .unwrap();
-            assert_eq!(logs.len(), 8, "locale {locale}");
-            assert!(
-                logs.iter().all(|l| l.track_name == expected_track),
-                "locale {locale} track mismatch"
-            );
-            assert!(
-                logs.iter().any(|l| l.notes == expected_note),
-                "locale {locale} notes mismatch"
-            );
+        let rows = parse_rfc4180(out.strip_prefix('\u{FEFF}').unwrap());
+        assert_eq!(rows.len(), 3);
+        assert_eq!(rows[0].len(), 20);
+        assert_eq!(rows[1].len(), 20);
+        assert_eq!(rows[0][0], "Date");
+        assert_eq!(rows[0][5], "Avg Cold (bar)");
+        assert_eq!(rows[0][6], "Avg Hot (bar)");
+        assert_eq!(rows[0][7], "Avg ΔP (bar)");
+        assert_eq!(rows[0][8], "Ambient Temp (°C)");
+        assert_eq!(rows[0][9], "Track Temp (°C)");
+        assert_eq!(rows[0][10], "FL Cold (bar)");
+        assert_eq!(rows[0][11], "FL Hot (bar)");
+        assert_eq!(rows[0][18], "Target Window Hit");
+        assert_eq!(rows[0][19], "Sample Count");
 
-            let report = get_tyre_set_trend_report_db(&conn, set_code, None).unwrap();
-            assert_eq!(report.total_heat_cycles, 6, "locale {locale}");
-            assert!(
-                (report.window_hit_rate_pct - (22.0 / 24.0 * 100.0)).abs() < 1e-9,
-                "locale {locale} hit rate mismatch"
-            );
+        // Row 1: 1.45 cold -> 1.85 hot, delta 0.400, inside 1.80-1.88 window
+        assert_eq!(rows[1][0], "2026-06-01");
+        assert_eq!(rows[1][1], "09:00");
+        assert_eq!(rows[1][2], "T");
+        assert_eq!(rows[1][3], "FP1");
+        assert_eq!(rows[1][4], "HOT_PIT_IN");
+        assert_eq!(rows[1][5], "1.450");
+        assert_eq!(rows[1][6], "1.850");
+        assert_eq!(rows[1][7], "0.400");
+        assert_eq!(rows[1][8], "20.0");
+        assert_eq!(rows[1][9], "30.0");
+        assert_eq!(rows[1][10], "1.450");
+        assert_eq!(rows[1][11], "1.850");
+        assert_eq!(rows[1][18], "1");
+        assert_eq!(rows[1][19], "4");
+
+        // Row 2: hot 1.80 is inside window (1.80-1.88), formula-guarded track name
+        assert_eq!(rows[2][2], "'=Track");
+        assert_eq!(rows[2][5], "1.350");
+        assert_eq!(rows[2][6], "1.800");
+        assert_eq!(rows[2][7], "0.450");
+        assert_eq!(rows[2][18], "1");
+
+        for (loc, expected_col) in [("zh-CN", "日期"), ("ja-JP", "日付"), ("de-DE", "Datum")] {
+            let loc_out = render_trend_csv(&report, window, Some(loc));
+            assert_eq!(&loc_out.as_bytes()[..3], &[0xEF, 0xBB, 0xBF]);
+            let loc_rows = parse_rfc4180(loc_out.strip_prefix('\u{FEFF}').unwrap());
+            assert_eq!(loc_rows.len(), 3);
+            assert_eq!(loc_rows[0].len(), 20);
+            assert_eq!(loc_rows[0][0], expected_col, "locale {loc}");
+            assert!(!loc_out.to_ascii_lowercase().contains("psi"));
+            assert!(!loc_out.contains("°F"));
         }
 
-        // Omitted locale defaults to zh-CN and existing 2-arg helper stays idempotent
-        let default_count =
-            seed_demo_trend_logs_db_with_locale(&conn, "Set #DemoDefault", None).unwrap();
-        assert_eq!(default_count, 8);
-        let default_logs = query_measurement_logs_db(
-            &conn,
-            &LogQueryFilter {
-                tyre_set_code: Some("Set #DemoDefault".to_string()),
-                ..Default::default()
-            },
-        )
-        .unwrap();
-        assert!(default_logs
-            .iter()
-            .all(|l| l.track_name == "上海国际赛车场"));
+        // Empty report still writes BOM + header only
+        let empty = build_trend_report_from_logs("Set #None", &[]);
+        let empty_out = render_trend_csv(&empty, None, Some("en-US"));
         assert_eq!(
-            seed_demo_trend_logs_db(&conn, "Set #DemoDefault").unwrap(),
-            0
+            parse_rfc4180(empty_out.strip_prefix('\u{FEFF}').unwrap()).len(),
+            1
         );
+    }
+
+    #[test]
+    fn test_export_trend_csv_to_temp_path() {
+        let dir = TempDirGuard::new("pitwall_trend_csv");
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+        seed_demo_trend_logs_db_with_locale(&conn, "Set #CsvExport", Some("en-US")).unwrap();
+
+        let csv_path = dir.0.join("trend.csv");
+        let (report, window) =
+            query_trend_csv_source(&conn, "Set #CsvExport", None).expect("query source");
+        assert_eq!(report.nodes.len(), 6);
+        let out = render_trend_csv(&report, window, Some("en-US"));
+        atomic_write_bytes(&csv_path, out.as_bytes()).unwrap();
+
+        let bytes = fs::read(&csv_path).unwrap();
+        assert_eq!(&bytes[..3], &[0xEF, 0xBB, 0xBF]);
+        let text = std::str::from_utf8(&bytes[3..]).unwrap();
+        let rows = parse_rfc4180(text);
+        assert_eq!(rows.len(), 7, "header + 6 heat-cycle rows");
+        assert_eq!(rows[0].len(), 20);
+        assert_eq!(rows[0][0], "Date");
+        for row in &rows[1..] {
+            assert_eq!(row.len(), 20);
+            assert_eq!(row[4], "HOT_PIT_IN");
+            // 3-decimal pressure columns (avg cold/hot/delta + 4 wheels x 2)
+            for idx in [5, 6, 7, 10, 11, 12, 13, 14, 15, 16, 17] {
+                let parts: Vec<&str> = row[idx].split('.').collect();
+                assert_eq!(parts.len(), 2, "column {idx} should be decimal");
+                assert_eq!(parts[1].len(), 3, "column {idx} should have 3 decimals");
+            }
+            assert!(row[18] == "0" || row[18] == "1");
+            assert_eq!(row[19], "4");
+        }
+
+        // Track filter yields zero rows but still writes header
+        let filtered_path = dir.0.join("trend_filtered.csv");
+        let (filtered_report, filtered_window) =
+            query_trend_csv_source(&conn, "Set #CsvExport", Some("No Such Track")).unwrap();
+        assert!(filtered_report.nodes.is_empty());
+        let filtered_out = render_trend_csv(&filtered_report, filtered_window, Some("en-US"));
+        atomic_write_bytes(&filtered_path, filtered_out.as_bytes()).unwrap();
+        let filtered_rows =
+            parse_rfc4180(std::str::from_utf8(&fs::read(&filtered_path).unwrap()[3..]).unwrap());
+        assert_eq!(filtered_rows.len(), 1);
+
+        // Invalid paths are rejected by the shared CSV path validator
+        assert!(validate_csv_export_path(Path::new("")).is_err());
+        assert!(validate_csv_export_path(Path::new("bad.txt")).is_err());
+        assert!(validate_csv_export_path(&dir.0).is_err());
+        assert!(validate_csv_export_path(&csv_path).is_ok());
+
+        // Blank tyre code surfaces an error
+        assert!(query_trend_csv_source(&conn, "   ", None).is_err());
     }
 }

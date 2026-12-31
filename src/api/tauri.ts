@@ -11,10 +11,12 @@ import type {
   LogQueryFilter,
   MeasurementLog,
   NewMeasurementLog,
+  NewSetupSnapshot,
   OmiInput,
   OmiOutput,
   PagedMeasurementLogs,
   ReportFilter,
+  SetupSnapshot,
   TempCompInput,
   TempCompOutput,
   TrialCorrectionInput,
@@ -148,12 +150,24 @@ export function backupDatabase(filePath: string): Promise<void> {
   return invoke<void>("backup_database", { filePath });
 }
 
-export function restoreDatabase(filePath: string): Promise<void> {
-  return invoke<void>("restore_database", { filePath });
+export function restoreDatabase(
+  filePath: string,
+  locale?: LocaleCode
+): Promise<void> {
+  return invoke<void>(
+    "restore_database",
+    locale != null ? { filePath, locale } : { filePath }
+  );
 }
 
-export function importLogsCsv(filePath: string): Promise<ImportLogsCsvResult> {
-  return invoke<ImportLogsCsvResult>("import_logs_csv", { filePath });
+export function importLogsCsv(
+  filePath: string,
+  locale?: LocaleCode
+): Promise<ImportLogsCsvResult> {
+  return invoke<ImportLogsCsvResult>(
+    "import_logs_csv",
+    locale != null ? { filePath, locale } : { filePath }
+  );
 }
 
 export function queryMeasurementLogsPaged(
@@ -208,6 +222,41 @@ export function exportEventReportHtml(
   filePath: string
 ): Promise<void> {
   return invoke<void>("export_event_report_html", { filter, filePath });
+}
+
+export function listSetupSnapshots(): Promise<SetupSnapshot[]> {
+  return invoke<SetupSnapshot[]>("list_setup_snapshots");
+}
+
+export function saveSetupSnapshot(
+  snapshot: NewSetupSnapshot
+): Promise<SetupSnapshot> {
+  return invoke<SetupSnapshot>("save_setup_snapshot", { snapshot });
+}
+
+export function deleteSetupSnapshot(id: number): Promise<void> {
+  return invoke<void>("delete_setup_snapshot", { id });
+}
+
+export function exportTrendCsv(
+  filePath: string,
+  tyreSetCode: string,
+  trackName?: string | null,
+  locale?: LocaleCode | null
+): Promise<number> {
+  const args: {
+    filePath: string;
+    tyreSetCode: string;
+    trackName?: string;
+    locale?: LocaleCode;
+  } = { filePath, tyreSetCode };
+  if (trackName != null) {
+    args.trackName = trackName;
+  }
+  if (locale != null) {
+    args.locale = locale;
+  }
+  return invoke<number>("export_trend_csv", args);
 }
 
 export function getDbInfo(): Promise<DbInfo> {

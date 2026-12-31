@@ -58,6 +58,7 @@ pub fn run() {
                 storage::append_log(&app_dir, "ERROR", &format!("数据库初始化失败: {e}"));
                 return Err(std::io::Error::other(e).into());
             }
+            db::run_startup_health_check(&conn, &app_dir);
 
             app.manage(AppState {
                 db: Arc::new(Mutex::new(conn)),
@@ -96,8 +97,12 @@ pub fn run() {
             db::restore_database,
             db::export_logs_csv,
             db::import_logs_csv,
+            db::list_setup_snapshots,
+            db::save_setup_snapshot,
+            db::delete_setup_snapshot,
             analytics::get_tyre_set_trend_report,
             analytics::seed_demo_trend_logs,
+            analytics::export_trend_csv,
             report::preview_event_report,
             report::export_event_report_html,
         ])

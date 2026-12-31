@@ -81,6 +81,16 @@ impl AppLocale {
         self.code()
     }
 
+    /// Picks the localized variant for this locale.
+    pub fn pick<'a>(self, zh: &'a str, en: &'a str, ja: &'a str, de: &'a str) -> &'a str {
+        match self {
+            Self::ZhCn => zh,
+            Self::EnUs => en,
+            Self::JaJp => ja,
+            Self::DeDe => de,
+        }
+    }
+
     pub fn wheel_label(self, wheel: WheelId) -> &'static str {
         match (self, wheel) {
             (Self::ZhCn, WheelId::Fl) => "FL (左前)",
@@ -214,6 +224,102 @@ impl AppLocale {
                 Self::EnUs => "Notes",
                 Self::JaJp => "備考",
                 Self::DeDe => "Notizen",
+            }
+            .to_string(),
+        );
+        h
+    }
+
+    /// Headers for the trend report CSV export (one row per heat-cycle node).
+    pub fn trend_csv_headers(self) -> Vec<String> {
+        let base: Vec<&str> = match self {
+            Self::ZhCn => vec![
+                "日期",
+                "时间",
+                "赛道",
+                "节次",
+                "阶段",
+                "平均冷压(bar)",
+                "平均热压(bar)",
+                "平均ΔP(bar)",
+                "环境温度(°C)",
+                "赛道温度(°C)",
+            ],
+            Self::EnUs => vec![
+                "Date",
+                "Time",
+                "Track",
+                "Session",
+                "Stage",
+                "Avg Cold (bar)",
+                "Avg Hot (bar)",
+                "Avg ΔP (bar)",
+                "Ambient Temp (°C)",
+                "Track Temp (°C)",
+            ],
+            Self::JaJp => vec![
+                "日付",
+                "時刻",
+                "サーキット",
+                "セッション",
+                "ステージ",
+                "平均冷間圧(bar)",
+                "平均温間圧(bar)",
+                "平均ΔP(bar)",
+                "外気温(°C)",
+                "路面温度(°C)",
+            ],
+            Self::DeDe => vec![
+                "Datum",
+                "Uhrzeit",
+                "Strecke",
+                "Session",
+                "Phase",
+                "Ø Kaltdruck (bar)",
+                "Ø Heißdruck (bar)",
+                "Ø ΔP (bar)",
+                "Umgebungstemp. (°C)",
+                "Streckentemp. (°C)",
+            ],
+        };
+        let mut h: Vec<String> = base.into_iter().map(str::to_string).collect();
+
+        for wheel in ["FL", "FR", "RL", "RR"] {
+            match self {
+                Self::ZhCn => {
+                    h.push(format!("{wheel}冷压(bar)"));
+                    h.push(format!("{wheel}热压(bar)"));
+                }
+                Self::EnUs => {
+                    h.push(format!("{wheel} Cold (bar)"));
+                    h.push(format!("{wheel} Hot (bar)"));
+                }
+                Self::JaJp => {
+                    h.push(format!("{wheel}冷間圧(bar)"));
+                    h.push(format!("{wheel}温間圧(bar)"));
+                }
+                Self::DeDe => {
+                    h.push(format!("{wheel} Kalt (bar)"));
+                    h.push(format!("{wheel} Heiß (bar)"));
+                }
+            }
+        }
+
+        h.push(
+            match self {
+                Self::ZhCn => "目标窗口命中",
+                Self::EnUs => "Target Window Hit",
+                Self::JaJp => "目標ウィンドウ命中",
+                Self::DeDe => "Zielfenster-Treffer",
+            }
+            .to_string(),
+        );
+        h.push(
+            match self {
+                Self::ZhCn => "样本数",
+                Self::EnUs => "Sample Count",
+                Self::JaJp => "サンプル数",
+                Self::DeDe => "Stichprobenanzahl",
             }
             .to_string(),
         );
