@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { save } from "@tauri-apps/plugin-dialog";
 import {
   Bar,
   BarChart,
@@ -15,6 +16,7 @@ import {
 import {
   Activity,
   AlertTriangle,
+  Download,
   Flame,
   Gauge,
   Sparkles,
@@ -22,8 +24,10 @@ import {
   TrendingUp,
 } from "lucide-react";
 import {
+  exportTrendCsv,
   getTyreSetTrendReport,
   getTyreSetsSummary,
+  isTauriRuntime,
   seedDemoTrendLogs,
 } from "../api/tauri";
 import { useI18n } from "../i18n";
@@ -146,6 +150,382 @@ function buildChartRow(
   };
 }
 
+interface PressureTrendChartProps {
+  chartData: ChartRow[];
+  pressureDomain: [number, number];
+  tempDomain: [number, number];
+  wheelView: WheelViewMode;
+  hotMinBar: number;
+  hotMaxBar: number;
+  showDots: boolean;
+  animateCharts: boolean;
+}
+
+const PressureTrendChart = memo(function PressureTrendChart({
+  chartData,
+  pressureDomain,
+  tempDomain,
+  wheelView,
+  hotMinBar,
+  hotMaxBar,
+  showDots,
+  animateCharts,
+}: PressureTrendChartProps) {
+  const { dict, fmt } = useI18n();
+
+  const formatPressureTooltip = (
+    value: unknown,
+    name: unknown
+  ): [string, string] => {
+    const label = String(name ?? "");
+    const num = toFiniteOrNull(value);
+    if (num === null) return ["—", label];
+    if (
+      label === dict.trend.legendTrackTemp ||
+      label === dict.trend.legendAmbientTemp ||
+      label.includes(dict.common.units.celsius)
+    ) {
+      return [`${num.toFixed(1)} ${dict.common.units.celsius}`, label];
+    }
+    return [`${num.toFixed(2)} ${dict.common.units.bar}`, label];
+  };
+
+  return (
+    <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+            {dict.trend.chart1Title}
+          </h3>
+          <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
+            {fmt(dict.trend.chart1Subtitle, {
+              min: hotMinBar.toFixed(2),
+              max: hotMaxBar.toFixed(2),
+            })}
+          </p>
+        </div>
+        <span className="text-[11px] font-mono text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-1 rounded">
+          {dict.trend.chart1UnitBadge}
+        </span>
+      </div>
+
+      <div className="h-[340px] w-full min-w-0">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+          <ComposedChart
+            data={chartData}
+            margin={{ top: 12, right: 20, left: 10, bottom: 8 }}
+          >
+            <CartesianGrid stroke="#1F2937" strokeDasharray="3 3" />
+            <XAxis
+              dataKey="xLabel"
+              stroke="#94A3B8"
+              minTickGap={24}
+              interval="preserveStartEnd"
+              tick={{ fill: "#94A3B8", fontSize: 11 }}
+            />
+            <YAxis
+              yAxisId="pressure"
+              width={58}
+              stroke="#06B6D4"
+              domain={pressureDomain}
+              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tickFormatter={(v) => {
+                const num = toFiniteOrNull(v);
+                return num === null ? "" : num.toFixed(2);
+              }}
+              label={{
+                value: dict.trend.yAxisPressure,
+                angle: -90,
+                position: "insideLeft",
+                dx: -6,
+                fill: "#94A3B8",
+                fontSize: 11,
+              }}
+            />
+            <YAxis
+              yAxisId="temp"
+              orientation="right"
+              width={54}
+              stroke="#FB7185"
+              domain={tempDomain}
+              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tickFormatter={(v) => {
+                const num = toFiniteOrNull(v);
+                return num === null ? "" : `${num.toFixed(0)}${dict.common.units.celsius}`;
+              }}
+              label={{
+                value: dict.trend.yAxisTemp,
+                angle: 90,
+                position: "insideRight",
+                dx: 6,
+                fill: "#94A3B8",
+                fontSize: 11,
+              }}
+            />
+            <Tooltip
+              contentStyle={{
+                backgroundColor: "#090C10",
+                borderColor: "#1F2937",
+                borderRadius: "8px",
+                fontSize: "12px",
+                color: "#E2E8F0",
+              }}
+              formatter={formatPressureTooltip}
+            />
+            <Legend wrapperStyle={{ fontSize: "12px" }} />
+            <ReferenceArea
+              yAxisId="pressure"
+              y1={hotMinBar}
+              y2={hotMaxBar}
+              fill="#10B981"
+              fillOpacity={0.14}
+              stroke="#10B981"
+              strokeOpacity={0.35}
+              strokeDasharray="3 3"
+              label={{
+                value: fmt(dict.trend.refWindow, {
+                  min: hotMinBar.toFixed(2),
+                  max: hotMaxBar.toFixed(2),
+                }),
+                position: "insideTopRight",
+                fill: "#10B981",
+                fontSize: 10,
+              }}
+            />
+
+            {wheelView === "four" ? (
+              <>
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="flHot"
+                  name={dict.trend.legendFlHot}
+                  stroke={WHEEL_COLORS.fl}
+                  strokeWidth={2.5}
+                  isAnimationActive={animateCharts}
+                  dot={showDots ? { r: 4 } : false}
+                />
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="frHot"
+                  name={dict.trend.legendFrHot}
+                  stroke={WHEEL_COLORS.fr}
+                  strokeWidth={2.5}
+                  isAnimationActive={animateCharts}
+                  dot={showDots ? { r: 4 } : false}
+                />
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="rlHot"
+                  name={dict.trend.legendRlHot}
+                  stroke={WHEEL_COLORS.rl}
+                  strokeWidth={2.5}
+                  isAnimationActive={animateCharts}
+                  dot={showDots ? { r: 4 } : false}
+                />
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="rrHot"
+                  name={dict.trend.legendRrHot}
+                  stroke={WHEEL_COLORS.rr}
+                  strokeWidth={2.5}
+                  isAnimationActive={animateCharts}
+                  dot={showDots ? { r: 4 } : false}
+                />
+              </>
+            ) : (
+              <>
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="coldBar"
+                  name={dict.trend.legendCold}
+                  stroke="#06B6D4"
+                  strokeWidth={2}
+                  isAnimationActive={animateCharts}
+                  dot={showDots ? { r: 3.5 } : false}
+                />
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="hotActualBar"
+                  name={dict.trend.legendHotActual}
+                  stroke="#F59E0B"
+                  strokeWidth={2.5}
+                  isAnimationActive={animateCharts}
+                  dot={showDots ? { r: 4.5 } : false}
+                />
+                <Line
+                  yAxisId="pressure"
+                  type="monotone"
+                  dataKey="hotTargetBar"
+                  name={dict.trend.legendHotTarget}
+                  stroke="#10B981"
+                  strokeDasharray="5 4"
+                  strokeWidth={1.75}
+                  isAnimationActive={animateCharts}
+                  dot={false}
+                />
+              </>
+            )}
+
+            <Line
+              yAxisId="temp"
+              type="monotone"
+              dataKey="trackTempC"
+              name={dict.trend.legendTrackTemp}
+              stroke="#FB7185"
+              strokeDasharray="4 3"
+              strokeWidth={1.75}
+              isAnimationActive={animateCharts}
+              dot={showDots ? { r: 2.5 } : false}
+            />
+            <Line
+              yAxisId="temp"
+              type="monotone"
+              dataKey="ambientTempC"
+              name={dict.trend.legendAmbientTemp}
+              stroke="#94A3B8"
+              strokeDasharray="2 3"
+              strokeWidth={1.5}
+              isAnimationActive={animateCharts}
+              dot={false}
+            />
+          </ComposedChart>
+        </ResponsiveContainer>
+      </div>
+    </section>
+  );
+});
+
+interface DeltaPBarChartProps {
+  chartData: ChartRow[];
+  deltaPDomain: [number, number];
+  wheelView: WheelViewMode;
+  animateCharts: boolean;
+}
+
+const DeltaPBarChart = memo(function DeltaPBarChart({
+  chartData,
+  deltaPDomain,
+  wheelView,
+  animateCharts,
+}: DeltaPBarChartProps) {
+  const { dict, fmt } = useI18n();
+
+  const formatDeltaPTooltip = (val: unknown, name: unknown): [string, string] => {
+    const label = String(name ?? "");
+    const num = toFiniteOrNull(val);
+    if (num === null) return ["—", label];
+    return [`${formatSigned(num, 2)} ${dict.common.units.bar}`, label];
+  };
+
+  return (
+    <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-4">
+      <div className="flex items-center justify-between mb-3">
+        <div>
+          <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+            {fmt(dict.trend.chart2Title, {
+              mode:
+                wheelView === "four"
+                  ? dict.trend.chart2FourMode
+                  : wheelView.toUpperCase(),
+            })}
+          </h3>
+          <p className="text-[11px] text-slate-400 mt-0.5">
+            {dict.trend.chart2Subtitle}
+          </p>
+        </div>
+        <span className="text-[11px] font-mono text-cyan-300">
+          {dict.trend.chart2UnitBadge}
+        </span>
+      </div>
+
+      <div className="h-[240px] w-full min-w-0">
+        <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
+          <BarChart
+            data={chartData}
+            margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
+          >
+            <CartesianGrid stroke="#1F2937" strokeDasharray="3 3" />
+            <XAxis
+              dataKey="xLabel"
+              stroke="#94A3B8"
+              minTickGap={24}
+              interval="preserveStartEnd"
+              tick={{ fill: "#94A3B8", fontSize: 11 }}
+            />
+            <YAxis
+              stroke="#94A3B8"
+              domain={deltaPDomain}
+              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tickFormatter={(v) => {
+                const num = toFiniteOrNull(v);
+                return num === null ? "" : formatSigned(num, 2);
+              }}
+            />
+            <Tooltip
+              contentStyle={{
+                backgroundColor: "#090C10",
+                borderColor: "#1F2937",
+                borderRadius: "8px",
+                fontSize: "12px",
+                color: "#E2E8F0",
+              }}
+              formatter={formatDeltaPTooltip}
+            />
+            <Legend wrapperStyle={{ fontSize: "12px" }} />
+
+            {wheelView === "four" ? (
+              <>
+                <Bar
+                  dataKey="flDeltaP"
+                  name={dict.trend.legendFlDeltaP}
+                  fill={WHEEL_COLORS.fl}
+                  isAnimationActive={animateCharts}
+                  radius={[3, 3, 0, 0]}
+                />
+                <Bar
+                  dataKey="frDeltaP"
+                  name={dict.trend.legendFrDeltaP}
+                  fill={WHEEL_COLORS.fr}
+                  isAnimationActive={animateCharts}
+                  radius={[3, 3, 0, 0]}
+                />
+                <Bar
+                  dataKey="rlDeltaP"
+                  name={dict.trend.legendRlDeltaP}
+                  fill={WHEEL_COLORS.rl}
+                  isAnimationActive={animateCharts}
+                  radius={[3, 3, 0, 0]}
+                />
+                <Bar
+                  dataKey="rrDeltaP"
+                  name={dict.trend.legendRrDeltaP}
+                  fill={WHEEL_COLORS.rr}
+                  isAnimationActive={animateCharts}
+                  radius={[3, 3, 0, 0]}
+                />
+              </>
+            ) : (
+              <Bar
+                dataKey="deltaPBar"
+                name={dict.trend.legendDeltaP}
+                fill="#F59E0B"
+                isAnimationActive={animateCharts}
+                radius={[4, 4, 0, 0]}
+              />
+            )}
+          </BarChart>
+        </ResponsiveContainer>
+      </div>
+    </section>
+  );
+});
+
 export function TrendAnalyticsTab({
   activePreset,
   activeSetCode,
@@ -160,6 +540,7 @@ export function TrendAnalyticsTab({
   const mountedRef = useRef(true);
   const requestIdRef = useRef(0);
   const seedingRef = useRef(false);
+  const exportingRef = useRef(false);
   const prevActiveSetCodeRef = useRef(activeSetCode);
 
   const [tyreSets, setTyreSets] = useState<TyreSetSummary[]>([]);
@@ -175,6 +556,7 @@ export function TrendAnalyticsTab({
   const [loading, setLoading] = useState<boolean>(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [seeding, setSeeding] = useState<boolean>(false);
+  const [exporting, setExporting] = useState<boolean>(false);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -273,6 +655,42 @@ export function TrendAnalyticsTab({
     }
   };
 
+  const handleExportTrendCsv = async () => {
+    if (!isTauriRuntime()) {
+      onNotify("info", dict.trend.exportUnavailable);
+      return;
+    }
+    if (exportingRef.current) return;
+    exportingRef.current = true;
+    setExporting(true);
+    const targetSet = (selectedSetCode || activeSetCode || "SET-01").trim();
+    try {
+      const filePath = await save({
+        title: dict.trend.exportDialogTitle,
+        defaultPath: `pitwall-trend-${targetSet}.csv`,
+        filters: [{ name: "CSV", extensions: ["csv"] }],
+      });
+      if (!filePath) return;
+      const count = await exportTrendCsv(
+        filePath,
+        targetSet,
+        selectedTrack || null,
+        locale
+      );
+      if (!mountedRef.current) return;
+      onNotify("success", fmt(dict.trend.exportSuccess, { count }));
+    } catch (err) {
+      if (!mountedRef.current) return;
+      const msg = err instanceof Error ? err.message : String(err);
+      onNotify("error", fmt(dict.trend.exportFailed, { err: msg }));
+    } finally {
+      exportingRef.current = false;
+      if (mountedRef.current) {
+        setExporting(false);
+      }
+    }
+  };
+
   const setOptions = useMemo(() => {
     const codes = new Set<string>();
     if (selectedSetCode) codes.add(selectedSetCode);
@@ -357,60 +775,54 @@ export function TrendAnalyticsTab({
   const showDots = chartData.length <= 40;
   const animateCharts = chartData.length <= 60;
 
-  const wheelViewOptions: { id: WheelViewMode; label: string }[] = [
-    { id: "avg", label: dict.trend.wheelViews.avg },
-    { id: "fl", label: dict.trend.wheelViews.fl },
-    { id: "fr", label: dict.trend.wheelViews.fr },
-    { id: "rl", label: dict.trend.wheelViews.rl },
-    { id: "rr", label: dict.trend.wheelViews.rr },
-    { id: "four", label: dict.trend.wheelViews.four },
-  ];
-
-  const formatPressureTooltip = (value: unknown, name: unknown): [string, string] => {
-    const label = String(name ?? "");
-    const num = toFiniteOrNull(value);
-    if (num === null) return ["—", label];
-    if (
-      label === dict.trend.legendTrackTemp ||
-      label === dict.trend.legendAmbientTemp ||
-      label.includes(dict.common.units.celsius)
-    ) {
-      return [`${num.toFixed(1)} ${dict.common.units.celsius}`, label];
-    }
-    return [`${num.toFixed(2)} ${dict.common.units.bar}`, label];
-  };
-
-  const formatDeltaPTooltip = (val: unknown, name: unknown): [string, string] => {
-    const label = String(name ?? "");
-    const num = toFiniteOrNull(val);
-    if (num === null) return ["—", label];
-    return [`${formatSigned(num, 2)} ${dict.common.units.bar}`, label];
-  };
-
-  const hasSlope =
-    report?.slopePer10CBar !== null &&
-    report?.slopePer10CBar !== undefined &&
-    Number.isFinite(report.slopePer10CBar);
-
-  const rSquaredVal = report?.rSquared;
-  const rSquaredText = fmt(dict.trend.rSquared, {
-    val:
-      typeof rSquaredVal === "number" && Number.isFinite(rSquaredVal)
-        ? rSquaredVal.toFixed(2)
-        : "—",
-  });
-  const trackSlopeVal = report?.trackTempSlopeBarPerC;
-  const trackTempSlopeText =
-    typeof trackSlopeVal === "number" && Number.isFinite(trackSlopeVal)
-      ? fmt(dict.trend.slopePer10C, {
-          sign: trackSlopeVal >= 0 ? "+" : "",
-          val: (trackSlopeVal * 10).toFixed(2),
-        })
-      : "—";
-  const hitRateUsesPreset = matchesPresetCompound(
-    report?.tyreCompound,
-    activePreset.name
+  const wheelViewOptions = useMemo<{ id: WheelViewMode; label: string }[]>(
+    () => [
+      { id: "avg", label: dict.trend.wheelViews.avg },
+      { id: "fl", label: dict.trend.wheelViews.fl },
+      { id: "fr", label: dict.trend.wheelViews.fr },
+      { id: "rl", label: dict.trend.wheelViews.rl },
+      { id: "rr", label: dict.trend.wheelViews.rr },
+      { id: "four", label: dict.trend.wheelViews.four },
+    ],
+    [dict.trend.wheelViews]
   );
+
+  const kpiDerived = useMemo(() => {
+    const slopeVal = report?.slopePer10CBar;
+    const hasSlope =
+      slopeVal !== null &&
+      slopeVal !== undefined &&
+      Number.isFinite(slopeVal);
+    const rSquaredVal = report?.rSquared;
+    const rSquaredText = fmt(dict.trend.rSquared, {
+      val:
+        typeof rSquaredVal === "number" && Number.isFinite(rSquaredVal)
+          ? rSquaredVal.toFixed(2)
+          : "—",
+    });
+    const trackSlopeVal = report?.trackTempSlopeBarPerC;
+    const trackTempSlopeText =
+      typeof trackSlopeVal === "number" && Number.isFinite(trackSlopeVal)
+        ? fmt(dict.trend.slopePer10C, {
+            sign: trackSlopeVal >= 0 ? "+" : "",
+            val: (trackSlopeVal * 10).toFixed(2),
+          })
+        : "—";
+    const hitRateUsesPreset = matchesPresetCompound(
+      report?.tyreCompound,
+      activePreset.name
+    );
+    return { hasSlope, rSquaredText, trackTempSlopeText, hitRateUsesPreset };
+  }, [
+    report,
+    activePreset.name,
+    dict.trend.rSquared,
+    dict.trend.slopePer10C,
+    fmt,
+  ]);
+
+  const { hasSlope, rSquaredText, trackTempSlopeText, hitRateUsesPreset } =
+    kpiDerived;
 
   return (
     <div className="flex flex-col gap-4 h-full overflow-y-auto pr-1">
@@ -495,41 +907,52 @@ export function TrendAnalyticsTab({
           </div>
         </div>
 
-        {/* X-Axis Mode Toggle */}
-        <div>
-          <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
-            {dict.trend.xAxisModeLabel}
-          </span>
-          <div
-            role="group"
-            aria-label={dict.trend.xAxisModeLabel}
-            className="inline-flex rounded bg-carbon-900 border border-[#1F2937] p-0.5 gap-0.5"
-          >
-            <button
-              type="button"
-              aria-pressed={xAxisMode === "session"}
-              onClick={() => setXAxisMode("session")}
-              className={`px-2.5 py-1 rounded text-xs transition-colors ${
-                xAxisMode === "session"
-                  ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-medium"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
+        <div className="flex flex-wrap items-end gap-2">
+          {/* X-Axis Mode Toggle */}
+          <div>
+            <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+              {dict.trend.xAxisModeLabel}
+            </span>
+            <div
+              role="group"
+              aria-label={dict.trend.xAxisModeLabel}
+              className="inline-flex rounded bg-carbon-900 border border-[#1F2937] p-0.5 gap-0.5"
             >
-              {dict.trend.xAxisSession}
-            </button>
-            <button
-              type="button"
-              aria-pressed={xAxisMode === "trackTemp"}
-              onClick={() => setXAxisMode("trackTemp")}
-              className={`px-2.5 py-1 rounded text-xs transition-colors ${
-                xAxisMode === "trackTemp"
-                  ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-medium"
-                  : "text-slate-400 hover:text-slate-200"
-              }`}
-            >
-              {dict.trend.xAxisTrackTemp}
-            </button>
+              <button
+                type="button"
+                aria-pressed={xAxisMode === "session"}
+                onClick={() => setXAxisMode("session")}
+                className={`px-2.5 py-1 rounded text-xs transition-colors ${
+                  xAxisMode === "session"
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-medium"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {dict.trend.xAxisSession}
+              </button>
+              <button
+                type="button"
+                aria-pressed={xAxisMode === "trackTemp"}
+                onClick={() => setXAxisMode("trackTemp")}
+                className={`px-2.5 py-1 rounded text-xs transition-colors ${
+                  xAxisMode === "trackTemp"
+                    ? "bg-cyan-500/20 text-cyan-300 border border-cyan-500/40 font-medium"
+                    : "text-slate-400 hover:text-slate-200"
+                }`}
+              >
+                {dict.trend.xAxisTrackTemp}
+              </button>
+            </div>
           </div>
+          <button
+            type="button"
+            onClick={() => void handleExportTrendCsv()}
+            disabled={exporting}
+            className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 transition-colors"
+          >
+            <Download className="w-3.5 h-3.5" />
+            {exporting ? dict.trend.exportingCsv : dict.trend.exportCsv}
+          </button>
         </div>
       </section>
 
@@ -694,315 +1117,22 @@ export function TrendAnalyticsTab({
         </section>
       ) : (
         <>
-          {/* Chart 1: Cold & Hot Pressure + Temp + Target Band */}
-          <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-4">
-            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  {dict.trend.chart1Title}
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
-                  {fmt(dict.trend.chart1Subtitle, {
-                    min: activePreset.hotMinBar.toFixed(2),
-                    max: activePreset.hotMaxBar.toFixed(2),
-                  })}
-                </p>
-              </div>
-              <span className="text-[11px] font-mono text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-1 rounded">
-                {dict.trend.chart1UnitBadge}
-              </span>
-            </div>
-
-            <div className="h-[340px] w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                <ComposedChart
-                  data={chartData}
-                  margin={{ top: 12, right: 20, left: 10, bottom: 8 }}
-                >
-                  <CartesianGrid stroke="#1F2937" strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="xLabel"
-                    stroke="#94A3B8"
-                    minTickGap={24}
-                    interval="preserveStartEnd"
-                    tick={{ fill: "#94A3B8", fontSize: 11 }}
-                  />
-                  <YAxis
-                    yAxisId="pressure"
-                    width={58}
-                    stroke="#06B6D4"
-                    domain={pressureDomain}
-                    tick={{ fill: "#94A3B8", fontSize: 11 }}
-                    tickFormatter={(v) => {
-                      const num = toFiniteOrNull(v);
-                      return num === null ? "" : num.toFixed(2);
-                    }}
-                    label={{
-                      value: dict.trend.yAxisPressure,
-                      angle: -90,
-                      position: "insideLeft",
-                      dx: -6,
-                      fill: "#94A3B8",
-                      fontSize: 11,
-                    }}
-                  />
-                  <YAxis
-                    yAxisId="temp"
-                    orientation="right"
-                    width={54}
-                    stroke="#FB7185"
-                    domain={tempDomain}
-                    tick={{ fill: "#94A3B8", fontSize: 11 }}
-                    tickFormatter={(v) => {
-                      const num = toFiniteOrNull(v);
-                      return num === null ? "" : `${num.toFixed(0)}${dict.common.units.celsius}`;
-                    }}
-                    label={{
-                      value: dict.trend.yAxisTemp,
-                      angle: 90,
-                      position: "insideRight",
-                      dx: 6,
-                      fill: "#94A3B8",
-                      fontSize: 11,
-                    }}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#090C10",
-                      borderColor: "#1F2937",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                      color: "#E2E8F0",
-                    }}
-                    formatter={formatPressureTooltip}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
-                  <ReferenceArea
-                    yAxisId="pressure"
-                    y1={activePreset.hotMinBar}
-                    y2={activePreset.hotMaxBar}
-                    fill="#10B981"
-                    fillOpacity={0.14}
-                    stroke="#10B981"
-                    strokeOpacity={0.35}
-                    strokeDasharray="3 3"
-                    label={{
-                      value: fmt(dict.trend.refWindow, {
-                        min: activePreset.hotMinBar.toFixed(2),
-                        max: activePreset.hotMaxBar.toFixed(2),
-                      }),
-                      position: "insideTopRight",
-                      fill: "#10B981",
-                      fontSize: 10,
-                    }}
-                  />
-
-                  {wheelView === "four" ? (
-                    <>
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="flHot"
-                        name={dict.trend.legendFlHot}
-                        stroke={WHEEL_COLORS.fl}
-                        strokeWidth={2.5}
-                        isAnimationActive={animateCharts}
-                        dot={showDots ? { r: 4 } : false}
-                      />
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="frHot"
-                        name={dict.trend.legendFrHot}
-                        stroke={WHEEL_COLORS.fr}
-                        strokeWidth={2.5}
-                        isAnimationActive={animateCharts}
-                        dot={showDots ? { r: 4 } : false}
-                      />
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="rlHot"
-                        name={dict.trend.legendRlHot}
-                        stroke={WHEEL_COLORS.rl}
-                        strokeWidth={2.5}
-                        isAnimationActive={animateCharts}
-                        dot={showDots ? { r: 4 } : false}
-                      />
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="rrHot"
-                        name={dict.trend.legendRrHot}
-                        stroke={WHEEL_COLORS.rr}
-                        strokeWidth={2.5}
-                        isAnimationActive={animateCharts}
-                        dot={showDots ? { r: 4 } : false}
-                      />
-                    </>
-                  ) : (
-                    <>
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="coldBar"
-                        name={dict.trend.legendCold}
-                        stroke="#06B6D4"
-                        strokeWidth={2}
-                        isAnimationActive={animateCharts}
-                        dot={showDots ? { r: 3.5 } : false}
-                      />
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="hotActualBar"
-                        name={dict.trend.legendHotActual}
-                        stroke="#F59E0B"
-                        strokeWidth={2.5}
-                        isAnimationActive={animateCharts}
-                        dot={showDots ? { r: 4.5 } : false}
-                      />
-                      <Line
-                        yAxisId="pressure"
-                        type="monotone"
-                        dataKey="hotTargetBar"
-                        name={dict.trend.legendHotTarget}
-                        stroke="#10B981"
-                        strokeDasharray="5 4"
-                        strokeWidth={1.75}
-                        isAnimationActive={animateCharts}
-                        dot={false}
-                      />
-                    </>
-                  )}
-
-                  <Line
-                    yAxisId="temp"
-                    type="monotone"
-                    dataKey="trackTempC"
-                    name={dict.trend.legendTrackTemp}
-                    stroke="#FB7185"
-                    strokeDasharray="4 3"
-                    strokeWidth={1.75}
-                    isAnimationActive={animateCharts}
-                    dot={showDots ? { r: 2.5 } : false}
-                  />
-                  <Line
-                    yAxisId="temp"
-                    type="monotone"
-                    dataKey="ambientTempC"
-                    name={dict.trend.legendAmbientTemp}
-                    stroke="#94A3B8"
-                    strokeDasharray="2 3"
-                    strokeWidth={1.5}
-                    isAnimationActive={animateCharts}
-                    dot={false}
-                  />
-                </ComposedChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
-
-          {/* Chart 2: Per-Session Delta-P Bar Chart */}
-          <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-4">
-            <div className="flex items-center justify-between mb-3">
-              <div>
-                <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
-                  {fmt(dict.trend.chart2Title, {
-                    mode:
-                      wheelView === "four"
-                        ? dict.trend.chart2FourMode
-                        : wheelView.toUpperCase(),
-                  })}
-                </h3>
-                <p className="text-[11px] text-slate-400 mt-0.5">
-                  {dict.trend.chart2Subtitle}
-                </p>
-              </div>
-              <span className="text-[11px] font-mono text-cyan-300">
-                {dict.trend.chart2UnitBadge}
-              </span>
-            </div>
-
-            <div className="h-[240px] w-full min-w-0">
-              <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0}>
-                <BarChart
-                  data={chartData}
-                  margin={{ top: 8, right: 16, left: 0, bottom: 8 }}
-                >
-                  <CartesianGrid stroke="#1F2937" strokeDasharray="3 3" />
-                  <XAxis
-                    dataKey="xLabel"
-                    stroke="#94A3B8"
-                    minTickGap={24}
-                    interval="preserveStartEnd"
-                    tick={{ fill: "#94A3B8", fontSize: 11 }}
-                  />
-                  <YAxis
-                    stroke="#94A3B8"
-                    domain={deltaPDomain}
-                    tick={{ fill: "#94A3B8", fontSize: 11 }}
-                    tickFormatter={(v) => {
-                      const num = toFiniteOrNull(v);
-                      return num === null ? "" : formatSigned(num, 2);
-                    }}
-                  />
-                  <Tooltip
-                    contentStyle={{
-                      backgroundColor: "#090C10",
-                      borderColor: "#1F2937",
-                      borderRadius: "8px",
-                      fontSize: "12px",
-                      color: "#E2E8F0",
-                    }}
-                    formatter={formatDeltaPTooltip}
-                  />
-                  <Legend wrapperStyle={{ fontSize: "12px" }} />
-
-                  {wheelView === "four" ? (
-                    <>
-                      <Bar
-                        dataKey="flDeltaP"
-                        name={dict.trend.legendFlDeltaP}
-                        fill={WHEEL_COLORS.fl}
-                        isAnimationActive={animateCharts}
-                        radius={[3, 3, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="frDeltaP"
-                        name={dict.trend.legendFrDeltaP}
-                        fill={WHEEL_COLORS.fr}
-                        isAnimationActive={animateCharts}
-                        radius={[3, 3, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="rlDeltaP"
-                        name={dict.trend.legendRlDeltaP}
-                        fill={WHEEL_COLORS.rl}
-                        isAnimationActive={animateCharts}
-                        radius={[3, 3, 0, 0]}
-                      />
-                      <Bar
-                        dataKey="rrDeltaP"
-                        name={dict.trend.legendRrDeltaP}
-                        fill={WHEEL_COLORS.rr}
-                        isAnimationActive={animateCharts}
-                        radius={[3, 3, 0, 0]}
-                      />
-                    </>
-                  ) : (
-                    <Bar
-                      dataKey="deltaPBar"
-                      name={dict.trend.legendDeltaP}
-                      fill="#F59E0B"
-                      isAnimationActive={animateCharts}
-                      radius={[4, 4, 0, 0]}
-                    />
-                  )}
-                </BarChart>
-              </ResponsiveContainer>
-            </div>
-          </section>
+          <PressureTrendChart
+            chartData={chartData}
+            pressureDomain={pressureDomain}
+            tempDomain={tempDomain}
+            wheelView={wheelView}
+            hotMinBar={activePreset.hotMinBar}
+            hotMaxBar={activePreset.hotMaxBar}
+            showDots={showDots}
+            animateCharts={animateCharts}
+          />
+          <DeltaPBarChart
+            chartData={chartData}
+            deltaPDomain={deltaPDomain}
+            wheelView={wheelView}
+            animateCharts={animateCharts}
+          />
         </>
       )}
     </div>

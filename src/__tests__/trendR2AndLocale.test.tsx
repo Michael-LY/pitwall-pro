@@ -27,6 +27,8 @@ vi.mock("../api/tauri", () => ({
   seedDemoTrendLogs: vi.fn(),
   previewEventReport: vi.fn(),
   exportEventReportHtml: vi.fn(),
+  exportTrendCsv: vi.fn(),
+  isTauriRuntime: vi.fn(() => true),
 }));
 
 const mockedGetTrend = vi.mocked(getTyreSetTrendReport);

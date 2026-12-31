@@ -322,6 +322,16 @@ export interface TranslationSchema {
     sortLabel: string;
     sortNewest: string;
     sortOldest: string;
+    sortByLabel: string;
+    sortColDateTime: string;
+    sortColTrack: string;
+    sortColSession: string;
+    sortColTyreSet: string;
+    sortColAmbient: string;
+    sortColTrackTemp: string;
+    sortDirectionLabel: string;
+    sortAsc: string;
+    sortDesc: string;
     showMoreLogs: string;
     shownOfTotal: string;
     loadMoreLogs: string;
@@ -436,6 +446,12 @@ export interface TranslationSchema {
     legendRlDeltaP: string;
     legendRrDeltaP: string;
     legendDeltaP: string;
+    exportCsv: string;
+    exportingCsv: string;
+    exportDialogTitle: string;
+    exportSuccess: string;
+    exportFailed: string;
+    exportUnavailable: string;
   };
   recordModal: {
     title: string;
