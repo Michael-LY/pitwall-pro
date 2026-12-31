@@ -619,10 +619,10 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
         </div>
 
         <div className="grid grid-cols-2 gap-2 mb-2.5">
-          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2 py-2">
-            <div className="flex items-center gap-1 text-[10px] text-cyan-400 mb-0.5 leading-tight">
+          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2 py-2 min-w-0 flex flex-col justify-between">
+            <div className="flex items-center gap-1 text-[10px] text-cyan-400 mb-0.5 leading-tight whitespace-nowrap">
               <Snowflake className="w-3 h-3 shrink-0" />
-              <span>{dict.idealGas.coldPressureLabel}</span>
+              <span className="truncate">{dict.idealGas.coldPressureLabel}</span>
             </div>
             <div className="font-mono tabular-nums text-xl font-bold text-slate-100 leading-tight whitespace-nowrap">
               {out.coldPressureBar.toFixed(2)}
@@ -632,10 +632,10 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
             </div>
           </div>
 
-          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2 py-2">
-            <div className="flex items-center gap-1 text-[10px] text-amber-400 mb-0.5 leading-tight">
+          <div className="bg-[#090C10] border border-[#1F2937] rounded px-2 py-2 min-w-0 flex flex-col justify-between">
+            <div className="flex items-center gap-1 text-[10px] text-amber-400 mb-0.5 leading-tight whitespace-nowrap">
               <Flame className="w-3 h-3 shrink-0" />
-              <span>{dict.idealGas.hotPressureLabel}</span>
+              <span className="truncate">{dict.idealGas.hotPressureLabel}</span>
             </div>
             <div className="font-mono tabular-nums text-xl font-bold text-amber-400 leading-tight whitespace-nowrap">
               {out.hotPressureBar.toFixed(2)}

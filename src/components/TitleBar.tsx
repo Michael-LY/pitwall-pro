@@ -482,7 +482,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           <div
             role="dialog"
             aria-label={dict.titleBar.atmPopoverTitle}
-            className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50"
+            className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50 whitespace-normal"
           >
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-slate-200">
@@ -652,7 +652,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             <div
               role="dialog"
               aria-label={dict.titleBar.dataMaintenanceTitle}
-              className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50 space-y-3"
+              className="absolute right-0 top-full mt-2 w-80 max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-3 z-50 space-y-2.5 whitespace-normal"
             >
               <div className="text-xs font-semibold text-slate-200">
                 {dict.titleBar.dataMaintenanceTitle}
@@ -696,7 +696,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 type="button"
                 onClick={() => void handleBackupDatabase()}
                 disabled={backingUp}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
               >
                 <Download className="w-3.5 h-3.5 shrink-0" />
                 {backingUp
@@ -708,7 +708,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 type="button"
                 onClick={() => void handleRestoreDatabase()}
                 disabled={restoring}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-amber-400 shrink-0" />
                 {restoring
@@ -732,7 +732,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                       type="button"
                       onClick={() => void handleConfirmRestore()}
                       disabled={restoring}
-                      className="flex-1 inline-flex items-center justify-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+                      className="flex-1 flex items-center justify-center gap-1 px-2.5 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
                     >
                       {restoring
                         ? dict.titleBar.restoringBtn
@@ -742,7 +742,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                       type="button"
                       onClick={() => setPendingRestorePath(null)}
                       disabled={restoring}
-                      className="flex-1 inline-flex items-center justify-center px-2.5 py-1.5 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] border border-[#1F2937] text-slate-300 disabled:opacity-50 transition-colors"
+                      className="flex-1 flex items-center justify-center px-2.5 py-1.5 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] border border-[#1F2937] text-slate-300 disabled:opacity-50 transition-colors"
                     >
                       {dict.titleBar.restoreCancelBtn}
                     </button>
@@ -754,7 +754,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 type="button"
                 onClick={() => void handleImportCsv()}
                 disabled={importingCsv}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
               >
                 <Upload className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                 {importingCsv
@@ -766,7 +766,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
                 type="button"
                 onClick={() => void handleOpenDataDir()}
                 disabled={openingDataDir}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
+                className="w-full flex items-center justify-center gap-1.5 px-3 py-1.5 rounded text-xs font-semibold bg-[#121721] hover:bg-[#1A2230] border border-[#2C3A4B] text-slate-200 disabled:opacity-50 transition-colors"
               >
                 <FolderOpen className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                 {dict.titleBar.openDataDirBtn}
@@ -801,7 +801,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             <div
               role="menu"
               aria-label={dict.titleBar.languageSelectTitle}
-              className="absolute right-0 top-full mt-2 min-w-[196px] max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50"
+              className="absolute right-0 top-full mt-2 min-w-[196px] max-w-[calc(100vw-16px)] rounded-lg bg-[#121721] border border-[#2C3A4B] shadow-2xl p-1.5 z-50 whitespace-normal"
             >
               {locales.map((opt) => {
                 const isActive = opt.code === locale;
