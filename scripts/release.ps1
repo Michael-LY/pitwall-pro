@@ -20,6 +20,42 @@ function Write-Utf8NoBom {
     [System.IO.File]::WriteAllText($Path, $Content, $utf8NoBom)
 }
 
+function Get-Sha256Hex {
+    param([Parameter(Mandatory = $true)][string]$Path)
+    $sha256 = [System.Security.Cryptography.SHA256]::Create()
+    $stream = [System.IO.File]::OpenRead($Path)
+    try {
+        $hashBytes = $sha256.ComputeHash($stream)
+        return [System.BitConverter]::ToString($hashBytes).Replace("-", "").ToLowerInvariant()
+    }
+    finally {
+        $stream.Dispose()
+        $sha256.Dispose()
+    }
+}
+
+function Test-DirWritable {
+    param([string]$Path)
+    if ([string]::IsNullOrWhiteSpace($Path)) {
+        return $false
+    }
+    if (-not (Test-Path -LiteralPath $Path -PathType Container)) {
+        return $false
+    }
+    $probe = Join-Path $Path (".pitwall-temp-probe-{0}-{1}.tmp" -f $PID, [System.Guid]::NewGuid().ToString("N"))
+    try {
+        [System.IO.File]::WriteAllText($probe, "ok")
+        [System.IO.File]::Delete($probe)
+        return $true
+    }
+    catch {
+        if (Test-Path -LiteralPath $probe) {
+            Remove-Item -LiteralPath $probe -Force -ErrorAction SilentlyContinue
+        }
+        return $false
+    }
+}
+
 function Assert-CommandExists {
     param([Parameter(Mandatory = $true)][string]$Name)
     if (-not (Get-Command $Name -ErrorAction SilentlyContinue)) {
@@ -141,6 +177,10 @@ function Set-PackageLockVersion {
 $RepoRoot = Split-Path -Parent $PSScriptRoot
 $StagingDir = $null
 $PushedLocation = $false
+$OrigTemp = $env:TEMP
+$OrigTmp = $env:TMP
+$OrigTmpDir = $env:TMPDIR
+$TempOverridden = $false
 
 try {
     $ResolvedNotesFile = ""
@@ -159,6 +199,20 @@ try {
 
     Push-Location $RepoRoot
     $PushedLocation = $true
+
+    # Ensure TEMP/TMP is writable (avoids rusqlite/cc build-script & staging failures in restricted shells)
+    if (-not (Test-DirWritable -Path $env:TEMP)) {
+        $fallbackTemp = Join-Path $RepoRoot "src-tauri\target\tmp"
+        New-Item -ItemType Directory -Path $fallbackTemp -Force | Out-Null
+        if (-not (Test-DirWritable -Path $fallbackTemp)) {
+            throw "Neither TEMP ('$($env:TEMP)') nor fallback temp directory ('$fallbackTemp') is writable."
+        }
+        $env:TEMP = $fallbackTemp
+        $env:TMP = $fallbackTemp
+        $env:TMPDIR = $fallbackTemp
+        $TempOverridden = $true
+        Write-Host "==> TEMP is not writable; using fallback temp directory: $fallbackTemp"
+    }
 
     # 1. Environment & toolchain checks
     $cargoBin = Join-Path $env:USERPROFILE ".cargo\bin"
@@ -369,7 +423,7 @@ try {
         foreach ($spec in $assetSpecs) {
             $destPath = Join-Path $StagingDir $spec.Name
             Copy-Item -LiteralPath $spec.Src -Destination $destPath -Force
-            $hash = (Get-FileHash -LiteralPath $destPath -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hash = Get-Sha256Hex -Path $destPath
             $hashLines += "$hash  $($spec.Name)"
             $stagedFiles += $destPath
             Write-Host "==> Staged $($spec.Name) (sha256: $hash)"
@@ -511,6 +565,11 @@ try {
 finally {
     if ($StagingDir -and (Test-Path -LiteralPath $StagingDir)) {
         Remove-Item -LiteralPath $StagingDir -Recurse -Force -ErrorAction SilentlyContinue
+    }
+    if ($TempOverridden) {
+        $env:TEMP = $OrigTemp
+        $env:TMP = $OrigTmp
+        $env:TMPDIR = $OrigTmpDir
     }
     if ($PushedLocation) {
         Pop-Location
