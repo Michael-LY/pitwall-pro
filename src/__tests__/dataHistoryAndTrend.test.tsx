@@ -6,8 +6,10 @@ import {
   deleteMeasurementLogsBatch,
   deleteTyreSet,
   exportLogsCsv,
+  exportTrendCsv,
   getTyreSetsSummary,
   getTyreSetTrendReport,
+  isTauriRuntime,
   listLogFilterOptions,
   queryMeasurementLogs,
   queryMeasurementLogsPaged,
@@ -44,7 +46,9 @@ vi.mock("../api/tauri", () => ({
   saveMeasurementLog: vi.fn(),
   updateMeasurementLog: vi.fn(),
   exportLogsCsv: vi.fn(),
+  exportTrendCsv: vi.fn(),
   getTyreSetTrendReport: vi.fn(),
+  isTauriRuntime: vi.fn(),
   seedDemoTrendLogs: vi.fn(),
 }));
 
@@ -60,7 +64,9 @@ const mockedUpdateSet = vi.mocked(updateTyreSet);
 const mockedSaveLog = vi.mocked(saveMeasurementLog);
 const mockedUpdateLog = vi.mocked(updateMeasurementLog);
 const mockedExportCsv = vi.mocked(exportLogsCsv);
+const mockedExportTrendCsv = vi.mocked(exportTrendCsv);
 const mockedGetTrend = vi.mocked(getTyreSetTrendReport);
+const mockedIsTauri = vi.mocked(isTauriRuntime);
 const mockedSeedDemo = vi.mocked(seedDemoTrendLogs);
 
 function mockLogs(rows: MeasurementLog[]) {
@@ -222,10 +228,15 @@ describe("HistoryLogTab", () => {
       expect(screen.getByText(/#65 · 2026-12-10 10:00/)).toBeInTheDocument();
     });
 
-    // First backend page (limit 50, offset 0) rendered
+    // First backend page (limit 50, offset 0) rendered with the default server sort
     expect(mockedQueryPaged).toHaveBeenCalledTimes(1);
     expect(mockedQueryPaged.mock.calls[0][0]).toEqual(
-      expect.objectContaining({ limit: 50, offset: 0 })
+      expect.objectContaining({
+        limit: 50,
+        offset: 0,
+        sortBy: "dateTime",
+        sortDir: "desc",
+      })
     );
     expect(screen.getAllByRole("article")).toHaveLength(50);
     expect(screen.queryByText(/#1 · 2026-12-10 10:00/)).not.toBeInTheDocument();
@@ -238,36 +249,104 @@ describe("HistoryLogTab", () => {
     expect(screen.getByLabelText("Start Date")).toBeInTheDocument();
     expect(screen.getByLabelText("End Date")).toBeInTheDocument();
     expect(screen.getByLabelText("Keyword (Compound / Notes)")).toBeInTheDocument();
+    expect(screen.getByLabelText("Sort by")).toBeInTheDocument();
 
-    // Sort oldest first -> re-queries from offset 0 and orders loaded page ascending
-    fireEvent.change(screen.getByLabelText("Sort"), { target: { value: "oldest" } });
+    // Changing the sort column refetches from the server at offset 0
+    fireEvent.change(screen.getByLabelText("Sort by"), {
+      target: { value: "trackName" },
+    });
     await waitFor(() => {
       expect(mockedQueryPaged).toHaveBeenCalledTimes(2);
     });
     expect(mockedQueryPaged.mock.calls[1][0]).toEqual(
-      expect.objectContaining({ limit: 50, offset: 0 })
+      expect.objectContaining({
+        limit: 50,
+        offset: 0,
+        sortBy: "trackName",
+        sortDir: "desc",
+      })
     );
-    await waitFor(() => {
-      expect(screen.getAllByRole("article")[0]).toHaveTextContent(
-        "#16 · 2026-12-10 10:00"
-      );
-    });
 
-    // Load more -> requests next page incrementally and appends
+    // Toggling the direction also refetches from offset 0
+    fireEvent.click(screen.getByRole("button", { name: "Sort direction" }));
+    await waitFor(() => {
+      expect(mockedQueryPaged).toHaveBeenCalledTimes(3);
+    });
+    expect(mockedQueryPaged.mock.calls[2][0]).toEqual(
+      expect.objectContaining({
+        limit: 50,
+        offset: 0,
+        sortBy: "trackName",
+        sortDir: "asc",
+      })
+    );
+
+    // Load more -> requests next page incrementally and appends, keeping the sort
     fireEvent.click(screen.getByRole("button", { name: "Load more" }));
     await waitFor(() => {
       expect(screen.getAllByRole("article")).toHaveLength(65);
     });
-    expect(mockedQueryPaged.mock.calls[2][0]).toEqual(
-      expect.objectContaining({ limit: 50, offset: 50 })
-    );
-    expect(screen.getAllByRole("article")[0]).toHaveTextContent(
-      "#1 · 2026-12-10 10:00"
+    expect(mockedQueryPaged.mock.calls[3][0]).toEqual(
+      expect.objectContaining({
+        limit: 50,
+        offset: 50,
+        sortBy: "trackName",
+        sortDir: "asc",
+      })
     );
     expect(screen.getByText("Showing 65 of 65")).toBeInTheDocument();
     expect(
       screen.queryByRole("button", { name: "Load more" })
     ).not.toBeInTheDocument();
+  });
+
+  it("sorts the legacy fallback path client-side so browser preview ordering still matches the server whitelist", async () => {
+    mockedQueryPaged.mockRejectedValue(new Error("command not found"));
+    mockedQueryLogs.mockResolvedValue([
+      makeLog({ id: 1, trackName: "Spa" }),
+      makeLog({ id: 2, trackName: "Monza" }),
+      makeLog({ id: 3, trackName: "Suzuka" }),
+    ]);
+
+    render(
+      <I18nProvider locale="en-US">
+        <HistoryLogTab
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onBackfillLog={vi.fn()}
+          onDataChanged={vi.fn()}
+          onNotify={vi.fn()}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(screen.getAllByRole("article")).toHaveLength(3);
+    });
+    expect(screen.getAllByRole("article")[0]).toHaveTextContent("Suzuka");
+
+    fireEvent.change(screen.getByLabelText("Sort by"), {
+      target: { value: "trackName" },
+    });
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(2);
+    });
+    expect(mockedQueryLogs.mock.calls[1][0]).toEqual(
+      expect.objectContaining({ sortBy: "trackName", sortDir: "desc" })
+    );
+    await waitFor(() => {
+      expect(screen.getAllByRole("article")[0]).toHaveTextContent("Suzuka");
+    });
+    expect(screen.getAllByRole("article")[2]).toHaveTextContent("Monza");
+
+    fireEvent.click(screen.getByRole("button", { name: "Sort direction" }));
+    await waitFor(() => {
+      expect(mockedQueryLogs).toHaveBeenCalledTimes(3);
+    });
+    await waitFor(() => {
+      expect(screen.getAllByRole("article")[0]).toHaveTextContent("Monza");
+    });
   });
 
   it("shows invalid date range warning and preserves exact null fields on backfill", async () => {
@@ -941,6 +1020,100 @@ describe("TrendAnalyticsTab", () => {
     mockedGetSets.mockResolvedValue([makeSet()]);
     mockedGetTrend.mockResolvedValue(makeReport({ nodes: [] }));
     mockedSeedDemo.mockResolvedValue(8);
+    mockedIsTauri.mockReturnValue(true);
+    mockedExportTrendCsv.mockResolvedValue(12);
+    mockedSave.mockResolvedValue("C:/tmp/pitwall-trend-SET-01.csv");
+  });
+
+  it("exports a trend CSV with the active locale and notifies the row count", async () => {
+    const onNotify = vi.fn();
+    render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    await waitFor(() => {
+      expect(mockedGetTrend).toHaveBeenCalled();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: "Export Trend CSV" }));
+
+    await waitFor(() => {
+      expect(mockedExportTrendCsv).toHaveBeenCalledWith(
+        "C:/tmp/pitwall-trend-SET-01.csv",
+        "SET-01",
+        null,
+        "en-US"
+      );
+    });
+    expect(mockedSave).toHaveBeenCalledWith(
+      expect.objectContaining({
+        defaultPath: "pitwall-trend-SET-01.csv",
+        filters: [{ name: "CSV", extensions: ["csv"] }],
+      })
+    );
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledWith(
+        "success",
+        expect.stringContaining("12")
+      );
+    });
+  });
+
+  it("notifies export failures and degrades gracefully outside the Tauri runtime", async () => {
+    const onNotify = vi.fn();
+    const first = render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={onNotify}
+        />
+      </I18nProvider>
+    );
+
+    mockedExportTrendCsv.mockRejectedValueOnce(new Error("disk full"));
+    fireEvent.click(screen.getByRole("button", { name: "Export Trend CSV" }));
+    await waitFor(() => {
+      expect(onNotify).toHaveBeenCalledWith(
+        "error",
+        expect.stringContaining("disk full")
+      );
+    });
+    first.unmount();
+
+    mockedIsTauri.mockReturnValue(false);
+    const browserNotify = vi.fn();
+    render(
+      <I18nProvider locale="en-US">
+        <TrendAnalyticsTab
+          activePreset={TEST_PRESET}
+          activeSetCode="SET-01"
+          activeTrackName="Suzuka"
+          refreshTick={0}
+          onDataChanged={vi.fn()}
+          onNotify={browserNotify}
+        />
+      </I18nProvider>
+    );
+
+    fireEvent.click(screen.getByRole("button", { name: "Export Trend CSV" }));
+    expect(browserNotify).toHaveBeenCalledWith(
+      "info",
+      "Trend CSV export is only available in the desktop app"
+    );
+    expect(mockedSave).toHaveBeenCalledTimes(1);
   });
 
   it("renders 0-node and 1-node empty states and prevents demo seed double-click", async () => {
