@@ -417,13 +417,13 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           </span>
         </div>
 
-        <div className="relative flex items-center min-w-[230px] flex-1 max-w-[360px]">
+        <div className="relative flex items-center min-w-[140px] flex-1 max-w-[280px] min-[1440px]:max-w-[340px]">
           <select
             value={activePresetId}
             onChange={(e) => onSelectPreset(e.target.value)}
             title={dict.titleBar.presetSelectTitle}
             aria-label={dict.titleBar.presetSelectTitle}
-            className="appearance-none w-full bg-[#121721] hover:bg-[#161D2A] border border-[#1F2937] focus:border-amber-500/70 rounded px-2.5 pr-7 py-1 text-xs text-slate-100 outline-none transition-colors cursor-pointer"
+            className="appearance-none w-full truncate bg-[#121721] hover:bg-[#161D2A] border border-[#1F2937] focus:border-amber-500/70 rounded px-2.5 pr-7 py-1 text-xs text-slate-100 outline-none transition-colors cursor-pointer"
           >
             {groupedPresets.map(([category, items]) => (
               <optgroup
@@ -445,11 +445,14 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         <button
           type="button"
           onClick={onOpenPresetManager}
-          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-300 hover:text-slate-100 border border-[#1F2937] transition-colors shrink-0 whitespace-nowrap"
+          aria-label={dict.titleBar.managePresetsTitle}
+          className="flex items-center gap-1 px-2 min-[1380px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-300 hover:text-slate-100 border border-[#1F2937] transition-colors shrink-0 whitespace-nowrap"
           title={dict.titleBar.managePresetsTitle}
         >
           <Settings2 className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-          <span>{dict.titleBar.managePresets}</span>
+          <span className="hidden min-[1380px]:inline">
+            {dict.titleBar.managePresets}
+          </span>
         </button>
       </div>
 
@@ -565,7 +568,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       </div>
 
       {/* Right: Quick Actions + Language Switcher + Window Controls */}
-      <div className="flex items-center gap-1 min-[1180px]:gap-1.5 shrink-0 flex-wrap whitespace-nowrap ml-auto">
+      <div className="flex items-center gap-1 min-[1180px]:gap-1.5 shrink-0 flex-wrap min-[1180px]:flex-nowrap whitespace-nowrap ml-auto">
         <button
           type="button"
           onClick={onOpenRecordModal}
@@ -578,7 +581,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         <button
           type="button"
           onClick={onOpenReportModal}
-          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+          className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
         >
           <FileBarChart2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
           <span>{dict.titleBar.generateReport}</span>
@@ -587,7 +590,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         <button
           type="button"
           onClick={handleCopyClick}
-          className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+          className="flex items-center gap-1 px-2 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
           title={dict.titleBar.copySetupSheetTitle}
         >
           {copied ? (
@@ -606,7 +609,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             onClick={onOpenSnapshots}
             aria-label={dict.snapshots.title}
             title={dict.snapshots.title}
-            className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+            className="flex items-center justify-center px-2 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
           >
             <Layers className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           </button>
@@ -618,7 +621,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             onClick={onOpenShortcuts}
             aria-label={dict.shortcuts.title}
             title={dict.shortcuts.title}
-            className="flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+            className="flex items-center justify-center px-2 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
           >
             <Keyboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           </button>
@@ -633,14 +636,16 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             aria-expanded={maintOpen}
             aria-haspopup="dialog"
             title={dict.titleBar.dataMaintenanceTitle}
-            className={`flex items-center gap-1 px-2 min-[1180px]:px-2.5 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap ${
+            className={`flex items-center gap-1 px-2 min-[1380px]:px-2.5 py-1 rounded border text-xs font-medium transition-colors whitespace-nowrap ${
               maintOpen
                 ? "bg-cyan-500/15 border-cyan-500/60 text-cyan-300"
                 : "bg-[#121721] hover:bg-[#1A2230] border-[#1F2937] text-slate-200"
             }`}
           >
             <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
-            <span>{dict.titleBar.dataMaintenance}</span>
+            <span className="hidden min-[1380px]:inline">
+              {dict.titleBar.dataMaintenance}
+            </span>
           </button>
 
           {maintOpen && (

@@ -162,7 +162,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         </div>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 min-[1180px]:grid-cols-7 gap-2.5 items-end">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 items-end">
         <div>
           <label
             htmlFor={`${baseId}-setCode`}
@@ -270,7 +270,7 @@ export const HistoryFilters = memo(function HistoryFilters({
               type="date"
               value={filter.startDate}
               onChange={(e) => onFilterChange({ startDate: e.target.value })}
-              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none"
+              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none [color-scheme:dark]"
             />
           </div>
         </div>
@@ -288,12 +288,12 @@ export const HistoryFilters = memo(function HistoryFilters({
               type="date"
               value={filter.endDate}
               onChange={(e) => onFilterChange({ endDate: e.target.value })}
-              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none"
+              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none [color-scheme:dark]"
             />
           </div>
         </div>
 
-        <div>
+        <div className="sm:col-span-2">
           <label
             htmlFor={`${baseId}-keyword`}
             className="block text-[11px] text-slate-400 mb-1"

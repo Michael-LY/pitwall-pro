@@ -287,7 +287,9 @@ const PressureTrendChart = memo(function PressureTrendChart({
                   min: hotMinBar.toFixed(2),
                   max: hotMaxBar.toFixed(2),
                 }),
-                position: "insideTopRight",
+                position: "insideBottomLeft",
+                dx: 6,
+                dy: -2,
                 fill: "#10B981",
                 fontSize: 10,
               }}
@@ -907,7 +909,7 @@ export function TrendAnalyticsTab({
           </div>
         </div>
 
-        <div className="flex flex-wrap items-end gap-2">
+        <div className="flex flex-wrap items-end justify-between gap-2 w-full min-[1420px]:w-auto">
           {/* X-Axis Mode Toggle */}
           <div>
             <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">

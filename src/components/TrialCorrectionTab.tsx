@@ -263,18 +263,18 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header & Action Bar */}
-      <div className="telemetry-card rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2">
+      <div className="telemetry-card rounded-lg p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <div className="min-w-0 flex-1">
+          <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-base font-bold text-slate-100">
               {dict.trial.title}
             </h2>
-            <span className="font-mono text-xs px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 tabular-nums">
+            <span className="font-mono text-xs px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 tabular-nums shrink-0">
               {dict.titleBar.atmLabel} {workbench.atmPressureBar.toFixed(3)}{" "}
               {dict.common.units.bar}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
             {dict.trial.formulaPrefix}{" "}
             <span className="font-mono text-slate-300">
               P_cold_new = (P_cold_old + P_atm) × (P_hot_target + P_atm) / (P_hot_actual + P_atm) - P_atm
@@ -283,22 +283,22 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           </p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
           <button
             type="button"
             onClick={handleApplyAll}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm whitespace-nowrap"
           >
-            <RotateCcw className="w-3.5 h-3.5" />
+            <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>{dict.trial.applyAllProportional}</span>
           </button>
 
           <button
             type="button"
             onClick={onOpenRecordHotModal}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#090C10] hover:bg-[#192230] border border-cyan-500/50 text-cyan-300 text-xs font-semibold transition-colors"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#090C10] hover:bg-[#192230] border border-cyan-500/50 text-cyan-300 text-xs font-semibold transition-colors whitespace-nowrap"
           >
-            <ClipboardPlus className="w-3.5 h-3.5" />
+            <ClipboardPlus className="w-3.5 h-3.5 shrink-0" />
             <span>{dict.trial.recordHotPitIn}</span>
           </button>
         </div>

@@ -79,7 +79,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = React.memo(({
     <div className="relative flex items-center justify-center select-none">
       <svg
         viewBox="0 0 260 420"
-        className="w-full max-w-[176px] min-[1360px]:max-w-[204px] h-auto drop-shadow-[0_0_24px_rgba(6,182,212,0.08)]"
+        className="w-full max-w-[192px] min-[1360px]:max-w-[224px] h-auto drop-shadow-[0_0_24px_rgba(6,182,212,0.08)]"
         role="img"
         aria-label={dict.chassis.ariaLabel}
       >
