@@ -216,7 +216,7 @@ describe("TitleBar restore database, CSV import, and open data folder", () => {
     );
 
     await waitFor(() => {
-      expect(mockedRestoreDb).toHaveBeenCalledWith("C:/tmp/good.db");
+      expect(mockedRestoreDb).toHaveBeenCalledWith("C:/tmp/good.db", "en-US");
       expect(onNotify).toHaveBeenCalledWith(
         "success",
         expect.stringContaining("restored")
@@ -283,7 +283,7 @@ describe("TitleBar restore database, CSV import, and open data folder", () => {
           filters: [{ name: "CSV", extensions: ["csv"] }],
         })
       );
-      expect(mockedImportCsv).toHaveBeenCalledWith("C:/tmp/logs.csv");
+      expect(mockedImportCsv).toHaveBeenCalledWith("C:/tmp/logs.csv", "en-US");
       expect(onDataChanged).toHaveBeenCalledTimes(1);
     });
     const [, message] = onNotify.mock.calls.find(
@@ -409,7 +409,7 @@ describe("App data maintenance integration & localized toasts", () => {
     );
 
     await waitFor(() => {
-      expect(mockedRestoreDb).toHaveBeenCalledWith("C:/tmp/good.db");
+      expect(mockedRestoreDb).toHaveBeenCalledWith("C:/tmp/good.db", "en-US");
       expect(mockedListPresets).toHaveBeenCalledTimes(2);
       expect(mockedLoadState).toHaveBeenCalledTimes(2);
       expect(screen.getByText(/Database restored from backup/i)).toBeInTheDocument();

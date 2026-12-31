@@ -45,8 +45,8 @@ export function usePitwallShortcuts(
       const mod = e.ctrlKey || e.metaKey;
       const key = e.key;
 
-      // Help toggle stays available even while a modal is open or an input is focused.
-      if (key === "F1" || (key === "?" && !mod && !e.altKey)) {
+      // F1 stays available even while a modal is open or an input is focused.
+      if (key === "F1") {
         e.preventDefault();
         if (!e.repeat) {
           setHelpOpen((prev) => !prev);
@@ -59,6 +59,15 @@ export function usePitwallShortcuts(
         isEditableElement(e.target) ||
         isEditableElement(document.activeElement)
       ) {
+        return;
+      }
+
+      // "?" must not hijack typing in notes/search fields or fire behind a modal.
+      if (key === "?" && !mod && !e.altKey) {
+        e.preventDefault();
+        if (!e.repeat) {
+          setHelpOpen((prev) => !prev);
+        }
         return;
       }
 

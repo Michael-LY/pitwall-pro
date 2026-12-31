@@ -627,4 +627,37 @@ export interface TranslationSchema {
     helpToggle: string;
     footerHint: string;
   };
+  snapshots: {
+    title: string;
+    subtitle: string;
+    saveHeading: string;
+    nameLabel: string;
+    namePlaceholder: string;
+    notesLabel: string;
+    notesPlaceholder: string;
+    saveBtn: string;
+    saving: string;
+    listHeading: string;
+    empty: string;
+    loadBtn: string;
+    deleteBtn: string;
+    confirmDelete: string;
+    deleteConfirmBtn: string;
+    cancel: string;
+    trackLabel: string;
+    setLabel: string;
+    presetLabel: string;
+    coldLabel: string;
+    updatedLabel: string;
+    savedToast: string;
+    updatedToast: string;
+    deletedToast: string;
+    appliedToast: string;
+    loadFailed: string;
+    saveFailed: string;
+    deleteFailed: string;
+    nameRequired: string;
+    nameTooLong: string;
+    unavailable: string;
+  };
 }
