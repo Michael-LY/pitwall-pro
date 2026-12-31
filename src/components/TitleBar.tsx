@@ -11,6 +11,7 @@ import {
   FolderOpen,
   Gauge,
   Globe,
+  Info,
   Keyboard,
   Layers,
   Minus,
@@ -47,6 +48,7 @@ export interface TitleBarProps {
   onDataChanged?: () => void;
   onOpenShortcuts?: () => void;
   onOpenSnapshots?: () => void;
+  onOpenInfo?: () => void;
 }
 
 const ALTITUDE_PRESETS = [
@@ -70,6 +72,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onDataChanged,
   onOpenShortcuts,
   onOpenSnapshots,
+  onOpenInfo,
 }) => {
   const { locale, setLocale, dict, fmt, locales, presetName, categoryLabel } =
     useI18n();
@@ -624,6 +627,18 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             className="flex items-center justify-center px-2 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
           >
             <Keyboard className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          </button>
+        )}
+
+        {onOpenInfo && (
+          <button
+            type="button"
+            onClick={onOpenInfo}
+            aria-label={dict.appInfo.buttonLabel}
+            title={dict.appInfo.buttonTitle}
+            className="flex items-center justify-center px-2 py-1 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] text-slate-200 border border-[#1F2937] transition-colors whitespace-nowrap"
+          >
+            <Info className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
           </button>
         )}
 

@@ -721,4 +721,52 @@ export const zhCN: TranslationSchema = {
     nameTooLong: "快照名称不得超过 80 个字符",
     unavailable: "调校快照仅在桌面应用中可用",
   },
+  appInfo: {
+    buttonLabel: "关于与工程信息",
+    buttonTitle: "查看版本、物理模型与本地存储信息",
+    title: "关于 PitWall Pro",
+    subtitle: "赛车轮胎气压、热力学与赛后遥测工程工作台",
+    versionLabel: "当前版本",
+    runtimeLabel: "运行模式",
+    runtimeDesktop: "Tauri 桌面原生引擎",
+    runtimeBrowser: "浏览器预览模式",
+    stackLabel: "技术栈",
+    metrologyHeading: "SI 国际计量规范",
+    metrologySummary:
+      "全程采用公制国际单位：胎压统一为 bar（表压 0.01 bar 步进，大气压 P_atm 0.001 bar 精度），温度统一为 °C（内部以开尔文绝对温标 K 参与运算）。",
+    modelsHeading: "内置物理计算模型",
+    modelIdealTitle: "理想气体四轮换算",
+    modelIdealDesc:
+      "基于绝对压力 (P + P_atm) 与绝对温度 (T + 273.15 K) 双向换算冷/热胎压，支持海拔大气压补偿。",
+    modelTrialTitle: "试跑进站比例修正",
+    modelTrialDesc:
+      "采用精确绝对压比例公式，根据实测热压与目标热压的偏差反推下一节新冷胎压。",
+    modelTempTitle: "环境气温变化补偿",
+    modelTempDesc:
+      "依据轮胎配方经验系数 k (bar/°C) 计算跨节次气温变化对应的冷胎压补偿量。",
+    modelOmiTitle: "O-M-I 三点胎温诊断",
+    modelOmiDesc:
+      "结合中间温差 ΔTm 与内外倾温差 ΔTio，自动判定胎压接地均匀度与外倾角匹配状态。",
+    storageHeading: "本地数据与隐私",
+    storageOfflineNote: "全离线本地运行，所有测量日志与预设均保存在本机 SQLite 数据库中。",
+    dbPathLabel: "SQLite 数据库路径",
+    statePathLabel: "工作台状态文件",
+    storageLoading: "正在读取本地存储路径...",
+    storageUnavailable: "浏览器预览模式下无本机 SQLite 文件路径",
+    openShortcutsBtn: "键盘快捷键",
+    repoLabel: "项目仓库",
+    copyRepoBtn: "复制链接",
+    repoCopied: "已复制",
+    authorLabel: "作者",
+    teamLabel: "车队",
+    changelogHeading: "更新日志摘要",
+    changelogV082:
+      "优化顶栏与全页签排版、修复数据维护弹窗溢出，新增应用内 Info 工程信息界面。",
+    changelogV080:
+      "新增工作台调校快照、趋势 CSV 导出、SQLite schema v2 迁移前自动备份及服务端排序。",
+    changelogV070:
+      "新增历史日志后端分页、数据库安全恢复、CSV 导入、暖胎毯快捷模式与全局快捷键。",
+    changelogV060:
+      "新增日志编辑/批量删除、胎套寿命台账管理、预设 JSON 导入导出及趋势 R² 回归分析。",
+  },
 };

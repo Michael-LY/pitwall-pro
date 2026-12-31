@@ -749,4 +749,53 @@ export const enUS: TranslationSchema = {
     nameTooLong: "Snapshot name must not exceed 80 characters",
     unavailable: "Setup snapshots are available in the desktop app only",
   },
+  appInfo: {
+    buttonLabel: "About & Info",
+    buttonTitle: "View version, physics models, and local storage info",
+    title: "About PitWall Pro",
+    subtitle: "Motorsport Tyre Pressure, Thermodynamics & Telemetry Workbench",
+    versionLabel: "Version",
+    runtimeLabel: "Runtime",
+    runtimeDesktop: "Tauri Native Desktop",
+    runtimeBrowser: "Browser Preview",
+    stackLabel: "Stack",
+    metrologyHeading: "Strict SI Metrology",
+    metrologySummary:
+      "Pure metric SI units throughout: pressures in bar (0.01 bar gauge step, 0.001 bar P_atm precision) and temperatures in °C (converted to Kelvin internally).",
+    modelsHeading: "Core Physics Models",
+    modelIdealTitle: "4-Corner Ideal Gas Model",
+    modelIdealDesc:
+      "Bidirectional cold/hot pressure conversion using absolute pressure (P + P_atm) and Kelvin temperature (T + 273.15 K) with altitude compensation.",
+    modelTrialTitle: "Trial Run Proportional Correction",
+    modelTrialDesc:
+      "Uses the exact absolute-pressure ratio to compute the next cold set pressure from hot pit-in actual vs. target.",
+    modelTempTitle: "Ambient Temp Compensation",
+    modelTempDesc:
+      "Applies compound-specific empirical coefficient k (bar/°C) to adjust cold pressures across ambient temperature shifts.",
+    modelOmiTitle: "O-M-I Pyrometer Diagnostics",
+    modelOmiDesc:
+      "Evaluates middle delta ΔTm and inner-outer gradient ΔTio to diagnose contact-patch pressure balance and camber setup.",
+    storageHeading: "Local Data & Privacy",
+    storageOfflineNote:
+      "100% offline-first. All measurement logs, presets, and snapshots are stored locally in SQLite.",
+    dbPathLabel: "SQLite Database",
+    statePathLabel: "Workbench State File",
+    storageLoading: "Loading local storage paths...",
+    storageUnavailable: "Local SQLite path is unavailable in browser preview mode",
+    openShortcutsBtn: "Shortcuts",
+    repoLabel: "Repository",
+    copyRepoBtn: "Copy URL",
+    repoCopied: "Copied",
+    authorLabel: "Author",
+    teamLabel: "Team",
+    changelogHeading: "Changelog Summary",
+    changelogV082:
+      "Polished TitleBar and tab layouts, fixed Data Maintenance popover overflow, and added the in-app Info screen.",
+    changelogV080:
+      "Added setup snapshots, trend CSV export, SQLite schema v2 with pre-migration backup, and server-side sorting.",
+    changelogV070:
+      "Added backend pagination, safe DB restore, CSV log import, tyre warmer quick modes, and global shortcuts.",
+    changelogV060:
+      "Added log editing & batch delete, tyre set ledger management, preset JSON import/export, and trend R² analysis.",
+  },
 };

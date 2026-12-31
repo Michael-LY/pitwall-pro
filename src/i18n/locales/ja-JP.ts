@@ -747,4 +747,53 @@ export const jaJP: TranslationSchema = {
     nameTooLong: "スナップショット名は 80 文字以内で入力してください",
     unavailable: "スナップショットはデスクトップアプリでのみ利用できます",
   },
+  appInfo: {
+    buttonLabel: "アプリ情報",
+    buttonTitle: "バージョン・物理モデル・ローカル保存先を表示",
+    title: "PitWall Pro について",
+    subtitle: "モータースポーツ向けタイヤ空気圧・熱力学テレメトリワークベンチ",
+    versionLabel: "バージョン",
+    runtimeLabel: "実行環境",
+    runtimeDesktop: "Tauri ネイティブデスクトップ",
+    runtimeBrowser: "ブラウザプレビュー",
+    stackLabel: "技術スタック",
+    metrologyHeading: "厳格な SI 国際単位系",
+    metrologySummary:
+      "すべてメートル法 SI 単位で統一：圧力は bar（ゲージ圧 0.01 bar 刻み、大気圧 P_atm は 0.001 bar 精度）、温度は °C（内部でケルビン K 換算）で演算します。",
+    modelsHeading: "搭載物理モデル",
+    modelIdealTitle: "4輪理想気体換算",
+    modelIdealDesc:
+      "絶対圧 (P + P_atm) と絶対温度 (T + 273.15 K) に基づき、標高大気圧補正を含めて冷間/温間空気圧を双方向計算します。",
+    modelTrialTitle: "ピットイン実測比例補正",
+    modelTrialDesc:
+      "絶対圧の厳密比率式を用いて、実測温間圧と目標温間圧の差から次セッションの冷間設定圧を逆算します。",
+    modelTempTitle: "外気温変化補正",
+    modelTempDesc:
+      "コンパウンド固有の経験係数 k (bar/°C) により、外気温変化に応じた冷間空気圧の補正量を算出します。",
+    modelOmiTitle: "O-M-I 3点タイヤ温度診断",
+    modelOmiDesc:
+      "中央温度差 ΔTm と内外温度差 ΔTio から、空気圧の接地バランスとキャンバー角の適正度を診断します。",
+    storageHeading: "ローカルデータとプライバシー",
+    storageOfflineNote:
+      "完全オフライン動作。計測ログ・プリセット・スナップショットはすべてローカル SQLite に保存されます。",
+    dbPathLabel: "SQLite データベース",
+    statePathLabel: "ワークベンチ状態ファイル",
+    storageLoading: "ローカル保存先を読み込み中...",
+    storageUnavailable: "ブラウザプレビューではローカル SQLite パスを利用できません",
+    openShortcutsBtn: "ショートカット",
+    repoLabel: "リポジトリ",
+    copyRepoBtn: "URL コピー",
+    repoCopied: "コピー済",
+    authorLabel: "開発者",
+    teamLabel: "チーム",
+    changelogHeading: "更新履歴サマリー",
+    changelogV082:
+      "タイトルバーと各タブのレイアウトを最適化し、データ管理ポップオーバー崩れを修正、アプリ内 Info 画面を追加。",
+    changelogV080:
+      "セットアップスナップショット、トレンド CSV 出力、SQLite schema v2 移行前自動バックアップ、サーバー側ソートを追加。",
+    changelogV070:
+      "履歴ログのバックエンドページネーション、安全な DB 復元、CSV インポート、タイヤウォーマーモード、ショートカットを追加。",
+    changelogV060:
+      "ログ編集・一括削除、タイヤセット台帳管理、プリセット JSON 入出力、トレンド R² 回帰分析を追加。",
+  },
 };
