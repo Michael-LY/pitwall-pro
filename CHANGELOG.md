@@ -7,6 +7,38 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 All pressure values are expressed in **bar** and temperatures in **°C**.
 
+## [v0.8.0] - 2026-12-31
+
+### Added
+
+- **Backend (Rust / Tauri IPC)**
+  - Setup snapshots: new `setup_snapshots` table plus `list_setup_snapshots`, `save_setup_snapshot` (upsert by name with full range/NUL/length validation), and `delete_setup_snapshot` commands.
+  - `export_trend_csv` (async `spawn_blocking`): exports a tyre set's trend report (optionally filtered by track) as a localized UTF-8 BOM CSV with one row per heat cycle, `bar`/`°C` values, and formula-injection guards.
+  - SQLite schema migration v2 (`PRAGMA user_version = 2`): adds the `setup_snapshots` table and indexes `idx_logs_date_time_id` and `idx_logs_stage_date_time`.
+  - Pre-migration backup: upgrading an existing database to schema v2 automatically snapshots it to `pitwall_telemetry.pre-migrate.bak` via `VACUUM INTO` before applying the migration.
+  - Startup health check: `PRAGMA quick_check` runs after `init_db` and logs its outcome to `logs/pitwall.log` without aborting startup; `PRAGMA optimize` runs during initialization.
+  - Server-side log sorting: `LogQueryFilter` adds `sortBy` (whitelist `dateTime`, `trackName`, `sessionName`, `tyreSetCode`, `ambientTempC`, `trackTempC`; invalid values fall back to `dateTime`) and `sortDir` (`asc` / `desc`, default `desc`), applied in SQL with an `id` tie-break.
+  - Localized restore/import errors: `restore_database` and `import_logs_csv` accept an optional `locale` and return user-facing errors in `zh-CN`, `en-US`, `ja-JP`, and `de-DE` for missing/invalid files, bad SQLite headers, missing core tables, integrity failures, unrecognized 36-column CSV headers, and similar failures.
+- **Frontend (UI)**
+  - Setup snapshots UI: save the current workbench as a named setup snapshot and list, apply, or delete snapshots from a modal opened in the title bar.
+  - Trend CSV export button in the trend analytics tab.
+- **Documentation**
+  - Synced `README.md`, `CHANGELOG.md`, and `docs/ARCHITECTURE.md` with the v0.8.0 capabilities, IPC commands, schema v2 migration, sorting semantics, and localization behavior.
+
+### Changed
+
+- Backend module split with unchanged public API: `db.rs` into `db/{mod,logs,tyre_sets,csv,backup,snapshots}.rs` and `analytics.rs` into `analytics/{mod,trend,demo}.rs`.
+- History log sorting now runs server-side: the sort column and direction are sent to `query_measurement_logs_paged` and the paging `offset` resets to `0` when the sort changes.
+- Restore and CSV import calls pass the current UI locale so backend errors are shown in the active language.
+
+### Fixed
+
+- `?` no longer opens or toggles the shortcut help while typing in an input or while a modal is open; only `F1` toggles help in those states.
+
+### Performance
+
+- History log tab subcomponents are refactored and memoized, and server-side sorting avoids re-sorting all loaded rows on the client.
+
 ## [v0.7.0] - 2026-12-30
 
 ### Added
