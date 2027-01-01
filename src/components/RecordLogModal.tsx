@@ -409,7 +409,7 @@ export function RecordLogModal({
               <h2 id={titleId} className="text-sm font-semibold text-slate-100">
                 {isEditMode ? dict.recordModal.editTitle : dict.recordModal.title}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[0.8125rem] text-slate-400">
                 {dict.recordModal.subtitle}
               </p>
             </div>
@@ -434,7 +434,7 @@ export function RecordLogModal({
           {/* Stage & Session Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
-              <span className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+              <span className="block text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
                 {dict.recordModal.stageLabel}
               </span>
               <div
@@ -461,10 +461,10 @@ export function RecordLogModal({
                           : "bg-carbon-900 border-[#1F2937] text-slate-300 hover:border-slate-600"
                       }`}
                     >
-                      <div className="text-[11px] font-mono font-bold">
+                      <div className="text-[0.8125rem] font-mono font-bold">
                         {st.code}
                       </div>
-                      <div className="text-[10px] opacity-80 mt-0.5 break-words leading-snug">
+                      <div className="text-xs opacity-80 mt-0.5 break-words leading-snug">
                         {st.desc}
                       </div>
                     </button>
@@ -476,7 +476,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-session`}
-                className="block text-[11px] font-mono uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400 mb-1.5"
               >
                 {dict.recordModal.sessionLabel}
               </label>
@@ -487,7 +487,7 @@ export function RecordLogModal({
                     type="button"
                     aria-pressed={sessionName === cap}
                     onClick={() => setSessionName(cap)}
-                    className={`px-2 py-1 rounded text-[11px] font-mono border transition-colors ${
+                    className={`px-2 py-1 rounded text-[0.8125rem] font-mono border transition-colors ${
                       sessionName === cap
                         ? "bg-amber-500 border-amber-400 text-carbon-950 font-bold"
                         : "bg-carbon-900 border-[#1F2937] text-slate-300 hover:border-slate-500"
@@ -513,7 +513,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-date`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.dateLabel}
               </label>
@@ -528,7 +528,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-time`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.timeLabel}
               </label>
@@ -543,7 +543,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-track`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.trackLabel}
               </label>
@@ -559,7 +559,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-setCode`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.tyreSetLabel}
               </label>
@@ -576,7 +576,7 @@ export function RecordLogModal({
             <div className="col-span-2 sm:col-span-1">
               <label
                 htmlFor={`${baseId}-compound`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.compoundLabel}
               </label>
@@ -591,7 +591,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-ambient`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.ambientTempLabel}
               </label>
@@ -609,7 +609,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-trackTemp`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.trackTempLabel}
               </label>
@@ -627,7 +627,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-atm`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.recordModal.atmPressureLabel}
               </label>
@@ -649,11 +649,11 @@ export function RecordLogModal({
           {/* 4-Wheel Matrix */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+              <span className="text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400">
                 {dict.recordModal.matrixTitle}
               </span>
               {stage === "COLD_SET" && (
-                <span className="text-[11px] text-cyan-400">
+                <span className="text-[0.8125rem] text-cyan-400">
                   {dict.recordModal.coldSetHint}
                 </span>
               )}
@@ -679,7 +679,7 @@ export function RecordLogModal({
                         {wheelMeta.code} {wheelMeta.short}
                       </span>
                       {deltaP !== null && (
-                        <span className="text-[11px] font-mono tabular-nums text-cyan-400">
+                        <span className="text-[0.8125rem] font-mono tabular-nums text-cyan-400">
                           {dict.common.units.deltaP} {deltaP >= 0 ? "+" : ""}
                           {deltaP.toFixed(2)} {dict.common.units.bar}
                         </span>
@@ -690,7 +690,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-cold`}
-                          className="block text-[10px] text-slate-400 mb-0.5"
+                          className="block text-xs text-slate-400 mb-0.5"
                         >
                           {dict.recordModal.coldBarLabel}
                         </label>
@@ -709,7 +709,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-hotTarget`}
-                          className="block text-[10px] text-slate-400 mb-0.5"
+                          className="block text-xs text-slate-400 mb-0.5"
                         >
                           {dict.recordModal.hotTargetBarLabel}
                         </label>
@@ -728,7 +728,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-hotActual`}
-                          className="block text-[10px] text-slate-400 mb-0.5"
+                          className="block text-xs text-slate-400 mb-0.5"
                         >
                           {dict.recordModal.hotActualBarLabel}
                         </label>
@@ -751,7 +751,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-tempI`}
-                          className="block text-[10px] text-slate-400 mb-0.5"
+                          className="block text-xs text-slate-400 mb-0.5"
                         >
                           {dict.recordModal.tempILabel}
                         </label>
@@ -770,7 +770,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-tempM`}
-                          className="block text-[10px] text-slate-400 mb-0.5"
+                          className="block text-xs text-slate-400 mb-0.5"
                         >
                           {dict.recordModal.tempMLabel}
                         </label>
@@ -789,7 +789,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-tempO`}
-                          className="block text-[10px] text-slate-400 mb-0.5"
+                          className="block text-xs text-slate-400 mb-0.5"
                         >
                           {dict.recordModal.tempOLabel}
                         </label>
@@ -816,7 +816,7 @@ export function RecordLogModal({
           <div>
             <label
               htmlFor={`${baseId}-notes`}
-              className="block text-[11px] text-slate-400 mb-1"
+              className="block text-[0.8125rem] text-slate-400 mb-1"
             >
               {dict.recordModal.notesLabel}
             </label>

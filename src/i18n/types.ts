@@ -156,6 +156,13 @@ export interface TranslationSchema {
     openDataDirFailed: string;
     openDataDirUnavailable: string;
     loadingPanel: string;
+    zoomGroupAria: string;
+    zoomOutAria: string;
+    zoomOutTitle: string;
+    zoomInAria: string;
+    zoomInTitle: string;
+    zoomResetAria: string;
+    zoomResetTitle: string;
     minimizeAria: string;
     maximizeAria: string;
     closeAria: string;
@@ -637,10 +644,14 @@ export interface TranslationSchema {
     subtitle: string;
     groupTabs: string;
     groupActions: string;
+    groupView: string;
     openRecordModal: string;
     copySetupSheet: string;
     openReportModal: string;
     helpToggle: string;
+    zoomIn: string;
+    zoomOut: string;
+    zoomReset: string;
     footerHint: string;
   };
   snapshots: {

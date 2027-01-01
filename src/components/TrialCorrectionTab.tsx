@@ -309,7 +309,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#0B0F15] border-b border-[#1F2937] text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
+              <tr className="bg-[#0B0F15] border-b border-[#1F2937] text-[0.8125rem] font-semibold text-slate-400 uppercase tracking-wider">
                 <th scope="col" className="py-3 px-3.5">{dict.trial.colWheel}</th>
                 <th scope="col" className="py-3 px-2.5">{dict.trial.colColdOld}</th>
                 <th scope="col" className="py-3 px-2.5">{dict.trial.colHotTarget}</th>
@@ -386,7 +386,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                           {out.coldNewProportionalBar.toFixed(2)}
                         </span>
                         <span
-                          className={`font-mono tabular-nums text-[11px] px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                          className={`font-mono tabular-nums text-[0.8125rem] px-1.5 py-0.5 rounded border whitespace-nowrap ${
                             Math.abs(propDelta) < 0.005
                               ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
                               : propDelta > 0
@@ -403,7 +403,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                     <td className="py-3.5 px-2.5 whitespace-nowrap">
                       <div className="flex items-center gap-1.5 font-mono tabular-nums text-xs text-slate-400">
                         <span>{out.coldNewLinearBar.toFixed(2)}</span>
-                        <span className="text-[11px] text-slate-500">
+                        <span className="text-[0.8125rem] text-slate-500">
                           ({linearDelta >= 0 ? "+" : ""}
                           {linearDelta.toFixed(2)})
                         </span>
@@ -439,7 +439,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
             <Wind className="w-3.5 h-3.5 text-amber-400" />
             <span>{dict.trial.guidanceHeading}</span>
           </h3>
-          <span className="text-[11px] text-slate-500">
+          <span className="text-[0.8125rem] text-slate-500">
             {dict.trial.guidanceNote}
           </span>
         </div>
@@ -493,7 +493,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                     <span className="font-mono text-xs font-bold text-slate-100">
                       {wheelMeta.code} · {wheelMeta.short}
                     </span>
-                    <span className="font-mono tabular-nums text-[11px] text-slate-300">
+                    <span className="font-mono tabular-nums text-[0.8125rem] text-slate-300">
                       {fmt(dict.trial.actualVsTarget, {
                         actual: state.hotActualBar.toFixed(2),
                         target: state.hotTargetBar.toFixed(2),

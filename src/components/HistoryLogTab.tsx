@@ -897,7 +897,7 @@ export function HistoryLogTab({
               <div>
                 <label
                   htmlFor={`${baseId}-edit-set-code`}
-                  className="block text-[11px] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-slate-400 mb-1"
                 >
                   {dict.history.editSetCodeLabel}
                 </label>
@@ -917,7 +917,7 @@ export function HistoryLogTab({
               <div>
                 <label
                   htmlFor={`${baseId}-edit-set-compound`}
-                  className="block text-[11px] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-slate-400 mb-1"
                 >
                   {dict.history.editSetCompoundLabel}
                 </label>
@@ -937,7 +937,7 @@ export function HistoryLogTab({
               <div>
                 <label
                   htmlFor={`${baseId}-edit-set-notes`}
-                  className="block text-[11px] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-slate-400 mb-1"
                 >
                   {dict.history.editSetNotesLabel}
                 </label>

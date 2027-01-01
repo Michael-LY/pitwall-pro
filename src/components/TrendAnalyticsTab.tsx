@@ -197,14 +197,14 @@ const PressureTrendChart = memo(function PressureTrendChart({
           <h3 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
             {dict.trend.chart1Title}
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5 font-mono tabular-nums">
+          <p className="text-[0.8125rem] text-slate-400 mt-0.5 font-mono tabular-nums">
             {fmt(dict.trend.chart1Subtitle, {
               min: hotMinBar.toFixed(2),
               max: hotMaxBar.toFixed(2),
             })}
           </p>
         </div>
-        <span className="text-[11px] font-mono text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-1 rounded">
+        <span className="text-[0.8125rem] font-mono text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-1 rounded">
           {dict.trend.chart1UnitBadge}
         </span>
       </div>
@@ -221,14 +221,14 @@ const PressureTrendChart = memo(function PressureTrendChart({
               stroke="#94A3B8"
               minTickGap={24}
               interval="preserveStartEnd"
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tick={{ fill: "#94A3B8", fontSize: 13 }}
             />
             <YAxis
               yAxisId="pressure"
               width={58}
               stroke="#06B6D4"
               domain={pressureDomain}
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tick={{ fill: "#94A3B8", fontSize: 13 }}
               tickFormatter={(v) => {
                 const num = toFiniteOrNull(v);
                 return num === null ? "" : num.toFixed(2);
@@ -239,7 +239,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
                 position: "insideLeft",
                 dx: -6,
                 fill: "#94A3B8",
-                fontSize: 11,
+                fontSize: 13,
               }}
             />
             <YAxis
@@ -248,7 +248,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
               width={54}
               stroke="#FB7185"
               domain={tempDomain}
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tick={{ fill: "#94A3B8", fontSize: 13 }}
               tickFormatter={(v) => {
                 const num = toFiniteOrNull(v);
                 return num === null ? "" : `${num.toFixed(0)}${dict.common.units.celsius}`;
@@ -259,7 +259,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
                 position: "insideRight",
                 dx: 6,
                 fill: "#94A3B8",
-                fontSize: 11,
+                fontSize: 13,
               }}
             />
             <Tooltip
@@ -267,12 +267,12 @@ const PressureTrendChart = memo(function PressureTrendChart({
                 backgroundColor: "#090C10",
                 borderColor: "#1F2937",
                 borderRadius: "8px",
-                fontSize: "12px",
+                fontSize: "14px",
                 color: "#E2E8F0",
               }}
               formatter={formatPressureTooltip}
             />
-            <Legend wrapperStyle={{ fontSize: "12px" }} />
+            <Legend wrapperStyle={{ fontSize: "14px" }} />
             <ReferenceArea
               yAxisId="pressure"
               y1={hotMinBar}
@@ -291,7 +291,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
                 dx: 6,
                 dy: -2,
                 fill: "#10B981",
-                fontSize: 10,
+                fontSize: 12,
               }}
             />
 
@@ -437,11 +437,11 @@ const DeltaPBarChart = memo(function DeltaPBarChart({
                   : wheelView.toUpperCase(),
             })}
           </h3>
-          <p className="text-[11px] text-slate-400 mt-0.5">
+          <p className="text-[0.8125rem] text-slate-400 mt-0.5">
             {dict.trend.chart2Subtitle}
           </p>
         </div>
-        <span className="text-[11px] font-mono text-cyan-300">
+        <span className="text-[0.8125rem] font-mono text-cyan-300">
           {dict.trend.chart2UnitBadge}
         </span>
       </div>
@@ -458,12 +458,12 @@ const DeltaPBarChart = memo(function DeltaPBarChart({
               stroke="#94A3B8"
               minTickGap={24}
               interval="preserveStartEnd"
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tick={{ fill: "#94A3B8", fontSize: 13 }}
             />
             <YAxis
               stroke="#94A3B8"
               domain={deltaPDomain}
-              tick={{ fill: "#94A3B8", fontSize: 11 }}
+              tick={{ fill: "#94A3B8", fontSize: 13 }}
               tickFormatter={(v) => {
                 const num = toFiniteOrNull(v);
                 return num === null ? "" : formatSigned(num, 2);
@@ -474,12 +474,12 @@ const DeltaPBarChart = memo(function DeltaPBarChart({
                 backgroundColor: "#090C10",
                 borderColor: "#1F2937",
                 borderRadius: "8px",
-                fontSize: "12px",
+                fontSize: "14px",
                 color: "#E2E8F0",
               }}
               formatter={formatDeltaPTooltip}
             />
-            <Legend wrapperStyle={{ fontSize: "12px" }} />
+            <Legend wrapperStyle={{ fontSize: "14px" }} />
 
             {wheelView === "four" ? (
               <>
@@ -835,7 +835,7 @@ export function TrendAnalyticsTab({
           <div>
             <label
               htmlFor={`${baseId}-set`}
-              className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1"
+              className="block text-xs font-mono uppercase tracking-wider text-slate-400 mb-1"
             >
               {dict.trend.tyreSetLabel}
             </label>
@@ -861,7 +861,7 @@ export function TrendAnalyticsTab({
           <div>
             <label
               htmlFor={`${baseId}-track`}
-              className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1"
+              className="block text-xs font-mono uppercase tracking-wider text-slate-400 mb-1"
             >
               {dict.trend.trackFilterLabel}
             </label>
@@ -882,7 +882,7 @@ export function TrendAnalyticsTab({
 
           {/* Wheel View Toggle */}
           <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+            <span className="block text-xs font-mono uppercase tracking-wider text-slate-400 mb-1">
               {dict.trend.cornerViewLabel}
             </span>
             <div
@@ -896,7 +896,7 @@ export function TrendAnalyticsTab({
                   type="button"
                   aria-pressed={wheelView === opt.id}
                   onClick={() => setWheelView(opt.id)}
-                  className={`px-2.5 py-1 rounded text-[11px] font-mono transition-colors ${
+                  className={`px-2.5 py-1 rounded text-[0.8125rem] font-mono transition-colors ${
                     wheelView === opt.id
                       ? "bg-amber-500 text-carbon-950 font-bold"
                       : "text-slate-300 hover:text-white"
@@ -912,7 +912,7 @@ export function TrendAnalyticsTab({
         <div className="flex flex-wrap items-end justify-between gap-2 w-full min-[1420px]:w-auto">
           {/* X-Axis Mode Toggle */}
           <div>
-            <span className="block text-[10px] font-mono uppercase tracking-wider text-slate-400 mb-1">
+            <span className="block text-xs font-mono uppercase tracking-wider text-slate-400 mb-1">
               {dict.trend.xAxisModeLabel}
             </span>
             <div
@@ -961,7 +961,7 @@ export function TrendAnalyticsTab({
       {/* 4 KPI Cards */}
       <section className="grid grid-cols-1 sm:grid-cols-2 min-[1180px]:grid-cols-4 gap-3">
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+          <div className="flex items-center justify-between text-[0.8125rem] text-slate-400 mb-1.5">
             <span>{dict.trend.kpiHeatCycles}</span>
             <Flame className="w-4 h-4 text-amber-400 shrink-0" />
           </div>
@@ -971,13 +971,13 @@ export function TrendAnalyticsTab({
               {dict.common.units.hc}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 leading-snug break-words">
+          <div className="text-[0.8125rem] text-slate-500 mt-1 leading-snug break-words">
             {report?.tyreCompound || presetName(activePreset)}
           </div>
         </div>
 
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+          <div className="flex items-center justify-between text-[0.8125rem] text-slate-400 mb-1.5">
             <span>{dict.trend.kpiAvgDeltaP}</span>
             <Gauge className="w-4 h-4 text-cyan-400" />
           </div>
@@ -987,13 +987,13 @@ export function TrendAnalyticsTab({
               {dict.common.units.bar}
             </span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
+          <div className="text-[0.8125rem] text-slate-500 mt-1 font-mono tabular-nums">
             {fmt(dict.trend.validNodes, { count: report?.nodes.length ?? 0 })}
           </div>
         </div>
 
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+          <div className="flex items-center justify-between text-[0.8125rem] text-slate-400 mb-1.5">
             <span>{dict.trend.kpiHitRate}</span>
             <Target className="w-4 h-4 text-emerald-400" />
           </div>
@@ -1003,7 +1003,7 @@ export function TrendAnalyticsTab({
               : "—"}
             <span className="text-xs font-normal text-slate-400 ml-1">%</span>
           </div>
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
+          <div className="text-[0.8125rem] text-slate-500 mt-1 font-mono tabular-nums">
             {hitRateUsesPreset
               ? fmt(dict.trend.hitRateWindowPreset, {
                   min: activePreset.hotMinBar.toFixed(2),
@@ -1014,7 +1014,7 @@ export function TrendAnalyticsTab({
         </div>
 
         <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
-          <div className="flex items-center justify-between text-[11px] text-slate-400 mb-1.5">
+          <div className="flex items-center justify-between text-[0.8125rem] text-slate-400 mb-1.5">
             <span>{dict.trend.kpiSlope}</span>
             <TrendingUp className="w-4 h-4 text-amber-400" />
           </div>
@@ -1026,7 +1026,7 @@ export function TrendAnalyticsTab({
                   val: (report?.slopePer10CBar ?? 0).toFixed(2),
                 })}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
+              <div className="text-[0.8125rem] text-slate-500 mt-1 font-mono tabular-nums">
                 {fmt(dict.trend.slopeRaw, {
                   val:
                     report?.slopeBarPerC !== null &&
@@ -1042,15 +1042,15 @@ export function TrendAnalyticsTab({
               <div className="text-sm font-semibold text-slate-300">
                 {dict.trend.insufficientTempDiff}
               </div>
-              <div className="text-[11px] text-slate-500 mt-1">
+              <div className="text-[0.8125rem] text-slate-500 mt-1">
                 {dict.trend.insufficientTempDiffHint}
               </div>
             </>
           )}
-          <div className="text-[11px] text-slate-500 mt-1 font-mono tabular-nums">
+          <div className="text-[0.8125rem] text-slate-500 mt-1 font-mono tabular-nums">
             {rSquaredText}
           </div>
-          <div className="text-[11px] text-slate-500 mt-0.5 font-mono tabular-nums">
+          <div className="text-[0.8125rem] text-slate-500 mt-0.5 font-mono tabular-nums">
             {`${dict.trend.trackTempSlopeLabel}: ${trackTempSlopeText}`}
           </div>
         </div>

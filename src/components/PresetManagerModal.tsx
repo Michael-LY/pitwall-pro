@@ -383,7 +383,7 @@ export function PresetManagerModal({
               <h2 id={titleId} className="text-sm font-semibold text-slate-100">
                 {dict.presetModal.title}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[0.8125rem] text-slate-400">
                 {dict.presetModal.subtitle}
               </p>
             </div>
@@ -404,7 +404,7 @@ export function PresetManagerModal({
           {/* Left Preset List */}
           <aside className="md:col-span-5 border-b md:border-b-0 md:border-r border-[#1F2937] flex flex-col min-h-0 bg-carbon-900/50">
             <div className="p-3 border-b border-[#1F2937] flex items-center justify-between">
-              <span className="text-[11px] font-mono uppercase tracking-wider text-slate-400">
+              <span className="text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400">
                 {fmt(dict.presetModal.listHeader, { count: presets.length })}
               </span>
               <button
@@ -422,7 +422,7 @@ export function PresetManagerModal({
                 type="button"
                 onClick={() => void handleExportPresets()}
                 disabled={exporting || importing}
-                className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 disabled:opacity-50 transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1 text-[0.8125rem] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 disabled:opacity-50 transition-colors"
               >
                 <Download className="w-3 h-3" />
                 {exporting
@@ -433,7 +433,7 @@ export function PresetManagerModal({
                 type="button"
                 onClick={() => void handleImportPresets()}
                 disabled={exporting || importing}
-                className="flex-1 inline-flex items-center justify-center gap-1 text-[11px] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1 text-[0.8125rem] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors"
               >
                 <Upload className="w-3 h-3" />
                 {importing
@@ -445,11 +445,11 @@ export function PresetManagerModal({
             <div className="flex-1 overflow-y-auto p-3 space-y-4">
               {/* Custom Presets Group */}
               <div>
-                <div className="text-[10px] font-mono uppercase tracking-wider text-amber-400 mb-1.5 px-1">
+                <div className="text-xs font-mono uppercase tracking-wider text-amber-400 mb-1.5 px-1">
                   {fmt(dict.presetModal.customGroupHeader, { count: customPresets.length })}
                 </div>
                 {customPresets.length === 0 ? (
-                  <div className="text-[11px] text-slate-500 px-2 py-2 border border-dashed border-[#1F2937] rounded">
+                  <div className="text-[0.8125rem] text-slate-500 px-2 py-2 border border-dashed border-[#1F2937] rounded">
                     {dict.presetModal.emptyCustomHint}
                   </div>
                 ) : (
@@ -484,8 +484,8 @@ export function PresetManagerModal({
                                   />
                                 )}
                               </div>
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
-                                <span className="text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded text-[10px]">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[0.8125rem] font-mono tabular-nums text-slate-400">
+                                <span className="text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded text-xs">
                                   {dict.presetModal.customBadge}
                                 </span>
                                 <span>{categoryLabel(p.category)}</span>
@@ -504,7 +504,7 @@ export function PresetManagerModal({
                                     type="button"
                                     disabled={deletingId !== null}
                                     onClick={() => void handleDelete(p.id)}
-                                    className="text-[11px] font-semibold text-red-400 hover:text-red-300 disabled:opacity-50"
+                                    className="text-[0.8125rem] font-semibold text-red-400 hover:text-red-300 disabled:opacity-50"
                                   >
                                     {deletingId === p.id
                                       ? dict.common.actions.deleting
@@ -514,7 +514,7 @@ export function PresetManagerModal({
                                     type="button"
                                     disabled={deletingId === p.id}
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="text-[11px] text-slate-400 hover:text-white disabled:opacity-50"
+                                    className="text-[0.8125rem] text-slate-400 hover:text-white disabled:opacity-50"
                                   >
                                     {dict.common.actions.cancel}
                                   </button>
@@ -542,7 +542,7 @@ export function PresetManagerModal({
 
               {/* Builtin Presets Group */}
               <div>
-                <div className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 mb-1.5 px-1">
+                <div className="text-xs font-mono uppercase tracking-wider text-cyan-400 mb-1.5 px-1">
                   {fmt(dict.presetModal.builtinGroupHeader, { count: builtinPresets.length })}
                 </div>
                 <div className="space-y-1.5">
@@ -576,8 +576,8 @@ export function PresetManagerModal({
                                 />
                               )}
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[11px] font-mono tabular-nums text-slate-400">
-                              <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0.2 rounded text-[10px]">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[0.8125rem] font-mono tabular-nums text-slate-400">
+                              <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0.2 rounded text-xs">
                                 {dict.presetModal.builtinBadge}
                               </span>
                               <span>{categoryLabel(p.category)}</span>
@@ -593,7 +593,7 @@ export function PresetManagerModal({
                             type="button"
                             onClick={() => handleClonePreset(p)}
                             title={dict.presetModal.cloneTitle}
-                            className="shrink-0 inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
+                            className="shrink-0 inline-flex items-center gap-1 text-[0.8125rem] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
                           >
                             <Copy className="w-3 h-3" />
                             {dict.presetModal.cloneBtn}
@@ -643,7 +643,7 @@ export function PresetManagerModal({
                 <div className="sm:col-span-2">
                   <label
                     htmlFor={`${baseId}-name`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.nameLabel}
                   </label>
@@ -660,7 +660,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-category`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.categoryLabel}
                   </label>
@@ -687,7 +687,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-hotTarget`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.hotTargetLabel}
                   </label>
@@ -710,7 +710,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-hotMin`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.hotMinLabel}
                   </label>
@@ -733,7 +733,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-hotMax`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.hotMaxLabel}
                   </label>
@@ -756,7 +756,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-coldRef`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.coldRefLabel}
                   </label>
@@ -783,7 +783,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-tempMin`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.tempMinLabel}
                   </label>
@@ -805,7 +805,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-tempMax`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.tempMaxLabel}
                   </label>
@@ -827,7 +827,7 @@ export function PresetManagerModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-kFactor`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.presetModal.kFactorLabel}
                   </label>
@@ -854,7 +854,7 @@ export function PresetManagerModal({
               <div>
                 <label
                   htmlFor={`${baseId}-notes`}
-                  className="block text-[11px] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-slate-400 mb-1"
                 >
                   {dict.presetModal.notesLabel}
                 </label>

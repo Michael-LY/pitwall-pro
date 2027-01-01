@@ -1197,7 +1197,7 @@ function PitWallShell({
                     <div className="text-xs font-semibold leading-snug break-words">
                       {tabCopy.label}
                     </div>
-                    <div className="font-mono text-[10px] text-slate-500 leading-tight break-words">
+                    <div className="font-mono text-xs text-slate-500 leading-tight break-words">
                       {tabCopy.shortDesc}
                     </div>
                   </div>
@@ -1207,8 +1207,8 @@ function PitWallShell({
           </nav>
 
           {/* Compact Live Telemetry Status Card */}
-          <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-2.5 space-y-2 shrink-0">
-            <div className="flex items-center justify-between text-[10px] font-mono text-slate-400 uppercase">
+          <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-2 space-y-2 shrink-0">
+            <div className="flex items-center justify-between text-xs font-mono text-slate-400 uppercase">
               <span className="flex items-center gap-1 whitespace-nowrap">
                 <Database className="w-3 h-3 text-cyan-400 shrink-0" />
                 {dict.nav.sessionCard.sessionLabel}
@@ -1218,8 +1218,8 @@ function PitWallShell({
               </span>
             </div>
 
-            <div className="space-y-1.5 text-[11px]">
-              <div className="flex items-start justify-between gap-2">
+            <div className="space-y-1.5 text-[0.8125rem]">
+              <div className="flex items-start justify-between gap-1">
                 <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.tyreSet}
                 </span>
@@ -1227,7 +1227,7 @@ function PitWallShell({
                   {workbench.tyreSetCode || "-"}
                 </span>
               </div>
-              <div className="flex items-start justify-between gap-2">
+              <div className="flex items-start justify-between gap-1">
                 <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.track}
                 </span>
@@ -1235,7 +1235,7 @@ function PitWallShell({
                   {workbench.trackName || "-"}
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-1">
                 <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.ambTrackTemp}
                 </span>
@@ -1244,7 +1244,7 @@ function PitWallShell({
                   {formatTempInt(workbench.trackTempC)}°C
                 </span>
               </div>
-              <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center justify-between gap-1">
                 <span className="text-slate-500 shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.targetWindow}
                 </span>
@@ -1259,13 +1259,13 @@ function PitWallShell({
               type="button"
               onClick={handleOpenInfoModal}
               title={dict.appInfo.buttonTitle}
-              className="w-full mt-1 pt-2 border-t border-[#1F2937] flex items-center justify-between gap-2 text-[11px] text-slate-400 hover:text-amber-300 transition-colors"
+              className="w-full mt-1 pt-2 border-t border-[#1F2937] flex items-center justify-between gap-2 text-[0.8125rem] text-slate-400 hover:text-amber-300 transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 min-w-0">
                 <Info className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
                 <span className="truncate">{dict.appInfo.buttonLabel}</span>
               </span>
-              <span className="font-mono text-[10px] text-slate-500 shrink-0 tabular-nums">
+              <span className="font-mono text-xs text-slate-500 shrink-0 tabular-nums">
                 v{APP_VERSION}
               </span>
             </button>

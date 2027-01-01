@@ -93,7 +93,7 @@ export const HistoryFilters = memo(function HistoryFilters({
           <span className="text-xs font-semibold uppercase tracking-wider text-slate-200">
             {dict.history.filterTitle}
           </span>
-          <span className="text-[11px] font-mono tabular-nums text-slate-400">
+          <span className="text-[0.8125rem] font-mono tabular-nums text-slate-400">
             {fmt(dict.history.matchedCount, { count: totalDisplay })}
           </span>
         </div>
@@ -101,7 +101,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor={`${baseId}-sortBy`}
-            className="text-[11px] text-slate-400"
+            className="text-[0.8125rem] text-slate-400"
           >
             {dict.history.sortByLabel}
           </label>
@@ -166,7 +166,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-setCode`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterSetCodeLabel}
           </label>
@@ -190,7 +190,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-stage`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterStageLabel}
           </label>
@@ -216,7 +216,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-session`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterSessionLabel}
           </label>
@@ -238,7 +238,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-track`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterTrackLabel}
           </label>
@@ -260,7 +260,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-startDate`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterStartDateLabel}
           </label>
@@ -278,7 +278,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-endDate`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterEndDateLabel}
           </label>
@@ -296,7 +296,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div className="sm:col-span-2">
           <label
             htmlFor={`${baseId}-keyword`}
-            className="block text-[11px] text-slate-400 mb-1"
+            className="block text-[0.8125rem] text-slate-400 mb-1"
           >
             {dict.history.filterKeywordLabel}
           </label>

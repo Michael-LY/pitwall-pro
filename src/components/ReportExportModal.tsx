@@ -315,7 +315,7 @@ export function ReportExportModal({
               <h2 id={titleId} className="text-sm font-semibold text-slate-100">
                 {dict.reportModal.title}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[0.8125rem] text-slate-400">
                 {dict.reportModal.subtitle}
               </p>
             </div>
@@ -338,7 +338,7 @@ export function ReportExportModal({
             <div>
               <label
                 htmlFor={`${baseId}-eventTitle`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.reportModal.eventTitleLabel}
               </label>
@@ -359,7 +359,7 @@ export function ReportExportModal({
             <div>
               <label
                 htmlFor={`${baseId}-tyreSet`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.reportModal.tyreSetLabel}
               </label>
@@ -385,7 +385,7 @@ export function ReportExportModal({
                       key={c}
                       type="button"
                       onClick={() => setTyreSetCode(c)}
-                      className={`px-2 py-0.5 rounded text-[10px] font-mono border ${
+                      className={`px-2 py-0.5 rounded text-xs font-mono border ${
                         tyreSetCode === c
                           ? "bg-amber-500/20 border-amber-500 text-amber-300"
                           : "bg-carbon-950 border-[#1F2937] text-slate-400 hover:text-slate-200"
@@ -402,7 +402,7 @@ export function ReportExportModal({
               <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                 <label
                   htmlFor={`${baseId}-track`}
-                  className="text-[11px] text-slate-400"
+                  className="text-[0.8125rem] text-slate-400"
                 >
                   {dict.reportModal.trackFilterLabel}
                 </label>
@@ -414,7 +414,7 @@ export function ReportExportModal({
                         prev === activeTrackName ? "" : activeTrackName
                       )
                     }
-                    className="text-[10px] text-cyan-400 hover:underline"
+                    className="text-xs text-cyan-400 hover:underline"
                   >
                     {trackName === activeTrackName
                       ? dict.reportModal.switchToAllTracks
@@ -437,7 +437,7 @@ export function ReportExportModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-startDate`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.reportModal.startDateLabel}
                   </label>
@@ -452,7 +452,7 @@ export function ReportExportModal({
                 <div>
                   <label
                     htmlFor={`${baseId}-endDate`}
-                    className="block text-[11px] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-slate-400 mb-1"
                   >
                     {dict.reportModal.endDateLabel}
                   </label>
@@ -468,7 +468,7 @@ export function ReportExportModal({
               {hasInvalidDateRange && (
                 <div
                   role="alert"
-                  className="mt-1.5 inline-flex items-center gap-1 text-[11px] text-amber-300"
+                  className="mt-1.5 inline-flex items-center gap-1 text-[0.8125rem] text-amber-300"
                 >
                   <AlertTriangle className="w-3 h-3 shrink-0" />
                   <span>{dict.reportModal.invalidDateRange}</span>
@@ -480,7 +480,7 @@ export function ReportExportModal({
               <div className="flex flex-wrap items-center justify-between gap-1 mb-1">
                 <label
                   htmlFor={`${baseId}-refTemp`}
-                  className="text-[11px] text-slate-400"
+                  className="text-[0.8125rem] text-slate-400"
                 >
                   {dict.reportModal.refAmbientTempLabel}
                 </label>
@@ -488,7 +488,7 @@ export function ReportExportModal({
                   <button
                     type="button"
                     onClick={() => setRefAmbientTempC(Number(ambientTempC.toFixed(1)))}
-                    className="text-[10px] font-mono text-cyan-400 hover:underline"
+                    className="text-xs font-mono text-cyan-400 hover:underline"
                   >
                     {fmt(dict.reportModal.useCurrentTemp, {
                       temp: ambientTempC.toFixed(1),
@@ -511,7 +511,7 @@ export function ReportExportModal({
             <div>
               <label
                 htmlFor={`${baseId}-summary`}
-                className="block text-[11px] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-slate-400 mb-1"
               >
                 {dict.reportModal.engineerSummaryLabel}
               </label>
@@ -541,7 +541,7 @@ export function ReportExportModal({
 
             {/* Quick Summary Box */}
             {preview?.summary && (
-              <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3 space-y-1.5 text-[11px]">
+              <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-3 space-y-1.5 text-[0.8125rem]">
                 <div className="font-mono uppercase tracking-wider text-slate-400 mb-1">
                   {dict.reportModal.summaryBoxTitle}
                 </div>
@@ -564,7 +564,7 @@ export function ReportExportModal({
                     {formatFixed(preview.summary.overallHitRatePct, 1)} %
                   </span>
                 </div>
-                <div className="text-[10px] text-slate-500 leading-snug">
+                <div className="text-xs text-slate-500 leading-snug">
                   {dict.reportModal.summaryHitRateHint}
                 </div>
                 <div className="flex justify-between">
@@ -626,7 +626,7 @@ export function ReportExportModal({
 
         {/* Bottom Action Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 border-t border-[#1F2937] bg-carbon-900/70 shrink-0">
-          <span className="text-[11px] text-slate-400">
+          <span className="text-[0.8125rem] text-slate-400">
             {dict.reportModal.footerHint}
           </span>
           <div className="flex items-center gap-2.5">

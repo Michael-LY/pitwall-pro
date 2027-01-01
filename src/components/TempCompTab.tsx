@@ -390,7 +390,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
             {/* Base Ambient Temp */}
             <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
-              <div className="flex items-center gap-1.5 text-[11px] text-cyan-400 mb-2">
+              <div className="flex items-center gap-1.5 text-[0.8125rem] text-cyan-400 mb-2">
                 <ThermometerSnowflake className="w-3.5 h-3.5" />
                 <span>{dict.tempComp.baseTempLabel}</span>
               </div>
@@ -446,7 +446,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
             {/* Target Ambient Temp */}
             <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
-              <div className="flex items-center gap-1.5 text-[11px] text-amber-400 mb-2">
+              <div className="flex items-center gap-1.5 text-[0.8125rem] text-amber-400 mb-2">
                 <Sun className="w-3.5 h-3.5" />
                 <span>{dict.tempComp.targetTempLabel}</span>
               </div>
@@ -501,7 +501,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
           {/* Visual Thermal Shift Bar */}
           <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
-            <div className="flex items-center justify-between text-[11px] text-slate-400 mb-2">
+            <div className="flex items-center justify-between text-[0.8125rem] text-slate-400 mb-2">
               <span>{dict.tempComp.visualScaleLabel}</span>
               <span className="font-mono tabular-nums text-slate-300">
                 {workbench.baseAmbientTempC.toFixed(1)}°C →{" "}
@@ -533,7 +533,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 })}
               />
             </div>
-            <div className="flex justify-between font-mono text-[10px] text-slate-500 mt-1.5">
+            <div className="flex justify-between font-mono text-xs text-slate-500 mt-1.5">
               <span>-5°C</span>
               <span>15°C</span>
               <span>35°C</span>
@@ -549,7 +549,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
                 {dict.tempComp.batchKFactorTitle}
               </h3>
-              <p className="text-[11px] text-slate-400 mt-0.5">
+              <p className="text-[0.8125rem] text-slate-400 mt-0.5">
                 {fmt(dict.tempComp.presetDefaultK, {
                   name: presetName(activePreset),
                 })}{" "}
@@ -558,7 +558,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 </span>
               </p>
             </div>
-            <div className="flex items-center gap-1.5 shrink-0">
+            <div className="flex flex-wrap items-center gap-1.5">
               <button
                 type="button"
                 onClick={handleApplyKToAll}
@@ -629,7 +629,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 onChange={(e) => setBatchKFactor(parseFloat(e.target.value))}
                 className="w-full telemetry-slider"
               />
-              <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 font-mono text-[10px] text-slate-500 mt-1.5">
+              <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 font-mono text-xs text-slate-500 mt-1.5">
                 <span>{dict.tempComp.scaleKart}</span>
                 <span>{dict.tempComp.scaleGt3}</span>
                 <span>{dict.tempComp.scaleStreet}</span>
@@ -638,7 +638,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
             </div>
           </div>
 
-          <div className="text-[11px] text-slate-400 bg-[#090C10]/70 border border-[#1F2937] rounded px-3 py-2 leading-relaxed">
+          <div className="text-[0.8125rem] text-slate-400 bg-[#090C10]/70 border border-[#1F2937] rounded px-3 py-2 leading-relaxed">
             {dict.tempComp.tipPrefix}{" "}
             <span className="text-amber-400 font-semibold">
               {dict.tempComp.tipHighlight}
@@ -686,9 +686,9 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 </span>
               </div>
 
-              <div className="grid grid-cols-2 gap-2">
-                <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5">
-                  <div className="text-[10px] text-slate-400 mb-0.5">
+              <div className="grid grid-cols-1 gap-1.5">
+                <div className="bg-[#090C10] border border-[#1F2937] rounded p-2">
+                  <div className="text-xs text-slate-400 mb-0.5">
                     {dict.tempComp.baseColdCardLabel}
                   </div>
                   <div className="font-mono tabular-nums text-sm font-semibold text-slate-300">
@@ -696,12 +696,12 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                   </div>
                 </div>
                 <div
-                  className={`bg-[#090C10] border rounded p-2.5 ${
+                  className={`bg-[#090C10] border rounded p-2 ${
                     isLowRisk ? "border-red-500/60" : "border-amber-500/30"
                   }`}
                 >
                   <div
-                    className={`text-[10px] mb-0.5 ${
+                    className={`text-xs mb-0.5 ${
                       isLowRisk ? "text-red-400" : "text-amber-400"
                     }`}
                   >
@@ -713,7 +713,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     }`}
                   >
                     {adjusted.toFixed(2)}
-                    <span className="text-[10px] font-normal text-slate-400 ml-1">
+                    <span className="text-xs font-normal text-slate-400 ml-1">
                       {dict.common.units.bar}
                     </span>
                   </div>
@@ -722,7 +722,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
               {/* Per-Wheel k-Factor Inline Stepper */}
               <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5 space-y-2">
-                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-[10px]">
+                <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
                   <span className="text-cyan-400 font-medium">
                     {dict.tempComp.wheelKLabel} ({dict.common.units.barPerC})
                   </span>
@@ -767,7 +767,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleMirrorAxleK(w)}
-                  className="w-full flex items-center justify-center gap-1 py-1 px-2 rounded bg-[#121721] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/40 text-[11px] text-slate-300 transition-colors"
+                  className="w-full flex items-center justify-center gap-1 py-1 px-2 rounded bg-[#121721] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/40 text-[0.8125rem] text-slate-300 transition-colors"
                 >
                   <Copy className="w-3 h-3 text-cyan-400" />
                   <span>{dict.tempComp.mirrorAxleK}</span>

@@ -97,7 +97,7 @@ export const HistoryLogCard = memo(function HistoryLogCard({
             {log.sessionName}
           </span>
           <span
-            className={`text-[11px] font-mono font-semibold border px-2 py-1 rounded ${stageClass}`}
+            className={`text-[0.8125rem] font-mono font-semibold border px-2 py-1 rounded ${stageClass}`}
           >
             {stageBadge}
           </span>
@@ -209,17 +209,17 @@ export const HistoryLogCard = memo(function HistoryLogCard({
               className="bg-carbon-900/90 border border-[#1F2937] rounded px-3 py-2"
             >
               <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
-                <span className="text-[11px] font-mono font-semibold text-slate-300 whitespace-nowrap">
+                <span className="text-[0.8125rem] font-mono font-semibold text-slate-300 whitespace-nowrap">
                   {wheelMeta.code} {wheelMeta.short}
                 </span>
                 {deltaP !== null && (
-                  <span className="text-[11px] font-mono tabular-nums text-cyan-400 whitespace-nowrap">
+                  <span className="text-[0.8125rem] font-mono tabular-nums text-cyan-400 whitespace-nowrap">
                     {dict.common.units.deltaP} {deltaP >= 0 ? "+" : ""}
                     {deltaP.toFixed(2)} {dict.common.units.bar}
                   </span>
                 )}
               </div>
-              <div className="grid grid-cols-3 gap-1 text-[11px] mb-1">
+              <div className="grid grid-cols-3 gap-1 text-[0.8125rem] mb-1">
                 <div>
                   <div className="text-slate-500">{dict.history.colCold}</div>
                   <div className="font-mono tabular-nums text-slate-200 font-medium">
@@ -251,7 +251,7 @@ export const HistoryLogCard = memo(function HistoryLogCard({
                   </div>
                 </div>
               </div>
-              <div className="pt-1 border-t border-[#1F2937] flex items-center justify-between text-[11px]">
+              <div className="pt-1 border-t border-[#1F2937] flex items-center justify-between text-[0.8125rem]">
                 <span className="text-slate-500">{dict.history.omiLabel}</span>
                 <span className="font-mono tabular-nums text-slate-300">
                   {formatOmi(w, dict.common.units.celsius)}
@@ -265,7 +265,7 @@ export const HistoryLogCard = memo(function HistoryLogCard({
       {/* Notes */}
       {log.notes && (
         <div className="mt-2.5 pt-2 border-t border-[#1F2937]/70 text-xs text-slate-300 flex items-start gap-2">
-          <span className="text-[11px] font-mono uppercase text-slate-500 shrink-0 mt-0.5">
+          <span className="text-[0.8125rem] font-mono uppercase text-slate-500 shrink-0 mt-0.5">
             {dict.history.noteBadge}
           </span>
           <span className="leading-relaxed break-words">{log.notes}</span>

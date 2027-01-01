@@ -48,13 +48,19 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
     { keys: "Shift + ? / F1", label: dict.shortcuts.helpToggle },
   ];
 
+  const viewRows: ShortcutRow[] = [
+    { keys: "Ctrl/⌘ + = / +", label: dict.shortcuts.zoomIn },
+    { keys: "Ctrl/⌘ + -", label: dict.shortcuts.zoomOut },
+    { keys: "Ctrl/⌘ + 0", label: dict.shortcuts.zoomReset },
+  ];
+
   const renderRow = (row: ShortcutRow) => (
     <li
       key={row.keys}
       className="flex items-center justify-between gap-3 py-1.5"
     >
       <span className="text-xs text-slate-300">{row.label}</span>
-      <kbd className="shrink-0 font-mono text-[11px] px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-amber-300 whitespace-nowrap">
+      <kbd className="shrink-0 font-mono text-[0.8125rem] px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-amber-300 whitespace-nowrap">
         {row.keys}
       </kbd>
     </li>
@@ -71,9 +77,9 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-md shadow-2xl"
+        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-md max-h-[calc(100vh-2rem)] flex flex-col shadow-2xl"
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937] shrink-0">
           <div className="flex items-center gap-2.5">
             <Keyboard className="w-5 h-5 text-cyan-400 shrink-0" />
             <div>
@@ -83,7 +89,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
               >
                 {dict.shortcuts.title}
               </h2>
-              <p className="text-[11px] text-slate-400">
+              <p className="text-[0.8125rem] text-slate-400">
                 {dict.shortcuts.subtitle}
               </p>
             </div>
@@ -98,9 +104,9 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
           </button>
         </div>
 
-        <div className="px-5 py-4 space-y-4">
+        <div className="px-5 py-4 space-y-4 overflow-y-auto min-h-0">
           <section>
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-cyan-400 mb-1">
+            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-cyan-400 mb-1">
               {dict.shortcuts.groupTabs}
             </h3>
             <ul className="divide-y divide-[#1F2937]/60">
@@ -109,7 +115,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
           </section>
 
           <section>
-            <h3 className="text-[11px] font-semibold uppercase tracking-wide text-amber-400 mb-1">
+            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-amber-400 mb-1">
               {dict.shortcuts.groupActions}
             </h3>
             <ul className="divide-y divide-[#1F2937]/60">
@@ -117,7 +123,16 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
             </ul>
           </section>
 
-          <p className="text-[11px] text-slate-400 leading-relaxed border-t border-[#1F2937] pt-3">
+          <section>
+            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-cyan-400 mb-1">
+              {dict.shortcuts.groupView}
+            </h3>
+            <ul className="divide-y divide-[#1F2937]/60">
+              {viewRows.map(renderRow)}
+            </ul>
+          </section>
+
+          <p className="text-[0.8125rem] text-slate-400 leading-relaxed border-t border-[#1F2937] pt-3">
             {dict.shortcuts.footerHint}
           </p>
         </div>
