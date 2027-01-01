@@ -145,7 +145,11 @@ describe("TitleBar zoom control", () => {
     expect(zoomOutBtn).toBeEnabled();
     expect(zoomInBtn).toBeEnabled();
     expect(value).toHaveClass("font-mono", "tabular-nums", "text-cyan-400");
-    expect(resetBtn).toHaveAttribute("title", expect.stringContaining("Ctrl"));
+    expect(resetBtn).not.toHaveAttribute("title");
+    expect(resetBtn).toHaveAttribute(
+      "aria-label",
+      expect.stringContaining("Reset zoom to 100%")
+    );
 
     fireEvent.click(zoomInBtn);
     expect(screen.getByText("110%")).toBeInTheDocument();
