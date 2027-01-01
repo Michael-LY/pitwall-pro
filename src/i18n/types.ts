@@ -766,9 +766,10 @@ export interface TranslationSchema {
     authorLabel: string;
     teamLabel: string;
     changelogHeading: string;
-    changelogV082: string;
-    changelogV080: string;
-    changelogV070: string;
-    changelogV060: string;
+    changelogV0121: string;
+    changelogV0120: string;
+    changelogV0111: string;
+    changelogV0110: string;
+    changelogV010x: string;
   };
 }

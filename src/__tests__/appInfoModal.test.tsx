@@ -36,8 +36,11 @@ describe("AppInfoModal", () => {
     expect(logoImg.src).toContain(TEAM_LOGOS.dark);
 
     expect(screen.getByText("更新日志摘要")).toBeInTheDocument();
-    expect(screen.getByText("v0.8.0")).toBeInTheDocument();
-    expect(screen.getByText("v0.7.0")).toBeInTheDocument();
+    expect(screen.getAllByText("v0.12.1").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("v0.12.0")).toBeInTheDocument();
+    expect(screen.getByText("v0.11.1")).toBeInTheDocument();
+    expect(screen.getByText("v0.11.0")).toBeInTheDocument();
+    expect(screen.getByText("v0.10.x")).toBeInTheDocument();
     expect(screen.getByText("SI 国际计量规范")).toBeInTheDocument();
     expect(screen.getByText("理想气体四轮换算")).toBeInTheDocument();
 
