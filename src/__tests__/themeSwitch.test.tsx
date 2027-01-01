@@ -151,6 +151,7 @@ describe("TitleBar theme switcher", () => {
 
   afterEach(() => {
     resetDocumentTheme();
+    document.documentElement.style.zoom = "";
   });
 
   it.each([
@@ -198,6 +199,131 @@ describe("TitleBar theme switcher", () => {
     fireEvent.click(options[3]);
     expect(onSelectTheme).toHaveBeenCalledWith("minimalist-flat-dark");
     expect(screen.queryByRole("dialog", { name: "Theme" })).not.toBeInTheDocument();
+  });
+
+  it("portals the menu above titlebar stacking contexts with all four options clickable", () => {
+    const onSelectTheme = vi.fn();
+    renderTitleBar("en-US", { theme: "dark", onSelectTheme });
+
+    const trigger = screen.getByRole("button", { name: "Theme" });
+    fireEvent.click(trigger);
+
+    const dialog = screen.getByRole("dialog", { name: "Theme" });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(trigger.closest("header")?.contains(dialog)).toBe(false);
+    expect(dialog.style.position).toBe("fixed");
+    expect(dialog.style.visibility).toBe("visible");
+    expect(Number(dialog.style.zIndex)).toBeGreaterThan(60);
+
+    const options = within(dialog).getAllByRole("button");
+    expect(options).toHaveLength(4);
+    const active = options.filter(
+      (option) => option.getAttribute("aria-pressed") === "true"
+    );
+    expect(active).toHaveLength(1);
+    expect(active[0]).toHaveTextContent("Pit Night · Dark");
+
+    // Mouse-down inside the portaled menu is not an outside click.
+    fireEvent.mouseDown(options[0]);
+    expect(screen.getByRole("dialog", { name: "Theme" })).toBeInTheDocument();
+
+    fireEvent.click(options[0]);
+    expect(onSelectTheme).toHaveBeenCalledWith("light");
+    expect(
+      screen.queryByRole("dialog", { name: "Theme" })
+    ).not.toBeInTheDocument();
+  });
+
+  it("anchors the portaled menu below its trigger and clamps across narrow widths and zoom", () => {
+    const originalInnerWidth = window.innerWidth;
+    Object.defineProperty(window, "innerWidth", {
+      configurable: true,
+      value: 1024,
+    });
+    let triggerRect = {
+      x: 962,
+      y: 6,
+      left: 962,
+      top: 6,
+      width: 28,
+      height: 28,
+      right: 990,
+      bottom: 34,
+      toJSON: () => ({}),
+    };
+    const menuRect = {
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: 232,
+      height: 150,
+      right: 232,
+      bottom: 150,
+      toJSON: () => ({}),
+    };
+    const emptyRect = {
+      x: 0,
+      y: 0,
+      left: 0,
+      top: 0,
+      width: 0,
+      height: 0,
+      right: 0,
+      bottom: 0,
+      toJSON: () => ({}),
+    };
+    const rectSpy = vi
+      .spyOn(HTMLElement.prototype, "getBoundingClientRect")
+      .mockImplementation(function (this: HTMLElement) {
+        if (this.getAttribute("role") === "dialog") {
+          return menuRect as DOMRect;
+        }
+        if (
+          this.tagName === "DIV" &&
+          this.querySelector('button[aria-label="Theme"]')
+        ) {
+          return triggerRect as DOMRect;
+        }
+        return emptyRect as DOMRect;
+      });
+
+    try {
+      renderTitleBar("en-US", { theme: "light", onSelectTheme: vi.fn() });
+      fireEvent.click(screen.getByRole("button", { name: "Theme" }));
+      const dialog = screen.getByRole("dialog", { name: "Theme" });
+
+      // Right-aligned to the trigger, gap below it.
+      expect(dialog.style.top).toBe("42px");
+      expect(dialog.style.left).toBe("758px");
+
+      // Narrow two-row layout near the left edge: clamp inside the viewport.
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 320,
+      });
+      triggerRect = { ...triggerRect, left: 40, right: 68 };
+      fireEvent(window, new Event("resize"));
+      expect(dialog.style.left).toBe("8px");
+
+      // CSS zoom fallback: fixed offsets are divided by the root zoom factor.
+      document.documentElement.style.zoom = "1.25";
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: 1024,
+      });
+      triggerRect = { ...triggerRect, left: 900, right: 900, top: 10, bottom: 30 };
+      fireEvent(window, new Event("resize"));
+      expect(dialog.style.top).toBe(`${38 / 1.25}px`);
+      expect(dialog.style.left).toBe(`${(900 - 232) / 1.25}px`);
+    } finally {
+      rectSpy.mockRestore();
+      document.documentElement.style.zoom = "";
+      Object.defineProperty(window, "innerWidth", {
+        configurable: true,
+        value: originalInnerWidth,
+      });
+    }
   });
 
   it("closes the selector on Escape and outside click", () => {

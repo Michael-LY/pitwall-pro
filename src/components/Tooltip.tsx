@@ -35,7 +35,7 @@ interface TooltipPosition {
   left: number;
 }
 
-function getRootZoomFactor(): number {
+export function getRootZoomFactor(): number {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return 1;
   }

@@ -1,4 +1,12 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
+import { createPortal } from "react-dom";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { open, save } from "@tauri-apps/plugin-dialog";
 import {
@@ -34,7 +42,7 @@ import {
 import { THEME_OPTIONS, type QlfTheme } from "../hooks/useTheme";
 import { useUiZoom } from "../hooks/useUiZoom";
 import { useI18n } from "../i18n";
-import { Tooltip } from "./Tooltip";
+import { Tooltip, getRootZoomFactor } from "./Tooltip";
 import type { DbInfo, TyrePreset } from "../types/telemetry";
 
 export interface TitleBarProps {
@@ -66,6 +74,12 @@ const THEME_LABEL_KEYS: Record<
   "minimalist-flat": "minimalistFlatLight",
   "minimalist-flat-dark": "minimalistFlatDark",
 };
+
+const THEME_MENU_FALLBACK_WIDTH_PX = 216;
+const THEME_MENU_TOP_OFFSET_PX = 8;
+const THEME_MENU_VIEWPORT_MARGIN_PX = 8;
+// Above the titlebar (z-40), modals/toasts (z-50), and tooltips (z-60).
+const THEME_MENU_Z_INDEX = 70;
 
 const ALTITUDE_PRESETS = [
   { key: "seaLevel" as const, bar: 1.013 },
@@ -115,6 +129,11 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const langPopoverRef = useRef<HTMLDivElement | null>(null);
   const maintPopoverRef = useRef<HTMLDivElement | null>(null);
   const themePopoverRef = useRef<HTMLDivElement | null>(null);
+  const themeMenuRef = useRef<HTMLDivElement | null>(null);
+  const [themeMenuPos, setThemeMenuPos] = useState<{
+    top: number;
+    left: number;
+  } | null>(null);
   const backingUpRef = useRef(false);
   const restoringRef = useRef(false);
   const importingCsvRef = useRef(false);
@@ -166,12 +185,13 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         setMaintOpen(false);
         setPendingRestorePath(null);
       }
-      if (
-        themeOpen &&
-        themePopoverRef.current &&
-        !themePopoverRef.current.contains(e.target as Node)
-      ) {
-        setThemeOpen(false);
+      if (themeOpen) {
+        const target = e.target as Node;
+        const insideTrigger = themePopoverRef.current?.contains(target) ?? false;
+        const insideMenu = themeMenuRef.current?.contains(target) ?? false;
+        if (!insideTrigger && !insideMenu) {
+          setThemeOpen(false);
+        }
       }
     };
     const onKeyDown = (e: KeyboardEvent) => {
@@ -191,6 +211,47 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       window.removeEventListener("keydown", onKeyDown);
     };
   }, [atmOpen, langOpen, maintOpen, themeOpen]);
+
+  const updateThemeMenuPosition = useCallback(() => {
+    const trigger = themePopoverRef.current;
+    if (!trigger) return;
+    const triggerRect = trigger.getBoundingClientRect();
+    const menuRect = themeMenuRef.current?.getBoundingClientRect();
+    const menuWidth =
+      menuRect && menuRect.width > 0
+        ? menuRect.width
+        : THEME_MENU_FALLBACK_WIDTH_PX;
+    const zoom = getRootZoomFactor();
+    const viewportWidth =
+      window.innerWidth || document.documentElement.clientWidth || 0;
+    const maxLeft = Math.max(
+      THEME_MENU_VIEWPORT_MARGIN_PX,
+      viewportWidth - menuWidth - THEME_MENU_VIEWPORT_MARGIN_PX
+    );
+    const leftVisual = Math.max(
+      THEME_MENU_VIEWPORT_MARGIN_PX,
+      Math.min(triggerRect.right - menuWidth, maxLeft)
+    );
+    const topVisual = triggerRect.bottom + THEME_MENU_TOP_OFFSET_PX;
+    // getBoundingClientRect returns visual pixels under a CSS `zoom` on <html>,
+    // while fixed offsets are scaled again, so normalize as Tooltip does.
+    setThemeMenuPos({ top: topVisual / zoom, left: leftVisual / zoom });
+  }, []);
+
+  useLayoutEffect(() => {
+    if (!themeOpen) {
+      setThemeMenuPos(null);
+      return;
+    }
+    updateThemeMenuPosition();
+  }, [themeOpen, updateThemeMenuPosition]);
+
+  useEffect(() => {
+    if (!themeOpen) return;
+    const onResize = () => updateThemeMenuPosition();
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [themeOpen, updateThemeMenuPosition]);
 
   const groupedPresets = useMemo(() => {
     const groups = new Map<string, TyrePreset[]>();
@@ -665,44 +726,56 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               </button>
             </Tooltip>
 
-            {themeOpen && (
-              <div
-                role="dialog"
-                aria-label={dict.titleBar.themeSelectTitle}
-                className="absolute right-0 top-full mt-2 min-w-[216px] max-w-[calc(100vw-16px)] rounded-[2px] bg-qlf-surface border border-qlf-border-strong shadow-qlf p-1 z-50 whitespace-normal"
-              >
+            {themeOpen &&
+              createPortal(
                 <div
-                  role="group"
+                  ref={themeMenuRef}
+                  role="dialog"
                   aria-label={dict.titleBar.themeSelectTitle}
-                  className="space-y-0.5"
+                  style={{
+                    position: "fixed",
+                    top: themeMenuPos?.top ?? 0,
+                    left: themeMenuPos?.left ?? 0,
+                    zIndex: THEME_MENU_Z_INDEX,
+                    visibility: themeMenuPos ? "visible" : "hidden",
+                  }}
+                  className="min-w-[216px] max-w-[calc(100vw-16px)] rounded-[2px] bg-qlf-surface border border-qlf-border-strong shadow-qlf p-1 whitespace-normal"
                 >
-                  {THEME_OPTIONS.map((option) => {
-                    const isActive = option === theme;
-                    return (
-                      <button
-                        key={option}
-                        type="button"
-                        aria-pressed={isActive}
-                        onClick={() => {
-                          onSelectTheme(option);
-                          setThemeOpen(false);
-                        }}
-                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] text-xs transition-colors whitespace-nowrap ${
-                          isActive
-                            ? "bg-qlf-tint-soft text-qlf-ink font-semibold"
-                            : "text-qlf-secondary hover:bg-qlf-surface-alt hover:text-qlf-ink"
-                        }`}
-                      >
-                        <span>{dict.titleBar.themes[THEME_LABEL_KEYS[option]]}</span>
-                        {isActive && (
-                          <Check className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
-                        )}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
+                  <div
+                    role="group"
+                    aria-label={dict.titleBar.themeSelectTitle}
+                    className="space-y-0.5"
+                  >
+                    {THEME_OPTIONS.map((option) => {
+                      const isActive = option === theme;
+                      return (
+                        <button
+                          key={option}
+                          type="button"
+                          aria-pressed={isActive}
+                          onClick={() => {
+                            onSelectTheme(option);
+                            setThemeOpen(false);
+                          }}
+                          className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] text-xs transition-colors whitespace-nowrap ${
+                            isActive
+                              ? "bg-qlf-tint-soft text-qlf-ink font-semibold"
+                              : "text-qlf-secondary hover:bg-qlf-surface-alt hover:text-qlf-ink"
+                          }`}
+                        >
+                          <span>
+                            {dict.titleBar.themes[THEME_LABEL_KEYS[option]]}
+                          </span>
+                          {isActive && (
+                            <Check className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
+                          )}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>,
+                document.body
+              )}
           </div>
         )}
 
