@@ -7,6 +7,85 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 All pressure values are expressed in **bar** and temperatures in **°C**.
 
+## [v0.12.1] - 2027-01-01
+
+### Changed
+
+- Updated the in-app About & Info modal changelog summary to the latest 5 entries (`v0.12.1`, `v0.12.0`, `v0.11.1`, `v0.11.0`, `v0.10.x`) across all four locales (`zh-CN`, `en-US`, `ja-JP`, `de-DE`), aligned version badge widths, noted O-M-I thermal gating in `modelOmiDesc`, and added snapshots to `zh-CN` `storageOfflineNote`.
+- Backfilled `CHANGELOG.md` for `v0.8.1` through `v0.12.0`.
+
+## [v0.12.0] - 2027-01-01
+
+### Added
+
+- New `QuantizedLineField` visual component (`canvas`, `hero`, `nav`, and `badge` variants).
+- New `useTheme` hook (persisted in `localStorage` under `pitwall.theme`) with paper-light (default) and Pit Night dark theme switching in `TitleBar`.
+
+### Changed
+
+- Redesigned the frontend with the Quantized Line Field aesthetic across `index.html`, `tailwind.config.js`, `src/index.css`, `CarChassisSvg`, `TitleBar`, and all tabs and modals, adopting semantic `qlf-*` design tokens.
+
+## [v0.11.1] - 2027-01-01
+
+### Added
+
+- **Planned Next-Session Cold Pressure**: Trial Correction and Ambient Temp Compensation save `plannedColdBar` (per wheel) and `plannedAmbientTempC` without overwriting the active session baseline, paired with a "Start Next Session" action that promotes planned values and resets hot actual pressure.
+- **SQLite Schema v3 (`PRAGMA user_version = 3`)**: adds nullable `preset_id` to `measurement_logs` (with pre-migration backup on existing databases) and `match_preset_by_id_or_name` so preset target windows stay linked across localized compound names.
+- **37-Column CSV**: exports and imports `preset_id` as column 37 across all four locales while retaining backward compatibility with legacy 36-column CSVs.
+- **O-M-I Thermal Gating**: introduces `OmiZoneStatus::Missing`, `OmiGateStatus::{Ready, IncompleteData, BelowWindow}`, and `Deferred` pressure/camber diagnoses so incomplete 3-point readings or below-window mean temperatures retain values and defer adjustment advice in both UI and HTML reports.
+
+### Changed
+
+- **Report Stability Diagnostics**: evaluates `mae_bar` and `session_spread_bar` (Max−Min) alongside hot window hit rate in diagnostics and HTML tables so canceling positive/negative errors are not reported as stable.
+
+## [v0.11.0] - 2027-01-01
+
+### Added
+
+- In-app User Manual tab (`ManualTab`) in the sidebar navigation with a sticky table of contents, 13 workflow sections, four-language copy (`zh-CN`, `en-US`, `ja-JP`, `de-DE`), and Vitest coverage.
+
+## [v0.10.2] - 2027-01-01
+
+### Added
+
+- Custom `Tooltip` component for `TitleBar` controls with Vitest coverage.
+
+## [v0.10.1] - 2027-01-01
+
+### Fixed
+
+- Moved the toast notification stack to top-center with keyed deduplication and a 2-item cap.
+
+## [v0.10.0] - 2027-01-01
+
+### Added
+
+- Persisted 80%–150% UI zoom hook (`useUiZoom`) with Tauri webview zoom and CSS fallback, `TitleBar` zoom controls, `Ctrl/Cmd` `+`/`-`/`0` shortcuts, and four-language copy.
+
+### Changed
+
+- Raised the global Tailwind type scale (+12.5%), replaced hardcoded 10/11px text, scaled Recharts/SVG labels, and adapted toolbars, cards, and modals for larger text.
+
+## [v0.9.0] - 2026-12-31
+
+### Added
+
+- In-app About & Info modal (`AppInfoModal`) reachable from the `TitleBar` info button and sidebar footer version chip, showing `package.json` version, theme-aware PHANTOM GLOBAL logos, author/team/runtime/stack metadata, changelog summary, SI metrology note, core physics formulas, desktop SQLite/state paths, copy-repository-URL action, keyboard shortcuts link, four-language copy, and Vitest coverage.
+
+## [v0.8.2] - 2026-12-31
+
+### Fixed
+
+- Added `whitespace-normal` to `TitleBar` popovers and switched Data Maintenance action buttons to stacked `w-full flex` layout so long paths wrap cleanly without overflow.
+- Added `min-w-0 flex flex-col justify-between` and `whitespace-nowrap truncate` to `IdealGasTab` cold/hot pressure sub-cards so a two-line "Cold Pressure" label no longer misaligns bar values.
+
+## [v0.8.1] - 2026-12-31
+
+### Fixed
+
+- Reduced `TitleBar` crowding and text truncation across `IdealGasTab`, `CarChassisSvg`, `TrialCorrectionTab`, `TrendAnalyticsTab`, `HistoryFilters`, and `TyreSetLedger`.
+- Updated `scripts/release.ps1` to compute SHA-256 via .NET and fall back to a writable temp directory.
+
 ## [v0.8.0] - 2026-12-31
 
 ### Added

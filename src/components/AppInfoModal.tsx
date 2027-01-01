@@ -166,10 +166,11 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
   ];
 
   const changelogEntries = [
-    { version: "v0.8.2", summary: dict.appInfo.changelogV082, latest: true },
-    { version: "v0.8.0", summary: dict.appInfo.changelogV080, latest: false },
-    { version: "v0.7.0", summary: dict.appInfo.changelogV070, latest: false },
-    { version: "v0.6.0", summary: dict.appInfo.changelogV060, latest: false },
+    { version: "v0.12.1", summary: dict.appInfo.changelogV0121, latest: true },
+    { version: "v0.12.0", summary: dict.appInfo.changelogV0120, latest: false },
+    { version: "v0.11.1", summary: dict.appInfo.changelogV0111, latest: false },
+    { version: "v0.11.0", summary: dict.appInfo.changelogV0110, latest: false },
+    { version: "v0.10.x", summary: dict.appInfo.changelogV010x, latest: false },
   ];
 
   return (
@@ -283,7 +284,7 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
                   className="flex items-start gap-2.5 text-[0.8125rem] leading-relaxed"
                 >
                   <span
-                    className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded-[2px] border shrink-0 mt-0.5 tabular-nums ${
+                    className={`font-mono text-xs font-bold px-1.5 py-0.5 min-w-[4.5rem] text-center rounded-[2px] border shrink-0 mt-0.5 tabular-nums ${
                       entry.latest
                         ? "bg-qlf-inv border-qlf-inv text-qlf-inv-fg"
                         : "bg-qlf-surface border-qlf-border text-qlf-secondary"

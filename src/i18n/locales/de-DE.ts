@@ -953,7 +953,7 @@ export const deDE: TranslationSchema = {
       "Nutzt den mischungsspezifischen Faktor k (bar/°C) zur Anpassung des Kaltdrucks bei Lufttemperaturänderungen.",
     modelOmiTitle: "O-M-I Pyrometer-Diagnose",
     modelOmiDesc:
-      "Bewertet Mittendifferenz ΔTm und Innen-Außen-Gefälle ΔTio zur Beurteilung von Aufstandsfläche und Sturz.",
+      "Bewertet Mittendifferenz ΔTm und Innen-Außen-Gefälle ΔTio zur Beurteilung von Aufstandsfläche und Sturz; bei fehlenden Werten oder zu niedriger Temperatur werden Empfehlungen zurückgestellt.",
     storageHeading: "Lokale Daten & Datenschutz",
     storageOfflineNote:
       "100 % offline-fähig. Alle Messprotokolle, Presets und Snapshots bleiben lokal in SQLite gespeichert.",
@@ -969,13 +969,15 @@ export const deDE: TranslationSchema = {
     authorLabel: "Autor",
     teamLabel: "Team",
     changelogHeading: "Änderungsprotokoll",
-    changelogV082:
-      "Titelleisten- und Tab-Layouts optimiert, Datenwartungs-Popover korrigiert und In-App-Info-Ansicht ergänzt.",
-    changelogV080:
-      "Setup-Snapshots, Trend-CSV-Export, SQLite Schema v2 mit Vorab-Backup und serverseitige Sortierung hinzugefügt.",
-    changelogV070:
-      "Backend-Paginierung, sichere DB-Wiederherstellung, CSV-Import, Reifenwärmer-Modi und globale Tastaturkürzel.",
-    changelogV060:
-      "Protokollbearbeitung & Sammel-Löschen, Reifensatz-Verwaltung, Preset-JSON-Export/-Import und Trend-R²-Analyse.",
+    changelogV0121:
+      "In-App-Info-Texte, O-M-I-Temperaturprüfungshinweis und Änderungsübersicht aktualisiert sowie CHANGELOG für v0.8.1–v0.12.0 nachgetragen.",
+    changelogV0120:
+      "Frontend im Quantized-Line-Field-Stil neu gestaltet und Umschaltung zwischen hellem Papier- und Pit-Night-Dunkelmodus ergänzt.",
+    changelogV0111:
+      "Geplanten Kaltdruck für die nächste Session, SQLite Schema v3 mit preset_id & Stabilitätsdiagnose (MAE / Streuung), O-M-I-Temperaturprüfung und 37-spaltiges CSV ergänzt.",
+    changelogV0110:
+      "In-App-Benutzerhandbuch mit fixiertem Inhaltsverzeichnis, 13 Kapiteln und viersprachigen Texten hinzugefügt.",
+    changelogV010x:
+      "Globale Schriftvergrößerung mit 80%–150% UI-Zoom, zentrierte deduplizierte Toasts oben (max. 2) und eigene Titelleisten-Tooltips ergänzt.",
   },
 };

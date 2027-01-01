@@ -947,7 +947,7 @@ export const jaJP: TranslationSchema = {
       "コンパウンド固有の経験係数 k (bar/°C) により、外気温変化に応じた冷間空気圧の補正量を算出します。",
     modelOmiTitle: "O-M-I 3点タイヤ温度診断",
     modelOmiDesc:
-      "中央温度差 ΔTm と内外温度差 ΔTio から、空気圧の接地バランスとキャンバー角の適正度を診断します。",
+      "中央温度差 ΔTm と内外温度差 ΔTio から、空気圧の接地バランスとキャンバー角の適正度を診断します。データ不足や作動温度域未満では計測値を保持し助言を保留します。",
     storageHeading: "ローカルデータとプライバシー",
     storageOfflineNote:
       "完全オフライン動作。計測ログ・プリセット・スナップショットはすべてローカル SQLite に保存されます。",
@@ -962,13 +962,15 @@ export const jaJP: TranslationSchema = {
     authorLabel: "開発者",
     teamLabel: "チーム",
     changelogHeading: "更新履歴サマリー",
-    changelogV082:
-      "タイトルバーと各タブのレイアウトを最適化し、データ管理ポップオーバー崩れを修正、アプリ内 Info 画面を追加。",
-    changelogV080:
-      "セットアップスナップショット、トレンド CSV 出力、SQLite schema v2 移行前自動バックアップ、サーバー側ソートを追加。",
-    changelogV070:
-      "履歴ログのバックエンドページネーション、安全な DB 復元、CSV インポート、タイヤウォーマーモード、ショートカットを追加。",
-    changelogV060:
-      "ログ編集・一括削除、タイヤセット台帳管理、プリセット JSON 入出力、トレンド R² 回帰分析を追加。",
+    changelogV0121:
+      "アプリ内 Info 説明・O-M-I 温度ゲート表記・更新履歴サマリーを更新し、v0.8.1–v0.12.0 の CHANGELOG を補完。",
+    changelogV0120:
+      "Quantized Line Field デザインへ全面刷新し、紙白ライト / Pit Night ダークテーマ切替を追加。",
+    changelogV0111:
+      "次セッション予定冷間圧と移行フロー、SQLite schema v3 の preset_id と安定性診断（MAE / 変動）、O-M-I 温度ゲート、37 列 CSV を追加。",
+    changelogV0110:
+      "追従目次・13 セクション・4 言語対応のアプリ内ユーザーマニュアルタブを追加。",
+    changelogV010x:
+      "全体フォント拡大と 80%–150% UI ズーム、上部中央の重複排除トースト（最大 2 件）、タイトルバーのカスタムツールチップを追加。",
   },
 };

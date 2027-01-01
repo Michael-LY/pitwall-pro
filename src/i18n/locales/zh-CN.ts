@@ -920,9 +920,9 @@ export const zhCN: TranslationSchema = {
       "依据轮胎配方经验系数 k (bar/°C) 计算跨节次气温变化对应的冷胎压补偿量。",
     modelOmiTitle: "O-M-I 三点胎温诊断",
     modelOmiDesc:
-      "结合中间温差 ΔTm 与内外倾温差 ΔTio，自动判定胎压接地均匀度与外倾角匹配状态。",
+      "结合中间温差 ΔTm 与内外倾温差 ΔTio，自动判定胎压接地均匀度与外倾角匹配状态；数据不全或未达工作温窗时保留读数并暂缓建议。",
     storageHeading: "本地数据与隐私",
-    storageOfflineNote: "全离线本地运行，所有测量日志与预设均保存在本机 SQLite 数据库中。",
+    storageOfflineNote: "全离线本地运行，所有测量日志、预设与调校快照均保存在本机 SQLite 数据库中。",
     dbPathLabel: "SQLite 数据库路径",
     statePathLabel: "工作台状态文件",
     storageLoading: "正在读取本地存储路径...",
@@ -934,13 +934,15 @@ export const zhCN: TranslationSchema = {
     authorLabel: "作者",
     teamLabel: "车队",
     changelogHeading: "更新日志摘要",
-    changelogV082:
-      "优化顶栏与全页签排版、修复数据维护弹窗溢出，新增应用内 Info 工程信息界面。",
-    changelogV080:
-      "新增工作台调校快照、趋势 CSV 导出、SQLite schema v2 迁移前自动备份及服务端排序。",
-    changelogV070:
-      "新增历史日志后端分页、数据库安全恢复、CSV 导入、暖胎毯快捷模式与全局快捷键。",
-    changelogV060:
-      "新增日志编辑/批量删除、胎套寿命台账管理、预设 JSON 导入导出及趋势 R² 回归分析。",
+    changelogV0121:
+      "更新应用内 Info 工程信息、O-M-I 温窗门控说明与更新日志摘要，补齐 v0.8.1–v0.12.0 CHANGELOG。",
+    changelogV0120:
+      "Quantized Line Field 全新界面视觉重构，新增纸白浅色 / Pit Night 深色主题切换。",
+    changelogV0111:
+      "新增下节计划冷压与新节转入流程、SQLite schema v3 preset_id 关联与稳定度诊断（MAE / 节间波动）、O-M-I 温窗门控及 37 列 CSV。",
+    changelogV0110:
+      "新增应用内使用手册页签，含粘性目录、13 个实操章节与四语种说明。",
+    changelogV010x:
+      "全局字号放大与 80%–150% 界面缩放控制、顶部居中去重 Toast（最多 2 条）及顶栏自定义悬浮提示。",
   },
 };

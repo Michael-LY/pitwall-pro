@@ -949,7 +949,7 @@ export const enUS: TranslationSchema = {
       "Applies compound-specific empirical coefficient k (bar/°C) to adjust cold pressures across ambient temperature shifts.",
     modelOmiTitle: "O-M-I Pyrometer Diagnostics",
     modelOmiDesc:
-      "Evaluates middle delta ΔTm and inner-outer gradient ΔTio to diagnose contact-patch pressure balance and camber setup.",
+      "Evaluates middle delta ΔTm and inner-outer gradient ΔTio to diagnose contact-patch pressure balance and camber setup, deferring advice when readings are incomplete or below window.",
     storageHeading: "Local Data & Privacy",
     storageOfflineNote:
       "100% offline-first. All measurement logs, presets, and snapshots are stored locally in SQLite.",
@@ -964,13 +964,15 @@ export const enUS: TranslationSchema = {
     authorLabel: "Author",
     teamLabel: "Team",
     changelogHeading: "Changelog Summary",
-    changelogV082:
-      "Polished TitleBar and tab layouts, fixed Data Maintenance popover overflow, and added the in-app Info screen.",
-    changelogV080:
-      "Added setup snapshots, trend CSV export, SQLite schema v2 with pre-migration backup, and server-side sorting.",
-    changelogV070:
-      "Added backend pagination, safe DB restore, CSV log import, tyre warmer quick modes, and global shortcuts.",
-    changelogV060:
-      "Added log editing & batch delete, tyre set ledger management, preset JSON import/export, and trend R² analysis.",
+    changelogV0121:
+      "Refreshed in-app Info copy, O-M-I thermal-gating note, and changelog summary, and backfilled CHANGELOG.md for v0.8.1–v0.12.0.",
+    changelogV0120:
+      "Redesigned the frontend with the Quantized Line Field aesthetic and added paper-light / Pit Night dark theme switching.",
+    changelogV0111:
+      "Added planned next-session cold pressure & session promotion, SQLite schema v3 preset_id & stability diagnostics (MAE / spread), O-M-I thermal gating, and 37-column CSV.",
+    changelogV0110:
+      "Added an in-app User Manual tab with sticky table of contents, 13 practical sections, and four-language copy.",
+    changelogV010x:
+      "Raised global font scale with 80%–150% UI zoom, moved deduplicated toasts to top-center (cap 2), and added custom TitleBar tooltips.",
   },
 };
