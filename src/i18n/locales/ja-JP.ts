@@ -967,6 +967,8 @@ export const jaJP: TranslationSchema = {
     authorLabel: "開発者",
     teamLabel: "チーム",
     changelogHeading: "更新履歴サマリー",
+    changelogV0131:
+      "テーマセレクターのポップアップがタイトルバーの他コントロールに隠れ・切り取られる不具合を修正。メニューを document.body にポータルして固定配置し、狭幅 2 行レイアウトでも 4 つのテーマ選択肢がすべて表示されクリック可能に。",
     changelogV0130:
       "Minimalist Flat テーマ（ライト / ダークの 2 種、既存の紙白・Pit Night テーマは維持）を追加し、タイトルバーを 4 言語対応のテーマセレクターに変更。切り替えは即時反映され永続化。",
     changelogV0122:
@@ -975,7 +977,5 @@ export const jaJP: TranslationSchema = {
       "アプリ内 Info 説明・O-M-I 温度ゲート表記・更新履歴サマリーを更新し、v0.8.1–v0.12.0 の CHANGELOG を補完。",
     changelogV0120:
       "Quantized Line Field デザインへ全面刷新し、紙白ライト / Pit Night ダークテーマ切替を追加。",
-    changelogV0111:
-      "次セッション予定冷間圧と移行フロー、SQLite schema v3 の preset_id と安定性診断（MAE / 変動）、O-M-I 温度ゲート、37 列 CSV を追加。",
   },
 };

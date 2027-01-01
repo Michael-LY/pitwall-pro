@@ -7,6 +7,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 All pressure values are expressed in **bar** and temperatures in **°C**.
 
+## [v0.13.1] - 2027-01-01
+
+### Fixed
+
+- **Theme Selector Popover (`src/components/TitleBar.tsx`, `src/components/Tooltip.tsx`)**: The theme selector menu is now rendered through a `document.body` portal with fixed positioning, viewport clamping, zoom normalization, and `z-index: 70` plus outside-click handling. This fixes the menu being trapped in the Row-1-right `z-10` stacking context and clipped/covered by Row-2 controls in the narrow two-row title bar layout.
+- Added portal and clamping coverage in `src/__tests__/themeSwitch.test.tsx`.
+
 ## [v0.13.0] - 2027-01-01
 
 ### Added

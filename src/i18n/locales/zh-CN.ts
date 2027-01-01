@@ -939,6 +939,8 @@ export const zhCN: TranslationSchema = {
     authorLabel: "作者",
     teamLabel: "车队",
     changelogHeading: "更新日志摘要",
+    changelogV0131:
+      "修复主题选择器弹出菜单被顶栏其他控件遮挡与裁剪的问题：菜单改为挂载到 body 并固定定位，窄窗双行布局下全部 4 个主题选项完整可见、可点击。",
     changelogV0130:
       "新增 Minimalist Flat 主题（浅色 / 深色两套，保留原有纸白与 Pit Night 主题），顶栏改为四语主题选择器，切换即时生效并持久化。",
     changelogV0122:
@@ -947,7 +949,5 @@ export const zhCN: TranslationSchema = {
       "更新应用内 Info 工程信息、O-M-I 温窗门控说明与更新日志摘要，补齐 v0.8.1–v0.12.0 CHANGELOG。",
     changelogV0120:
       "Quantized Line Field 全新界面视觉重构，新增纸白浅色 / Pit Night 深色主题切换。",
-    changelogV0111:
-      "新增下节计划冷压与新节转入流程、SQLite schema v3 preset_id 关联与稳定度诊断（MAE / 节间波动）、O-M-I 温窗门控及 37 列 CSV。",
   },
 };

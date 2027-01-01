@@ -974,6 +974,8 @@ export const deDE: TranslationSchema = {
     authorLabel: "Autor",
     teamLabel: "Team",
     changelogHeading: "Änderungsprotokoll",
+    changelogV0131:
+      "Behoben: Das Theme-Auswahlmenü wurde von anderen Titelleisten-Elementen überdeckt bzw. abgeschnitten. Es wird jetzt per Portal an document.body mit fester Positionierung gerendert, sodass alle vier Theme-Optionen auch im schmalen zweizeiligen Layout sichtbar und klickbar bleiben.",
     changelogV0130:
       "Minimalist-Flat-Design (Hell und Dunkel; die bisherigen Paper-Light- und Pit-Night-Designs bleiben erhalten) hinzugefügt und die Titelleiste durch eine viersprachige Designauswahl ersetzt, die sofort wirkt und gespeichert wird.",
     changelogV0122:
@@ -982,7 +984,5 @@ export const deDE: TranslationSchema = {
       "In-App-Info-Texte, O-M-I-Temperaturprüfungshinweis und Änderungsübersicht aktualisiert sowie CHANGELOG für v0.8.1–v0.12.0 nachgetragen.",
     changelogV0120:
       "Frontend im Quantized-Line-Field-Stil neu gestaltet und Umschaltung zwischen hellem Papier- und Pit-Night-Dunkelmodus ergänzt.",
-    changelogV0111:
-      "Geplanten Kaltdruck für die nächste Session, SQLite Schema v3 mit preset_id & Stabilitätsdiagnose (MAE / Streuung), O-M-I-Temperaturprüfung und 37-spaltiges CSV ergänzt.",
   },
 };

@@ -969,6 +969,8 @@ export const enUS: TranslationSchema = {
     authorLabel: "Author",
     teamLabel: "Team",
     changelogHeading: "Changelog Summary",
+    changelogV0131:
+      "Fixed the theme selector popover being clipped or covered by other title bar controls: the menu now portals to document.body with fixed positioning, so all four theme options stay visible and clickable in the narrow two-row layout.",
     changelogV0130:
       "Added the Minimalist Flat theme (light and dark, keeping the existing Paper Light and Pit Night themes), and replaced the title bar toggle with a four-language theme picker that applies instantly and persists.",
     changelogV0122:
@@ -977,7 +979,5 @@ export const enUS: TranslationSchema = {
       "Refreshed in-app Info copy, O-M-I thermal-gating note, and changelog summary, and backfilled CHANGELOG.md for v0.8.1–v0.12.0.",
     changelogV0120:
       "Redesigned the frontend with the Quantized Line Field aesthetic and added paper-light / Pit Night dark theme switching.",
-    changelogV0111:
-      "Added planned next-session cold pressure & session promotion, SQLite schema v3 preset_id & stability diagnostics (MAE / spread), O-M-I thermal gating, and 37-column CSV.",
   },
 };
