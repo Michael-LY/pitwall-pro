@@ -821,307 +821,316 @@ export const IdealGasTab: React.FC<IdealGasTabProps> = ({
           </span>
         </div>
 
-        {/* Calc Direction Toggle */}
-        <div>
-          <label className="block text-[0.8125rem] font-medium text-qlf-muted mb-1.5">
-            {dict.idealGas.calcDirectionLabel}
-          </label>
-          <div className="grid grid-cols-2 gap-1 p-1 rounded-[2px] bg-qlf-surface-alt border border-qlf-border">
-            <button
-              type="button"
-              aria-pressed={workbench.calcDirection === "HotToCold"}
-              onClick={() => handleDirectionChange("HotToCold")}
-              className={`py-1.5 px-2 rounded-[2px] text-xs font-semibold transition-colors ${
-                workbench.calcDirection === "HotToCold"
-                  ? "bg-qlf-accent text-qlf-accent-fg"
-                  : "text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface"
-              }`}
-            >
-              {dict.idealGas.dirHotToCold}
-            </button>
-            <button
-              type="button"
-              aria-pressed={workbench.calcDirection === "ColdToHot"}
-              onClick={() => handleDirectionChange("ColdToHot")}
-              className={`py-1.5 px-2 rounded-[2px] text-xs font-semibold transition-colors ${
-                workbench.calcDirection === "ColdToHot"
-                  ? "bg-qlf-inv text-qlf-inv-fg"
-                  : "text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface"
-              }`}
-            >
-              {dict.idealGas.dirColdToHot}
-            </button>
-          </div>
-        </div>
+        {/* Controls Grid: 2 columns when folded below chassis (md..1179px), 1 column in right sidebar (>=1180px) */}
+        <div className="grid grid-cols-1 md:grid-cols-2 min-[1180px]:grid-cols-1 gap-3.5 items-start flex-1">
+          {/* Column 1: Calc Direction + Active Pressure Input + Track/Set */}
+          <div className="flex flex-col gap-3.5 min-w-0">
+            {/* Calc Direction Toggle */}
+            <div>
+              <label className="block text-[0.8125rem] font-medium text-qlf-muted mb-1.5">
+                {dict.idealGas.calcDirectionLabel}
+              </label>
+              <div className="grid grid-cols-2 gap-1 p-1 rounded-[2px] bg-qlf-surface-alt border border-qlf-border">
+                <button
+                  type="button"
+                  aria-pressed={workbench.calcDirection === "HotToCold"}
+                  onClick={() => handleDirectionChange("HotToCold")}
+                  className={`py-1.5 px-2 rounded-[2px] text-xs font-semibold transition-colors ${
+                    workbench.calcDirection === "HotToCold"
+                      ? "bg-qlf-accent text-qlf-accent-fg"
+                      : "text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface"
+                  }`}
+                >
+                  {dict.idealGas.dirHotToCold}
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={workbench.calcDirection === "ColdToHot"}
+                  onClick={() => handleDirectionChange("ColdToHot")}
+                  className={`py-1.5 px-2 rounded-[2px] text-xs font-semibold transition-colors ${
+                    workbench.calcDirection === "ColdToHot"
+                      ? "bg-qlf-inv text-qlf-inv-fg"
+                      : "text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface"
+                  }`}
+                >
+                  {dict.idealGas.dirColdToHot}
+                </button>
+              </div>
+            </div>
 
-        {/* Active Pressure Input with +/- 0.01 bar Steppers */}
-        <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3">
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-xs font-semibold text-qlf-ink">
-              {workbench.calcDirection === "HotToCold"
-                ? dict.idealGas.hotTargetInputLabel
-                : dict.idealGas.coldSetInputLabel}
-            </span>
-            <span className="font-mono text-[0.75rem] text-qlf-muted">
-              {dict.idealGas.stepPrecision}
-            </span>
-          </div>
-
-          <div className="flex items-center gap-1.5">
-            <button
-              type="button"
-              aria-label={`${selectedWheelMeta.code} -0.01 ${dict.common.units.bar}`}
-              onClick={() => handleStepSelectedPressure(-0.01)}
-              className="w-10 h-9 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors"
-              title={`-0.01 ${dict.common.units.bar}`}
-            >
-              <Minus className="w-4 h-4" />
-            </button>
-            <div className="flex-1 relative">
-              <TirePressureInput
-                key={`${selectedWheel}-${workbench.calcDirection}`}
-                ref={pressureInputRef}
-                value={activeInputPressure}
-                step="0.01"
-                min={0.1}
-                max={5.0}
-                ariaLabel={`${selectedWheelMeta.code} ${
-                  workbench.calcDirection === "HotToCold"
+            {/* Active Pressure Input with +/- 0.01 bar Steppers */}
+            <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3">
+              <div className="flex items-center justify-between mb-2">
+                <span className="text-xs font-semibold text-qlf-ink">
+                  {workbench.calcDirection === "HotToCold"
                     ? dict.idealGas.hotTargetInputLabel
-                    : dict.idealGas.coldSetInputLabel
-                }`}
-                onCommit={handleSelectedPressureChange}
-                className="w-full h-9 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] px-3 pr-10 text-center font-mono tabular-nums text-base font-bold text-qlf-accent-text outline-none"
-              />
-              <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[0.75rem] text-qlf-muted pointer-events-none">
-                {dict.common.units.bar}
-              </span>
-            </div>
-            <button
-              type="button"
-              aria-label={`${selectedWheelMeta.code} +0.01 ${dict.common.units.bar}`}
-              onClick={() => handleStepSelectedPressure(0.01)}
-              className="w-10 h-9 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors"
-              title={`+0.01 ${dict.common.units.bar}`}
-            >
-              <Plus className="w-4 h-4" />
-            </button>
-          </div>
-
-          {/* Calculated Counterpart Readout */}
-          <div className="mt-2.5 pt-2.5 border-t border-qlf-border flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-qlf-muted">
-              {workbench.calcDirection === "HotToCold"
-                ? dict.idealGas.recommendedColdLabel
-                : dict.idealGas.predictedHotLabel}
-            </span>
-            <span className="font-mono tabular-nums font-bold text-sm text-qlf-ok whitespace-nowrap ml-auto">
-              {workbench.calcDirection === "HotToCold"
-                ? `${selectedResult.coldPressureBar.toFixed(2)} ${dict.common.units.bar}`
-                : `${selectedResult.hotPressureBar.toFixed(2)} ${dict.common.units.bar}`}
-            </span>
-          </div>
-        </div>
-
-        {/* Shared Cold Temp & Per-Wheel Hot Gas Temp */}
-        <div className="space-y-2">
-          <div className="grid grid-cols-2 gap-2.5">
-            <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1 text-[0.75rem] font-medium text-qlf-secondary mb-1.5 leading-tight">
-                <Thermometer className="w-3 h-3 text-qlf-accent-text shrink-0" />
-                <span>{dict.idealGas.coldTempLabel}</span>
-              </div>
-              <div className="flex items-center gap-1">
-                <button
-                  type="button"
-                  aria-label={`${dict.idealGas.coldTempLabel} -1`}
-                  onClick={() => handleColdTempChange((cur) => cur - 1)}
-                  className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
-                >
-                  <Minus className="w-3 h-3" />
-                </button>
-                <NumericDraftInput
-                  value={workbench.coldTempC}
-                  step="1"
-                  min={-20}
-                  max={120}
-                  ariaLabel={dict.idealGas.coldTempLabel}
-                  onCommit={(v) => handleColdTempChange(() => v)}
-                  className="w-full min-w-0 h-7 bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-xs font-semibold text-qlf-ink outline-none"
-                />
-                <button
-                  type="button"
-                  aria-label={`${dict.idealGas.coldTempLabel} +1`}
-                  onClick={() => handleColdTempChange((cur) => cur + 1)}
-                  className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
-                >
-                  <Plus className="w-3 h-3" />
-                </button>
-              </div>
-            </div>
-
-            <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5 flex flex-col justify-between">
-              <div className="flex items-center gap-1 text-[0.75rem] font-medium text-qlf-secondary mb-1.5 leading-tight">
-                <Thermometer className="w-3 h-3 text-qlf-warn shrink-0" />
-                <span>
-                  {fmt(dict.idealGas.wheelHotTempLabel, {
-                    code: selectedWheelMeta.code,
-                  })}
+                    : dict.idealGas.coldSetInputLabel}
+                </span>
+                <span className="font-mono text-[0.75rem] text-qlf-muted">
+                  {dict.idealGas.stepPrecision}
                 </span>
               </div>
-              <div className="flex items-center gap-1">
+
+              <div className="flex items-center gap-1.5">
                 <button
                   type="button"
-                  aria-label={`${fmt(dict.idealGas.wheelHotTempLabel, { code: selectedWheelMeta.code })} -1`}
-                  onClick={() => handleStepSelectedHotTemp(-1)}
-                  className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
+                  aria-label={`${selectedWheelMeta.code} -0.01 ${dict.common.units.bar}`}
+                  onClick={() => handleStepSelectedPressure(-0.01)}
+                  className="w-10 h-9 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors"
+                  title={`-0.01 ${dict.common.units.bar}`}
                 >
-                  <Minus className="w-3 h-3" />
+                  <Minus className="w-4 h-4" />
                 </button>
-                <NumericDraftInput
-                  value={selectedState.hotTempC}
-                  step="1"
-                  min={-10}
-                  max={160}
-                  ariaLabel={fmt(dict.idealGas.wheelHotTempLabel, {
-                    code: selectedWheelMeta.code,
-                  })}
-                  onCommit={handleSelectedHotTempChange}
-                  className="w-full min-w-0 h-7 bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-xs font-semibold text-qlf-ink outline-none"
+                <div className="flex-1 relative">
+                  <TirePressureInput
+                    key={`${selectedWheel}-${workbench.calcDirection}`}
+                    ref={pressureInputRef}
+                    value={activeInputPressure}
+                    step="0.01"
+                    min={0.1}
+                    max={5.0}
+                    ariaLabel={`${selectedWheelMeta.code} ${
+                      workbench.calcDirection === "HotToCold"
+                        ? dict.idealGas.hotTargetInputLabel
+                        : dict.idealGas.coldSetInputLabel
+                    }`}
+                    onCommit={handleSelectedPressureChange}
+                    className="w-full h-9 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] px-3 pr-10 text-center font-mono tabular-nums text-base font-bold text-qlf-accent-text outline-none"
+                  />
+                  <span className="absolute right-2.5 top-1/2 -translate-y-1/2 font-mono text-[0.75rem] text-qlf-muted pointer-events-none">
+                    {dict.common.units.bar}
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  aria-label={`${selectedWheelMeta.code} +0.01 ${dict.common.units.bar}`}
+                  onClick={() => handleStepSelectedPressure(0.01)}
+                  className="w-10 h-9 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors"
+                  title={`+0.01 ${dict.common.units.bar}`}
+                >
+                  <Plus className="w-4 h-4" />
+                </button>
+              </div>
+
+              {/* Calculated Counterpart Readout */}
+              <div className="mt-2.5 pt-2.5 border-t border-qlf-border flex flex-wrap items-center justify-between gap-2 text-xs">
+                <span className="text-qlf-muted">
+                  {workbench.calcDirection === "HotToCold"
+                    ? dict.idealGas.recommendedColdLabel
+                    : dict.idealGas.predictedHotLabel}
+                </span>
+                <span className="font-mono tabular-nums font-bold text-sm text-qlf-ok whitespace-nowrap ml-auto">
+                  {workbench.calcDirection === "HotToCold"
+                    ? `${selectedResult.coldPressureBar.toFixed(2)} ${dict.common.units.bar}`
+                    : `${selectedResult.hotPressureBar.toFixed(2)} ${dict.common.units.bar}`}
+                </span>
+              </div>
+            </div>
+
+            {/* Track Name & Tyre Set Code */}
+            <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-qlf-border">
+              <div>
+                <label
+                  htmlFor="ideal-track-input"
+                  className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
+                >
+                  {dict.idealGas.trackLabel}
+                </label>
+                <input
+                  id="ideal-track-input"
+                  type="text"
+                  value={workbench.trackName}
+                  onChange={(e) =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      trackName: e.target.value,
+                    }))
+                  }
+                  placeholder={dict.idealGas.trackPlaceholder}
+                  className="w-full h-8 bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 text-xs text-qlf-ink outline-none"
                 />
-                <button
-                  type="button"
-                  aria-label={`${fmt(dict.idealGas.wheelHotTempLabel, { code: selectedWheelMeta.code })} +1`}
-                  onClick={() => handleStepSelectedHotTemp(1)}
-                  className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
+              </div>
+              <div>
+                <label
+                  htmlFor="ideal-set-input"
+                  className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
                 >
-                  <Plus className="w-3 h-3" />
-                </button>
+                  {dict.idealGas.tyreSetLabel}
+                </label>
+                <input
+                  id="ideal-set-input"
+                  type="text"
+                  value={workbench.tyreSetCode}
+                  onChange={(e) =>
+                    onUpdateWorkbench((prev) => ({
+                      ...prev,
+                      tyreSetCode: e.target.value,
+                    }))
+                  }
+                  placeholder={dict.idealGas.tyreSetPlaceholder}
+                  className="w-full h-8 bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 font-mono text-xs font-semibold text-qlf-ink outline-none"
+                />
               </div>
             </div>
           </div>
 
-          {/* Tyre Warmer / Ambient Quick Mode Chips */}
-          <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5">
-            <div className="flex items-center gap-1 text-[0.75rem] font-medium text-qlf-muted mb-1.5 leading-tight">
-              <Snowflake className="w-3 h-3 text-qlf-accent-text shrink-0" />
-              <span>{dict.idealGas.warmerModesLabel}</span>
-            </div>
-            <div
-              role="group"
-              aria-label={dict.idealGas.warmerModesLabel}
-              className="grid grid-cols-2 gap-1.5"
-            >
+          {/* Column 2: Cold/Hot Temps + Warmer Modes + Batch Sync & Import Actions */}
+          <div className="flex flex-col gap-3.5 min-w-0">
+            {/* Shared Cold Temp & Per-Wheel Hot Gas Temp */}
+            <div className="space-y-2">
+              <div className="grid grid-cols-2 gap-2.5">
+                <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5 flex flex-col justify-between">
+                  <div className="flex items-center gap-1 text-[0.75rem] font-medium text-qlf-secondary mb-1.5 leading-tight">
+                    <Thermometer className="w-3 h-3 text-qlf-accent-text shrink-0" />
+                    <span>{dict.idealGas.coldTempLabel}</span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`${dict.idealGas.coldTempLabel} -1`}
+                      onClick={() => handleColdTempChange((cur) => cur - 1)}
+                      className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <NumericDraftInput
+                      value={workbench.coldTempC}
+                      step="1"
+                      min={-20}
+                      max={120}
+                      ariaLabel={dict.idealGas.coldTempLabel}
+                      onCommit={(v) => handleColdTempChange(() => v)}
+                      className="w-full min-w-0 h-7 bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-xs font-semibold text-qlf-ink outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`${dict.idealGas.coldTempLabel} +1`}
+                      onClick={() => handleColdTempChange((cur) => cur + 1)}
+                      className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+
+                <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5 flex flex-col justify-between">
+                  <div className="flex items-center gap-1 text-[0.75rem] font-medium text-qlf-secondary mb-1.5 leading-tight">
+                    <Thermometer className="w-3 h-3 text-qlf-warn shrink-0" />
+                    <span>
+                      {fmt(dict.idealGas.wheelHotTempLabel, {
+                        code: selectedWheelMeta.code,
+                      })}
+                    </span>
+                  </div>
+                  <div className="flex items-center gap-1">
+                    <button
+                      type="button"
+                      aria-label={`${fmt(dict.idealGas.wheelHotTempLabel, { code: selectedWheelMeta.code })} -1`}
+                      onClick={() => handleStepSelectedHotTemp(-1)}
+                      className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
+                    >
+                      <Minus className="w-3 h-3" />
+                    </button>
+                    <NumericDraftInput
+                      value={selectedState.hotTempC}
+                      step="1"
+                      min={-10}
+                      max={160}
+                      ariaLabel={fmt(dict.idealGas.wheelHotTempLabel, {
+                        code: selectedWheelMeta.code,
+                      })}
+                      onCommit={handleSelectedHotTempChange}
+                      className="w-full min-w-0 h-7 bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-xs font-semibold text-qlf-ink outline-none"
+                    />
+                    <button
+                      type="button"
+                      aria-label={`${fmt(dict.idealGas.wheelHotTempLabel, { code: selectedWheelMeta.code })} +1`}
+                      onClick={() => handleStepSelectedHotTemp(1)}
+                      className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
+                    >
+                      <Plus className="w-3 h-3" />
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {/* Tyre Warmer / Ambient Quick Mode Chips */}
+              <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5">
+                <div className="flex items-center gap-1 text-[0.75rem] font-medium text-qlf-muted mb-1.5 leading-tight">
+                  <Snowflake className="w-3 h-3 text-qlf-accent-text shrink-0" />
+                  <span>{dict.idealGas.warmerModesLabel}</span>
+                </div>
+                <div
+                  role="group"
+                  aria-label={dict.idealGas.warmerModesLabel}
+                  className="grid grid-cols-2 gap-1.5"
+                >
+                  <button
+                    type="button"
+                    aria-pressed={ambientChipActive}
+                    onClick={() => handleSelectWarmerMode(ambientTargetC, true)}
+                    className={warmerChipClass(ambientChipActive)}
+                  >
+                    {dict.idealGas.warmerModeAmbient}
+                  </button>
+                  {WARMER_BLANKET_TEMPS.map((temp) => {
+                    const active = isTempActive(temp);
+                    return (
+                      <button
+                        key={temp}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => handleSelectWarmerMode(temp, false)}
+                        className={warmerChipClass(active)}
+                      >
+                        {fmt(dict.idealGas.warmerModeBlanket, { temp })}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               <button
                 type="button"
-                aria-pressed={ambientChipActive}
-                onClick={() => handleSelectWarmerMode(ambientTargetC, true)}
-                className={warmerChipClass(ambientChipActive)}
+                onClick={handleSyncHotTempAll}
+                className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-alt border border-qlf-border hover:border-qlf-border-strong text-xs font-medium text-qlf-ink transition-colors"
               >
-                {dict.idealGas.warmerModeAmbient}
+                <Flame className="w-3.5 h-3.5 text-qlf-warn shrink-0" />
+                <span>{dict.idealGas.syncHotTempAll}</span>
               </button>
-              {WARMER_BLANKET_TEMPS.map((temp) => {
-                const active = isTempActive(temp);
-                return (
-                  <button
-                    key={temp}
-                    type="button"
-                    aria-pressed={active}
-                    onClick={() => handleSelectWarmerMode(temp, false)}
-                    className={warmerChipClass(active)}
-                  >
-                    {fmt(dict.idealGas.warmerModeBlanket, { temp })}
-                  </button>
-                );
-              })}
+            </div>
+
+            {/* Batch Sync & Import Actions */}
+            <div className="space-y-2 pt-2.5 border-t border-qlf-border">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleSyncAllWheels}
+                  className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-[2px] bg-qlf-surface hover:bg-qlf-tint-faint border border-qlf-border hover:border-qlf-accent text-xs font-medium text-qlf-ink transition-colors leading-tight text-center"
+                >
+                  <Layers className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
+                  <span>{dict.idealGas.syncAllWheels}</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleMirrorAxle}
+                  className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-alt border border-qlf-border hover:border-qlf-border-strong text-xs font-medium text-qlf-ink transition-colors leading-tight text-center"
+                >
+                  <Copy className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
+                  <span>{dict.idealGas.mirrorAxle}</span>
+                </button>
+              </div>
+
+              <button
+                type="button"
+                onClick={onImportToTrial}
+                className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-[2px] bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg text-xs font-bold transition-colors"
+              >
+                <span>{dict.idealGas.importToTrial}</span>
+                <ArrowRight className="w-4 h-4 shrink-0" />
+              </button>
             </div>
           </div>
-
-          <button
-            type="button"
-            onClick={handleSyncHotTempAll}
-            className="w-full flex items-center justify-center gap-1.5 py-1.5 px-2.5 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-alt border border-qlf-border hover:border-qlf-border-strong text-xs font-medium text-qlf-ink transition-colors"
-          >
-            <Flame className="w-3.5 h-3.5 text-qlf-warn shrink-0" />
-            <span>{dict.idealGas.syncHotTempAll}</span>
-          </button>
-        </div>
-
-        {/* Track Name & Tyre Set Code */}
-        <div className="grid grid-cols-2 gap-2.5 pt-2 border-t border-qlf-border">
-          <div>
-            <label
-              htmlFor="ideal-track-input"
-              className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
-            >
-              {dict.idealGas.trackLabel}
-            </label>
-            <input
-              id="ideal-track-input"
-              type="text"
-              value={workbench.trackName}
-              onChange={(e) =>
-                onUpdateWorkbench((prev) => ({
-                  ...prev,
-                  trackName: e.target.value,
-                }))
-              }
-              placeholder={dict.idealGas.trackPlaceholder}
-              className="w-full h-8 bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 text-xs text-qlf-ink outline-none"
-            />
-          </div>
-          <div>
-            <label
-              htmlFor="ideal-set-input"
-              className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
-            >
-              {dict.idealGas.tyreSetLabel}
-            </label>
-            <input
-              id="ideal-set-input"
-              type="text"
-              value={workbench.tyreSetCode}
-              onChange={(e) =>
-                onUpdateWorkbench((prev) => ({
-                  ...prev,
-                  tyreSetCode: e.target.value,
-                }))
-              }
-              placeholder={dict.idealGas.tyreSetPlaceholder}
-              className="w-full h-8 bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 font-mono text-xs font-semibold text-qlf-ink outline-none"
-            />
-          </div>
-        </div>
-
-        {/* Batch Sync & Import Actions */}
-        <div className="space-y-2 pt-2.5 border-t border-qlf-border mt-auto">
-          <div className="grid grid-cols-2 gap-2">
-            <button
-              type="button"
-              onClick={handleSyncAllWheels}
-              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-[2px] bg-qlf-surface hover:bg-qlf-tint-faint border border-qlf-border hover:border-qlf-accent text-xs font-medium text-qlf-ink transition-colors leading-tight text-center"
-            >
-              <Layers className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
-              <span>{dict.idealGas.syncAllWheels}</span>
-            </button>
-            <button
-              type="button"
-              onClick={handleMirrorAxle}
-              className="flex items-center justify-center gap-1.5 py-2 px-2 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-alt border border-qlf-border hover:border-qlf-border-strong text-xs font-medium text-qlf-ink transition-colors leading-tight text-center"
-            >
-              <Copy className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
-              <span>{dict.idealGas.mirrorAxle}</span>
-            </button>
-          </div>
-
-          <button
-            type="button"
-            onClick={onImportToTrial}
-            className="w-full flex items-center justify-center gap-2 py-2.5 px-3 rounded-[2px] bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg text-xs font-bold transition-colors"
-          >
-            <span>{dict.idealGas.importToTrial}</span>
-            <ArrowRight className="w-4 h-4 shrink-0" />
-          </button>
         </div>
       </aside>
     </div>

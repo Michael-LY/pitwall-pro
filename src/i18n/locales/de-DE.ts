@@ -800,7 +800,7 @@ export const deDE: TranslationSchema = {
       overview: {
         title: "Arbeitsbereich im Überblick",
         items: [
-          "Die Titelleiste enthält Reifenmischung-Auswahl, globalen Luftdruck P_atm, Messung erfassen, Rennbericht, Setup-Blatt kopieren, Setup-Snapshots, Tastaturkürzel, Info, Datenwartung, Sprachwechsel, Ansicht-Zoom und Fenstersteuerung.",
+          "Die Titelleiste nutzt ein zweistufiges responsives Layout: einzeilig ab ≥ 1280px und fest zweizeilig unter 1280px mit oben rechts fixierter Fenstersteuerung. Sie bündelt Mischungsauswahl, globalen Luftdruck P_atm, Messung erfassen, Rennbericht, Setup kopieren, Snapshots, Tastaturkürzel, Info, Datenwartung, Sprachwechsel und Ansicht-Zoom.",
           "Die linke Navigation enthält sieben Tabs: 4-Rad-Telemetrie, Testlauf-Korrektur, Temp.-Kompensation, O-M-I Pyrometer, Telemetrie-Datenbank, Trendanalyse und Benutzerhandbuch (diese Seite).",
           "Die Karte unten in der Seitenleiste zeigt aktiven Reifensatz, Strecke, Luft-/Asphalttemperatur und das Warmdruck-Zielfenster der Mischung sowie den Einstieg „Info & Über“.",
           "Änderungen am Arbeitsbereich werden nach etwa 400 ms automatisch in workbench_state.json gespeichert und beim Start wiederhergestellt; beim Ausblenden oder Schließen der Seite wird sofort gespeichert.",
@@ -810,7 +810,7 @@ export const deDE: TranslationSchema = {
       ideal: {
         title: "4-Rad-Telemetrie (Ideal Gas)",
         items: [
-          "Rad im Chassis-Diagramm oder auf einer Radkarte anklicken, dann Kaltdruck, Ziel-Warmdruck, Warmgastemperatur je Rad und Koeffizient k bearbeiten; Schrittknöpfe bewegen ±0.01 bar / ±1 °C.",
+          "Rad im Chassis-Diagramm oder auf einer Radkarte anklicken, dann Kaltdruck, Ziel-Warmdruck, Warmgastemperatur je Rad und Koeffizient k bearbeiten; Schrittknöpfe bewegen ±0.01 bar / ±1 °C. In schmaleren Fenstern klappt das Feinabstimmungspanel im 2-Spalten-Raster unter das Chassis.",
           "Zwei Idealgas-Richtungen stehen zur Wahl: Warmdruck → Kaltdruck und Kaltdruck → prognostizierter Warmdruck, berechnet über Absolutdruck (P + P_atm) und Absoluttemperatur (T + 273.15 K) und bei Änderung von P_atm automatisch neu berechnet.",
           "Druckeingaben akzeptieren Kurzschreibweise ohne Dezimalpunkt: 185 wird zu 1.85 bar, 85 zu 0.85 bar, 05 zu 0.05 bar; einstellige Werte 0–9 gelten direkt als bar.",
           "Automatische Sicherheitswarnungen: Temperaturinversion (Warmtemp. ≤ Kalttemp.), Niederdruck-Risiko (< 0.40 bar) und Überdruck-Risiko (> 3.50 bar).",
@@ -969,6 +969,8 @@ export const deDE: TranslationSchema = {
     authorLabel: "Autor",
     teamLabel: "Team",
     changelogHeading: "Änderungsprotokoll",
+    changelogV0122:
+      "Titelleiste auf zweistufiges responsives Layout umgestellt (einzeilig ≥ 1280px, fest zweizeilig < 1280px mit oben rechts fixierten Fensterknöpfen und < 920px-Kompaktmodus), 2-Spalten-Raster für das geklappte IdealGasTab-Panel ergänzt sowie Handbuch, Info und CHANGELOG aktualisiert.",
     changelogV0121:
       "In-App-Info-Texte, O-M-I-Temperaturprüfungshinweis und Änderungsübersicht aktualisiert sowie CHANGELOG für v0.8.1–v0.12.0 nachgetragen.",
     changelogV0120:
@@ -977,7 +979,5 @@ export const deDE: TranslationSchema = {
       "Geplanten Kaltdruck für die nächste Session, SQLite Schema v3 mit preset_id & Stabilitätsdiagnose (MAE / Streuung), O-M-I-Temperaturprüfung und 37-spaltiges CSV ergänzt.",
     changelogV0110:
       "In-App-Benutzerhandbuch mit fixiertem Inhaltsverzeichnis, 13 Kapiteln und viersprachigen Texten hinzugefügt.",
-    changelogV010x:
-      "Globale Schriftvergrößerung mit 80%–150% UI-Zoom, zentrierte deduplizierte Toasts oben (max. 2) und eigene Titelleisten-Tooltips ergänzt.",
   },
 };
