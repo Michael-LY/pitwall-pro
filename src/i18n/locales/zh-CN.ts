@@ -939,6 +939,8 @@ export const zhCN: TranslationSchema = {
     authorLabel: "作者",
     teamLabel: "车队",
     changelogHeading: "更新日志摘要",
+    changelogV0130:
+      "新增 Minimalist Flat 主题（浅色 / 深色两套，保留原有纸白与 Pit Night 主题），顶栏改为四语主题选择器，切换即时生效并持久化。",
     changelogV0122:
       "重构双态响应式顶栏（宽屏单行 / 窄窗双行锁死右上角窗口控制与 <920px 收紧），窄窗四轮调校面板改为双列网格，并同步更新手册、Info 与更新日志。",
     changelogV0121:
@@ -947,7 +949,5 @@ export const zhCN: TranslationSchema = {
       "Quantized Line Field 全新界面视觉重构，新增纸白浅色 / Pit Night 深色主题切换。",
     changelogV0111:
       "新增下节计划冷压与新节转入流程、SQLite schema v3 preset_id 关联与稳定度诊断（MAE / 节间波动）、O-M-I 温窗门控及 37 列 CSV。",
-    changelogV0110:
-      "新增应用内使用手册页签，含粘性目录、13 个实操章节与四语种说明。",
   },
 };

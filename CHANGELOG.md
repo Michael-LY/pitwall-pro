@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 All pressure values are expressed in **bar** and temperatures in **°C**.
 
+## [v0.13.0] - 2027-01-01
+
+### Added
+
+- **Minimalist Flat Theme (`src/index.css`, `src/hooks/useTheme.ts`)**: Added StyleKit-inspired `minimalist-flat` and `minimalist-flat-dark` themes built on the existing `--qlf-*` CSS tokens and `pitwall.theme` persistence key, while keeping the existing `light` / `dark` themes unchanged.
+- **Title Bar Theme Picker (`src/components/TitleBar.tsx`)**: Replaced the light/dark toggle with a four-locale theme selector (`zh-CN`, `en-US`, `ja-JP`, `de-DE`) that applies immediately and restores across restarts.
+- Added `src/__tests__/themeSwitch.test.tsx` covering theme switching and persistence.
+
 ## [v0.12.2] - 2027-01-01
 
 ### Fixed

@@ -166,11 +166,11 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
   ];
 
   const changelogEntries = [
-    { version: "v0.12.2", summary: dict.appInfo.changelogV0122, latest: true },
+    { version: "v0.13.0", summary: dict.appInfo.changelogV0130, latest: true },
+    { version: "v0.12.2", summary: dict.appInfo.changelogV0122, latest: false },
     { version: "v0.12.1", summary: dict.appInfo.changelogV0121, latest: false },
     { version: "v0.12.0", summary: dict.appInfo.changelogV0120, latest: false },
     { version: "v0.11.1", summary: dict.appInfo.changelogV0111, latest: false },
-    { version: "v0.11.0", summary: dict.appInfo.changelogV0110, latest: false },
   ];
 
   return (

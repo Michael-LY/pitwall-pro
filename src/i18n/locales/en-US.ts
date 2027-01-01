@@ -969,6 +969,8 @@ export const enUS: TranslationSchema = {
     authorLabel: "Author",
     teamLabel: "Team",
     changelogHeading: "Changelog Summary",
+    changelogV0130:
+      "Added the Minimalist Flat theme (light and dark, keeping the existing Paper Light and Pit Night themes), and replaced the title bar toggle with a four-language theme picker that applies instantly and persists.",
     changelogV0122:
       "Refactored TitleBar into a dual-state responsive bar (single row ≥ 1280px, fixed 2-row < 1280px with top-right window controls and < 920px compaction), added a 2-column folded tuning panel grid in IdealGasTab, and synced manual/info/changelog.",
     changelogV0121:
@@ -977,7 +979,5 @@ export const enUS: TranslationSchema = {
       "Redesigned the frontend with the Quantized Line Field aesthetic and added paper-light / Pit Night dark theme switching.",
     changelogV0111:
       "Added planned next-session cold pressure & session promotion, SQLite schema v3 preset_id & stability diagnostics (MAE / spread), O-M-I thermal gating, and 37-column CSV.",
-    changelogV0110:
-      "Added an in-app User Manual tab with sticky table of contents, 13 practical sections, and four-language copy.",
   },
 };

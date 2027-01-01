@@ -974,6 +974,8 @@ export const deDE: TranslationSchema = {
     authorLabel: "Autor",
     teamLabel: "Team",
     changelogHeading: "Änderungsprotokoll",
+    changelogV0130:
+      "Minimalist-Flat-Design (Hell und Dunkel; die bisherigen Paper-Light- und Pit-Night-Designs bleiben erhalten) hinzugefügt und die Titelleiste durch eine viersprachige Designauswahl ersetzt, die sofort wirkt und gespeichert wird.",
     changelogV0122:
       "Titelleiste auf zweistufiges responsives Layout umgestellt (einzeilig ≥ 1280px, fest zweizeilig < 1280px mit oben rechts fixierten Fensterknöpfen und < 920px-Kompaktmodus), 2-Spalten-Raster für das geklappte IdealGasTab-Panel ergänzt sowie Handbuch, Info und CHANGELOG aktualisiert.",
     changelogV0121:
@@ -982,7 +984,5 @@ export const deDE: TranslationSchema = {
       "Frontend im Quantized-Line-Field-Stil neu gestaltet und Umschaltung zwischen hellem Papier- und Pit-Night-Dunkelmodus ergänzt.",
     changelogV0111:
       "Geplanten Kaltdruck für die nächste Session, SQLite Schema v3 mit preset_id & Stabilitätsdiagnose (MAE / Streuung), O-M-I-Temperaturprüfung und 37-spaltiges CSV ergänzt.",
-    changelogV0110:
-      "In-App-Benutzerhandbuch mit fixiertem Inhaltsverzeichnis, 13 Kapiteln und viersprachigen Texten hinzugefügt.",
   },
 };

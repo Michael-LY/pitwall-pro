@@ -771,10 +771,10 @@ export interface TranslationSchema {
     authorLabel: string;
     teamLabel: string;
     changelogHeading: string;
+    changelogV0130: string;
     changelogV0122: string;
     changelogV0121: string;
     changelogV0120: string;
     changelogV0111: string;
-    changelogV0110: string;
   };
 }

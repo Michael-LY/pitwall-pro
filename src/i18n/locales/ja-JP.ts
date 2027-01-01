@@ -967,6 +967,8 @@ export const jaJP: TranslationSchema = {
     authorLabel: "開発者",
     teamLabel: "チーム",
     changelogHeading: "更新履歴サマリー",
+    changelogV0130:
+      "Minimalist Flat テーマ（ライト / ダークの 2 種、既存の紙白・Pit Night テーマは維持）を追加し、タイトルバーを 4 言語対応のテーマセレクターに変更。切り替えは即時反映され永続化。",
     changelogV0122:
       "タイトルバーを 2 形態レスポンシブ構成（≥ 1280px 1 行 / < 1280px 右上固定ウィンドウ操作の 2 行と < 920px 圧縮）へ刷新し、狭幅時の 4 輪調整パネルを 2 列グリッド化、マニュアル・Info・CHANGELOG を同期更新。",
     changelogV0121:
@@ -975,7 +977,5 @@ export const jaJP: TranslationSchema = {
       "Quantized Line Field デザインへ全面刷新し、紙白ライト / Pit Night ダークテーマ切替を追加。",
     changelogV0111:
       "次セッション予定冷間圧と移行フロー、SQLite schema v3 の preset_id と安定性診断（MAE / 変動）、O-M-I 温度ゲート、37 列 CSV を追加。",
-    changelogV0110:
-      "追従目次・13 セクション・4 言語対応のアプリ内ユーザーマニュアルタブを追加。",
   },
 };
