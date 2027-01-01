@@ -98,7 +98,16 @@ interface ToastItem {
   id: number;
   type: "success" | "error" | "info";
   message: string;
+  key?: string;
 }
+
+interface NotifyOptions {
+  key?: string;
+  durationMs?: number;
+}
+
+const MAX_TOASTS = 2;
+const TOAST_DURATION_MS = { info: 2400, success: 2400, error: 4500 } as const;
 
 const WHEEL_IDS: WheelId[] = ["fl", "fr", "rl", "rr"];
 
@@ -514,8 +523,9 @@ function PitWallShell({
 
   // Toasts
   const [toasts, setToasts] = useState<ToastItem[]>([]);
+  const toastsRef = useRef<ToastItem[]>([]);
   const toastSeqRef = useRef(1);
-  const toastTimersRef = useRef<Set<number>>(new Set());
+  const toastTimersRef = useRef<Map<number, number>>(new Map());
 
   const setWorkbench = useCallback(
     (
@@ -542,24 +552,64 @@ function PitWallShell({
     const timers = toastTimersRef.current;
     return () => {
       isMountedRef.current = false;
-      for (const timerId of timers) {
+      for (const timerId of timers.values()) {
         window.clearTimeout(timerId);
       }
       timers.clear();
     };
   }, []);
 
+  const clearToastTimer = useCallback((id: number) => {
+    const timerId = toastTimersRef.current.get(id);
+    if (timerId !== undefined) {
+      window.clearTimeout(timerId);
+      toastTimersRef.current.delete(id);
+    }
+  }, []);
+
+  const commitToasts = useCallback((next: ToastItem[]) => {
+    toastsRef.current = next;
+    setToasts(next);
+  }, []);
+
   const notify = useCallback(
-    (type: "success" | "error" | "info", message: string) => {
+    (
+      type: ToastItem["type"],
+      message: string,
+      options?: NotifyOptions
+    ) => {
       const id = toastSeqRef.current++;
-      setToasts((prev) => [...prev.slice(-3), { id, type, message }]);
+      const key = options?.key;
+      const durationMs =
+        options?.durationMs ?? TOAST_DURATION_MS[type] ?? TOAST_DURATION_MS.info;
+      const prev = toastsRef.current;
+      const replaced = key ? prev.filter((t) => t.key === key) : [];
+      for (const t of replaced) clearToastTimer(t.id);
+      let next: ToastItem[] = [
+        ...(key ? prev.filter((t) => t.key !== key) : prev),
+        { id, type, message, key },
+      ];
+      if (next.length > MAX_TOASTS) {
+        const evicted = next.slice(0, next.length - MAX_TOASTS);
+        for (const t of evicted) clearToastTimer(t.id);
+        next = next.slice(-MAX_TOASTS);
+      }
+      commitToasts(next);
       const timerId = window.setTimeout(() => {
-        toastTimersRef.current.delete(timerId);
-        setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 3600);
-      toastTimersRef.current.add(timerId);
+        toastTimersRef.current.delete(id);
+        commitToasts(toastsRef.current.filter((t) => t.id !== id));
+      }, durationMs);
+      toastTimersRef.current.set(id, timerId);
     },
-    []
+    [clearToastTimer, commitToasts]
+  );
+
+  const dismissToast = useCallback(
+    (id: number) => {
+      clearToastTimer(id);
+      commitToasts(toastsRef.current.filter((t) => t.id !== id));
+    },
+    [clearToastTimer, commitToasts]
   );
 
   useEffect(() => {
@@ -572,7 +622,8 @@ function PitWallShell({
         "info",
         formatMessage(TRANSLATIONS[next].toasts.localeSwitched, {
           label: meta?.nativeLabel ?? next,
-        })
+        }),
+        { key: "locale" }
       );
     });
   }, [registerLocaleChangeHandler, locales, notify, setWorkbench]);
@@ -770,7 +821,8 @@ function PitWallShell({
         fmt(dict.toasts.presetSwitched, {
           name: presetName(found),
           target: found.hotTargetBar.toFixed(2),
-        })
+        }),
+        { key: "preset" }
       );
     },
     [presets, commitWithIdealRecalc, notify, fmt, dict, presetName]
@@ -1409,13 +1461,13 @@ function PitWallShell({
           role="region"
           aria-live="polite"
           aria-label="Notifications"
-          className="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"
+          className="fixed top-14 left-1/2 -translate-x-1/2 z-50 flex flex-col items-center gap-1.5 w-max max-w-[calc(100vw-2rem)] pointer-events-none"
         >
           {toasts.map((toast) => (
             <div
               key={toast.id}
               role={toast.type === "error" ? "alert" : "status"}
-              className={`pointer-events-auto flex items-center gap-2.5 px-3.5 py-2.5 rounded-lg border shadow-xl text-xs backdrop-blur-sm ${
+              className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-lg text-xs backdrop-blur-sm ${
                 toast.type === "success"
                   ? "bg-[#0E1915]/95 border-emerald-500/50 text-emerald-200"
                   : toast.type === "error"
@@ -1434,9 +1486,7 @@ function PitWallShell({
               <button
                 type="button"
                 aria-label={dict.common.actions.close}
-                onClick={() =>
-                  setToasts((prev) => prev.filter((t) => t.id !== toast.id))
-                }
+                onClick={() => dismissToast(toast.id)}
                 className="text-slate-400 hover:text-slate-100 shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
