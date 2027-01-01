@@ -412,36 +412,49 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   return (
     <header
       data-tauri-drag-region
-      className="min-h-12 bg-qlf-surface border-b border-qlf-border-strong qlf-ruler-bottom flex flex-wrap min-[1260px]:flex-nowrap items-center justify-between px-2.5 min-[1180px]:px-3 py-1.5 min-[1180px]:py-0 gap-x-1.5 min-[1180px]:gap-x-2 gap-y-1.5 select-none shrink-0 z-40"
+      className="relative grid grid-cols-[auto_minmax(0,1fr)_auto] grid-rows-[40px_38px] items-center bg-qlf-surface border-b border-qlf-border-strong qlf-ruler-bottom xl:flex xl:flex-nowrap xl:items-center xl:h-11 xl:px-3 xl:gap-x-1.5 select-none shrink-0 z-40"
     >
-      {/* Left: Brand Badge + Preset Selector + Manage Presets */}
-      <div className="flex items-center gap-1.5 min-[1180px]:gap-2 flex-1">
-        <div
-          data-tauri-drag-region
-          className="flex items-center gap-2 pr-2.5 border-r border-qlf-border shrink-0 whitespace-nowrap"
-        >
-          <span
-            aria-hidden="true"
-            className="w-3 h-3 bg-qlf-inv border border-qlf-border-strong inline-flex items-center justify-end p-[2px]"
-          >
-            <span className="w-1.5 h-1.5 bg-qlf-accent" />
-          </span>
-          <span
-            data-tauri-drag-region
-            className="font-mono text-xs font-bold tracking-wider text-qlf-ink"
-          >
-            {dict.titleBar.brand}{" "}
-            <span className="text-qlf-accent-text">{dict.titleBar.brandUnit}</span>
-          </span>
-        </div>
+      {/* Narrow mode (< 1280px): Row 1 structural hairline & full-width drag surface */}
+      <div
+        aria-hidden="true"
+        data-tauri-drag-region
+        className="col-span-full row-start-1 h-full border-b border-qlf-border z-0 xl:hidden"
+      />
+      {/* Narrow mode (< 1280px): Row 2 subtle drafting band */}
+      <div
+        aria-hidden="true"
+        className="col-span-full row-start-2 h-full bg-qlf-surface-alt z-0 xl:hidden"
+      />
 
-        <div className="relative flex items-center min-w-[140px] flex-1 max-w-[280px] min-[1440px]:max-w-[340px]">
+      {/* Brand Badge (Row 1 Left | XL Order 1) */}
+      <div
+        data-tauri-drag-region
+        className="relative z-10 col-start-1 row-start-1 flex items-center gap-2 pl-2.5 pr-2.5 h-full border-r border-qlf-border shrink-0 whitespace-nowrap xl:pl-0 xl:h-auto xl:order-1"
+      >
+        <span
+          aria-hidden="true"
+          className="w-3 h-3 bg-qlf-inv border border-qlf-border-strong inline-flex items-center justify-end p-[2px]"
+        >
+          <span className="w-1.5 h-1.5 bg-qlf-accent" />
+        </span>
+        <span
+          data-tauri-drag-region
+          className="font-mono text-xs font-bold tracking-wider text-qlf-ink"
+        >
+          {dict.titleBar.brand}{" "}
+          <span className="text-qlf-accent-text">{dict.titleBar.brandUnit}</span>
+        </span>
+      </div>
+
+      {/* Preset Selector + Manage Presets (Row 2 Left | XL Order 2) */}
+      <div className="relative z-10 col-start-1 col-end-3 row-start-2 flex items-center gap-1.5 pl-2.5 pr-2 min-w-0 w-full max-w-[388px] xl:w-auto xl:max-w-none xl:p-0 xl:flex-initial xl:order-2">
+        <div className="relative flex items-center min-w-0 flex-1 max-w-[340px] xl:w-[210px] 2xl:w-[260px] xl:max-w-[260px]">
           <select
             value={activePresetId}
             onChange={(e) => onSelectPreset(e.target.value)}
             title={dict.titleBar.presetSelectTitle}
             aria-label={dict.titleBar.presetSelectTitle}
-            className="appearance-none w-full truncate bg-qlf-surface-alt hover:bg-qlf-surface-subtle border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 pr-7 py-1 text-xs text-qlf-ink outline-none transition-colors cursor-pointer"
+            className="appearance-none w-full h-7 truncate bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 pr-7 text-xs text-qlf-ink outline-none transition-colors cursor-pointer xl:bg-qlf-surface-alt"
           >
             {groupedPresets.map(([category, items]) => (
               <optgroup
@@ -465,18 +478,21 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             type="button"
             onClick={onOpenPresetManager}
             aria-label={dict.titleBar.managePresetsTitle}
-            className="flex items-center gap-1 px-2 min-[1380px]:px-2.5 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-secondary hover:text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+            className="h-7 w-7 xl:w-auto xl:px-2 2xl:px-2.5 flex items-center justify-center gap-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle text-qlf-secondary hover:text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
           >
             <Settings2 className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
-            <span className="hidden min-[1380px]:inline">
+            <span className="hidden 2xl:inline">
               {dict.titleBar.managePresets}
             </span>
           </button>
         </Tooltip>
       </div>
 
-      {/* Center: Global P_atm Altitude Popover */}
-      <div className="relative flex items-center shrink-0" ref={popoverRef}>
+      {/* Global P_atm Altitude Popover (Row 1 Left | XL Order 3) */}
+      <div
+        className="relative z-10 col-start-2 row-start-1 justify-self-start flex items-center pl-2 shrink-0 xl:pl-0 xl:order-3"
+        ref={popoverRef}
+      >
         <Tooltip content={dict.titleBar.atmButtonTitle} disabled={atmOpen}>
           <button
             type="button"
@@ -484,14 +500,16 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
             aria-label={dict.titleBar.atmButtonTitle}
             aria-expanded={atmOpen}
             aria-haspopup="dialog"
-            className={`flex items-center gap-1.5 px-2 min-[1180px]:px-2.5 py-1 rounded-[2px] border text-xs transition-colors shrink-0 whitespace-nowrap ${
+            className={`h-7 flex items-center gap-1.5 px-2 xl:px-2.5 rounded-[2px] border text-xs transition-colors shrink-0 whitespace-nowrap ${
               atmOpen
                 ? "bg-qlf-tint-soft border-qlf-accent text-qlf-ink font-semibold"
                 : "bg-qlf-surface-alt hover:bg-qlf-surface-subtle border-qlf-border text-qlf-ink"
             }`}
           >
             <Gauge className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
-            <span className="text-qlf-muted">{dict.titleBar.atmLabel}</span>
+            <span className="hidden xl:inline text-qlf-muted">
+              {dict.titleBar.atmLabel}
+            </span>
             <span className="font-mono tabular-nums font-bold text-qlf-accent-text">
               {atmPressureBar.toFixed(3)} {dict.common.units.bar}
             </span>
@@ -503,7 +521,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           <div
             role="dialog"
             aria-label={dict.titleBar.atmPopoverTitle}
-            className="absolute left-1/2 -translate-x-1/2 top-full mt-2 w-72 max-w-[calc(100vw-16px)] rounded-[2px] bg-qlf-surface border border-qlf-border-strong shadow-qlf p-3 z-50 whitespace-normal"
+            className="absolute left-0 xl:left-1/2 xl:-translate-x-1/2 top-full mt-2 w-72 max-w-[calc(100vw-16px)] rounded-[2px] bg-qlf-surface border border-qlf-border-strong shadow-qlf p-3 z-50 whitespace-normal"
           >
             <div className="flex items-center justify-between mb-2 pb-1.5 border-b border-qlf-border">
               <span className="text-xs font-semibold text-qlf-ink">
@@ -588,117 +606,165 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         )}
       </div>
 
-      {/* Right: Quick Actions + Theme Switch + Language Switcher + Window Controls */}
-      <div className="flex items-center gap-1 min-[1180px]:gap-1.5 shrink-0 flex-wrap min-[1180px]:flex-nowrap whitespace-nowrap ml-auto">
+      {/* Wide-screen elastic drag region (XL Order 4) */}
+      <div
+        aria-hidden="true"
+        data-tauri-drag-region
+        className="hidden xl:block xl:flex-1 xl:min-w-4 xl:h-full xl:order-4"
+      />
+
+      {/* Row 1 Right: Primary CTA + Theme Toggle + Window Controls (always locked top-right) */}
+      <div className="relative z-10 col-start-3 row-start-1 justify-self-end flex items-center gap-1 pr-1.5 shrink-0 xl:contents">
         <button
           type="button"
           onClick={onOpenRecordModal}
-          className="flex items-center gap-1 px-2.5 py-1 rounded-[2px] text-xs font-semibold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg border border-qlf-accent transition-colors whitespace-nowrap"
+          className="h-7 flex items-center gap-1 px-2.5 rounded-[2px] text-xs font-semibold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg border border-qlf-accent transition-colors shrink-0 whitespace-nowrap xl:order-5"
         >
           <Plus className="w-3.5 h-3.5 stroke-[2.5] shrink-0" />
           <span>{dict.titleBar.recordMeasurement}</span>
         </button>
 
-        <Tooltip content={dict.titleBar.generateReport} shortcut="Ctrl/⌘+E">
-          <button
-            type="button"
-            onClick={onOpenReportModal}
-            aria-label={dict.titleBar.generateReport}
-            className="flex items-center gap-1 px-2 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors whitespace-nowrap"
-          >
-            <FileBarChart2 className="w-3.5 h-3.5 text-qlf-ink shrink-0" />
-            <span className="hidden min-[1500px]:inline">
-              {dict.titleBar.generateReport}
-            </span>
-          </button>
-        </Tooltip>
-
-        <Tooltip content={dict.titleBar.copySetupSheetTitle} shortcut="Ctrl/⌘+Shift+C">
-          <button
-            type="button"
-            onClick={handleCopyClick}
-            aria-label={copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
-            className="flex items-center gap-1 px-2 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors whitespace-nowrap"
-          >
-            {copied ? (
-              <Check className="w-3.5 h-3.5 text-qlf-ok shrink-0" />
-            ) : (
-              <ClipboardCopy className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
-            )}
-            <span className="hidden min-[1500px]:inline">
-              {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
-            </span>
-          </button>
-        </Tooltip>
-
-        {onOpenSnapshots && (
-          <Tooltip content={dict.snapshots.title}>
-            <button
-              type="button"
-              onClick={onOpenSnapshots}
-              aria-label={dict.snapshots.title}
-              className="flex items-center justify-center px-2 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors whitespace-nowrap"
-            >
-              <Layers className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
-            </button>
-          </Tooltip>
-        )}
-
-        {onOpenShortcuts && (
-          <Tooltip content={dict.shortcuts.title} shortcut="F1">
-            <button
-              type="button"
-              onClick={onOpenShortcuts}
-              aria-label={dict.shortcuts.title}
-              className="flex items-center justify-center px-2 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors whitespace-nowrap"
-            >
-              <Keyboard className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
-            </button>
-          </Tooltip>
-        )}
-
-        {onOpenInfo && (
-          <Tooltip content={dict.appInfo.buttonTitle}>
-            <button
-              type="button"
-              onClick={onOpenInfo}
-              aria-label={dict.appInfo.buttonLabel}
-              className="flex items-center justify-center px-2 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors whitespace-nowrap"
-            >
-              <Info className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
-            </button>
-          </Tooltip>
-        )}
-
         {onToggleTheme && (
-          <Tooltip
-            content={
-              theme === "light"
-                ? dict.titleBar.themeToggleToDark
-                : dict.titleBar.themeToggleToLight
-            }
-          >
-            <button
-              type="button"
-              onClick={onToggleTheme}
-              aria-label={
+          <div className="flex items-center shrink-0 xl:order-7">
+            <Tooltip
+              content={
                 theme === "light"
                   ? dict.titleBar.themeToggleToDark
                   : dict.titleBar.themeToggleToLight
               }
-              className="flex items-center justify-center px-2 py-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors whitespace-nowrap"
             >
-              {theme === "light" ? (
-                <Moon className="w-3.5 h-3.5 text-qlf-ink shrink-0" />
-              ) : (
-                <Sun className="w-3.5 h-3.5 text-qlf-tint shrink-0" />
-              )}
-            </button>
-          </Tooltip>
+              <button
+                type="button"
+                onClick={onToggleTheme}
+                aria-label={
+                  theme === "light"
+                    ? dict.titleBar.themeToggleToDark
+                    : dict.titleBar.themeToggleToLight
+                }
+                className="h-7 w-7 flex items-center justify-center rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+              >
+                {theme === "light" ? (
+                  <Moon className="w-3.5 h-3.5 text-qlf-ink shrink-0" />
+                ) : (
+                  <Sun className="w-3.5 h-3.5 text-qlf-tint shrink-0" />
+                )}
+              </button>
+            </Tooltip>
+          </div>
         )}
 
-        {/* Data Maintenance / Database Backup */}
-        <div className="relative flex items-center" ref={maintPopoverRef}>
+        <div className="flex items-center pl-1.5 ml-0.5 border-l border-qlf-border gap-0.5 shrink-0 xl:order-11">
+          <Tooltip content={dict.titleBar.minimizeAria}>
+            <button
+              type="button"
+              onClick={handleMinimize}
+              aria-label={dict.titleBar.minimizeAria}
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-alt transition-colors"
+            >
+              <Minus className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
+          <Tooltip content={dict.titleBar.maximizeAria}>
+            <button
+              type="button"
+              onClick={handleToggleMaximize}
+              aria-label={dict.titleBar.maximizeAria}
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-alt transition-colors"
+            >
+              <Square className="w-3 h-3" />
+            </button>
+          </Tooltip>
+          <Tooltip content={dict.titleBar.closeAria}>
+            <button
+              type="button"
+              onClick={handleClose}
+              aria-label={dict.titleBar.closeAria}
+              className="w-7 h-7 flex items-center justify-center rounded-[2px] text-qlf-muted hover:text-[#fafaf8] hover:bg-qlf-alert transition-colors"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          </Tooltip>
+        </div>
+      </div>
+
+      {/* Row 2 Right: Utility Icons + Language Switcher + Zoom Control */}
+      <div className="relative z-10 col-start-3 row-start-2 justify-self-end flex items-center gap-1 pr-2 min-[920px]:gap-1.5 min-[920px]:pr-2.5 shrink-0 whitespace-nowrap xl:contents">
+        {/* Tool Icon Group (XL Order 6) */}
+        <div className="flex items-center gap-1 shrink-0 xl:order-6">
+          <Tooltip content={dict.titleBar.generateReport} shortcut="Ctrl/⌘+E">
+            <button
+              type="button"
+              onClick={onOpenReportModal}
+              aria-label={dict.titleBar.generateReport}
+              className="h-7 w-7 2xl:w-auto 2xl:px-2 flex items-center justify-center gap-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+            >
+              <FileBarChart2 className="w-3.5 h-3.5 text-qlf-ink shrink-0" />
+              <span className="hidden 2xl:inline">
+                {dict.titleBar.generateReport}
+              </span>
+            </button>
+          </Tooltip>
+
+          <Tooltip content={dict.titleBar.copySetupSheetTitle} shortcut="Ctrl/⌘+Shift+C">
+            <button
+              type="button"
+              onClick={handleCopyClick}
+              aria-label={copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
+              className="h-7 w-7 2xl:w-auto 2xl:px-2 flex items-center justify-center gap-1 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+            >
+              {copied ? (
+                <Check className="w-3.5 h-3.5 text-qlf-ok shrink-0" />
+              ) : (
+                <ClipboardCopy className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
+              )}
+              <span className="hidden 2xl:inline">
+                {copied ? dict.titleBar.copied : dict.titleBar.copySetupSheet}
+              </span>
+            </button>
+          </Tooltip>
+
+          {onOpenSnapshots && (
+            <Tooltip content={dict.snapshots.title}>
+              <button
+                type="button"
+                onClick={onOpenSnapshots}
+                aria-label={dict.snapshots.title}
+                className="h-7 w-7 flex items-center justify-center rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+              >
+                <Layers className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
+              </button>
+            </Tooltip>
+          )}
+
+          {onOpenShortcuts && (
+            <Tooltip content={dict.shortcuts.title} shortcut="F1">
+              <button
+                type="button"
+                onClick={onOpenShortcuts}
+                aria-label={dict.shortcuts.title}
+                className="h-7 w-7 flex items-center justify-center rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+              >
+                <Keyboard className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
+              </button>
+            </Tooltip>
+          )}
+
+          {onOpenInfo && (
+            <Tooltip content={dict.appInfo.buttonTitle}>
+              <button
+                type="button"
+                onClick={onOpenInfo}
+                aria-label={dict.appInfo.buttonLabel}
+                className="h-7 w-7 flex items-center justify-center rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+              >
+                <Info className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
+              </button>
+            </Tooltip>
+          )}
+        </div>
+
+        {/* Data Maintenance / Database Backup (XL Order 8) */}
+        <div className="relative flex items-center shrink-0 xl:order-8" ref={maintPopoverRef}>
           <Tooltip content={dict.titleBar.dataMaintenanceTitle} disabled={maintOpen}>
             <button
               type="button"
@@ -706,14 +772,14 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               aria-label={dict.titleBar.dataMaintenanceTitle}
               aria-expanded={maintOpen}
               aria-haspopup="dialog"
-              className={`flex items-center gap-1 px-2 min-[1380px]:px-2.5 py-1 rounded-[2px] border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`h-7 w-7 2xl:w-auto 2xl:px-2.5 flex items-center justify-center gap-1 rounded-[2px] border text-xs font-medium transition-colors shrink-0 whitespace-nowrap ${
                 maintOpen
                   ? "bg-qlf-tint-soft border-qlf-accent text-qlf-ink"
-                  : "bg-qlf-surface hover:bg-qlf-surface-alt border-qlf-border text-qlf-ink"
+                  : "bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt border-qlf-border text-qlf-ink"
               }`}
             >
               <Database className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
-              <span className="hidden min-[1380px]:inline">
+              <span className="hidden 2xl:inline">
                 {dict.titleBar.dataMaintenance}
               </span>
             </button>
@@ -846,8 +912,8 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           )}
         </div>
 
-        {/* Language Switcher */}
-        <div className="relative flex items-center" ref={langPopoverRef}>
+        {/* Language Switcher (XL Order 9) */}
+        <div className="relative flex items-center shrink-0 xl:order-9" ref={langPopoverRef}>
           <Tooltip content={dict.titleBar.languageSelectTitle} disabled={langOpen}>
             <button
               type="button"
@@ -855,17 +921,17 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               aria-label={dict.titleBar.languageSelectTitle}
               aria-expanded={langOpen}
               aria-haspopup="menu"
-              className={`flex items-center gap-1 px-2 py-1 rounded-[2px] border text-xs font-medium transition-colors whitespace-nowrap ${
+              className={`h-7 px-1.5 min-[920px]:px-2 flex items-center justify-center gap-1 rounded-[2px] border text-xs font-medium transition-colors shrink-0 whitespace-nowrap ${
                 langOpen
                   ? "bg-qlf-tint-soft border-qlf-accent text-qlf-ink"
-                  : "bg-qlf-surface hover:bg-qlf-surface-alt border-qlf-border text-qlf-ink"
+                  : "bg-qlf-surface hover:bg-qlf-surface-subtle xl:hover:bg-qlf-surface-alt border-qlf-border text-qlf-ink"
               }`}
             >
               <Globe className="w-3.5 h-3.5 text-qlf-secondary shrink-0" />
-              <span className="font-mono text-[0.8125rem]">
+              <span className="hidden min-[920px]:inline font-mono text-[0.8125rem]">
                 {currentLocaleMeta.shortLabel}
               </span>
-              <ChevronDown className="w-3 h-3 text-qlf-muted shrink-0" />
+              <ChevronDown className="hidden min-[920px]:inline w-3 h-3 text-qlf-muted shrink-0" />
             </button>
           </Tooltip>
 
@@ -909,11 +975,11 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           )}
         </div>
 
-        {/* Interface Zoom Control */}
+        {/* Interface Zoom Control (XL Order 10) */}
         <div
           role="group"
           aria-label={dict.titleBar.zoomGroupAria}
-          className="flex items-center rounded-[2px] border border-qlf-border bg-qlf-surface-alt overflow-hidden shrink-0"
+          className="h-7 flex items-center rounded-[2px] border border-qlf-border bg-qlf-surface xl:bg-qlf-surface-alt overflow-hidden shrink-0 xl:order-10"
         >
           <Tooltip content={dict.titleBar.zoomOutAria} shortcut="Ctrl/⌘+-">
             <button
@@ -921,7 +987,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               onClick={uiZoom.zoomOut}
               disabled={!uiZoom.canZoomOut}
               aria-label={dict.titleBar.zoomOutAria}
-              className="px-1.5 py-1 flex items-center justify-center text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-qlf-secondary transition-colors"
+              className="h-full px-1.5 flex items-center justify-center text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-qlf-secondary transition-colors"
             >
               <span aria-hidden="true" className="font-mono text-sm leading-none">
                 -
@@ -940,7 +1006,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               aria-label={fmt(dict.titleBar.zoomResetAria, {
                 percent: uiZoom.percent,
               })}
-              className={`px-1.5 py-1 font-mono tabular-nums text-xs leading-none border-x border-qlf-border hover:bg-qlf-surface-subtle transition-colors ${
+              className={`h-full px-1.5 font-mono tabular-nums text-xs leading-none border-x border-qlf-border hover:bg-qlf-surface-subtle transition-colors ${
                 uiZoom.percent === 100
                   ? "text-qlf-accent-text"
                   : "text-qlf-warn font-semibold"
@@ -955,44 +1021,11 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
               onClick={uiZoom.zoomIn}
               disabled={!uiZoom.canZoomIn}
               aria-label={dict.titleBar.zoomInAria}
-              className="px-1.5 py-1 flex items-center justify-center text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-qlf-secondary transition-colors"
+              className="h-full px-1.5 flex items-center justify-center text-qlf-secondary hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-40 disabled:cursor-not-allowed disabled:hover:bg-transparent disabled:hover:text-qlf-secondary transition-colors"
             >
               <span aria-hidden="true" className="font-mono text-sm leading-none">
                 +
               </span>
-            </button>
-          </Tooltip>
-        </div>
-
-        <div className="flex items-center pl-1.5 ml-1 border-l border-qlf-border gap-0.5">
-          <Tooltip content={dict.titleBar.minimizeAria}>
-            <button
-              type="button"
-              onClick={handleMinimize}
-              aria-label={dict.titleBar.minimizeAria}
-              className="w-7 h-7 flex items-center justify-center rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-alt transition-colors"
-            >
-              <Minus className="w-3.5 h-3.5" />
-            </button>
-          </Tooltip>
-          <Tooltip content={dict.titleBar.maximizeAria}>
-            <button
-              type="button"
-              onClick={handleToggleMaximize}
-              aria-label={dict.titleBar.maximizeAria}
-              className="w-7 h-7 flex items-center justify-center rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-alt transition-colors"
-            >
-              <Square className="w-3 h-3" />
-            </button>
-          </Tooltip>
-          <Tooltip content={dict.titleBar.closeAria}>
-            <button
-              type="button"
-              onClick={handleClose}
-              aria-label={dict.titleBar.closeAria}
-              className="w-7 h-7 flex items-center justify-center rounded-[2px] text-qlf-muted hover:text-[#fafaf8] hover:bg-qlf-alert transition-colors"
-            >
-              <X className="w-3.5 h-3.5" />
             </button>
           </Tooltip>
         </div>

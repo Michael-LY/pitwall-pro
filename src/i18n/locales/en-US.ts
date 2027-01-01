@@ -796,7 +796,7 @@ export const enUS: TranslationSchema = {
       overview: {
         title: "Workspace Overview",
         items: [
-          "The title bar hosts compound preset selection, global atmospheric pressure P_atm, log telemetry, event report, copy setup sheet, setup snapshots, shortcut help, app info, data maintenance, language switcher, interface zoom, and window controls.",
+          "The title bar uses a dual-state responsive layout: a single-row bar at ≥ 1280px and a fixed two-row bar below 1280px with window controls locked at the top-right. It hosts compound selection, global P_atm, log telemetry, event report, copy setup sheet, setup snapshots, shortcut help, app info, data maintenance, language switcher, and interface zoom.",
           "The left sidebar has seven tabs: 4-Corner Telemetry, Trial Run Correction, Ambient Temp Comp, O-M-I Pyrometer, Telemetry Logbook, Trend Analytics, and User Manual (this page).",
           "The bottom sidebar card shows the active tyre set, circuit, ambient/track temperature, and compound target hot-pressure window, plus the About & Info entry.",
           "Workbench changes auto-save to workbench_state.json about 400 ms after the last edit and are restored on startup; pending changes are also flushed when the page hides or unloads.",
@@ -806,7 +806,7 @@ export const enUS: TranslationSchema = {
       ideal: {
         title: "4-Corner Telemetry (Ideal Gas)",
         items: [
-          "Click a corner on the chassis diagram or a corner card to select it, then edit cold pressure, target hot pressure, per-wheel hot gas temperature, and coefficient k; step buttons move ±0.01 bar / ±1 °C.",
+          "Click a corner on the chassis diagram or a corner card to select it, then edit cold pressure, target hot pressure, per-wheel hot gas temperature, and coefficient k; step buttons move ±0.01 bar / ±1 °C. In narrower windows the tuning panel folds below the chassis in a balanced 2-column grid.",
           "Two ideal gas directions are available: Hot Pressure → Cold Pressure and Cold Pressure → Predicted Hot Pressure, computed from absolute pressure (P + P_atm) and absolute temperature (T + 273.15 K) and recalculated whenever global P_atm changes.",
           "Pressure inputs accept omitted-decimal shorthand: 185 becomes 1.85 bar, 85 becomes 0.85 bar, and 05 becomes 0.05 bar; single digits 0–9 are read as bar.",
           "Automatic safety warnings: Temp Inversion (hot temp ≤ cold temp), Low Pressure Risk (< 0.40 bar), and High Pressure Risk (> 3.50 bar).",
@@ -964,6 +964,8 @@ export const enUS: TranslationSchema = {
     authorLabel: "Author",
     teamLabel: "Team",
     changelogHeading: "Changelog Summary",
+    changelogV0122:
+      "Refactored TitleBar into a dual-state responsive bar (single row ≥ 1280px, fixed 2-row < 1280px with top-right window controls and < 920px compaction), added a 2-column folded tuning panel grid in IdealGasTab, and synced manual/info/changelog.",
     changelogV0121:
       "Refreshed in-app Info copy, O-M-I thermal-gating note, and changelog summary, and backfilled CHANGELOG.md for v0.8.1–v0.12.0.",
     changelogV0120:
@@ -972,7 +974,5 @@ export const enUS: TranslationSchema = {
       "Added planned next-session cold pressure & session promotion, SQLite schema v3 preset_id & stability diagnostics (MAE / spread), O-M-I thermal gating, and 37-column CSV.",
     changelogV0110:
       "Added an in-app User Manual tab with sticky table of contents, 13 practical sections, and four-language copy.",
-    changelogV010x:
-      "Raised global font scale with 80%–150% UI zoom, moved deduplicated toasts to top-center (cap 2), and added custom TitleBar tooltips.",
   },
 };

@@ -7,6 +7,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 All pressure values are expressed in **bar** and temperatures in **°C**.
 
+## [v0.12.2] - 2027-01-01
+
+### Fixed
+
+- **Dual-State Responsive TitleBar (`src/components/TitleBar.tsx`)**: Replaced free `flex-wrap` wrapping with an explicit breakpoint layout — single-row engineering bar at `>= 1280px` (`xl:`) with an elastic drag region, and a fixed two-row layout below `1280px` (40px Window Bar with window controls always locked top-right + 38px Context & Utility Bar with equal-square `h-7 w-7` tool icons), plus `< 920px` compaction for the language switcher so narrow windows never leave awkward blank gaps or overflow horizontally.
+
+### Changed
+
+- **IdealGasTab Narrow Tuning Panel (`src/components/IdealGasTab.tsx`)**: Switched the folded precision tuning panel (`md` to `1179px`) to a balanced 2-column grid so conversion buttons and steppers are no longer stretched full-width.
+- **Documentation & Info Sync**: Updated the in-app User Manual (`overview` and `ideal` sections), About & Info changelog summary (`v0.12.2`–`v0.11.0`) across all four locales (`zh-CN`, `en-US`, `ja-JP`, `de-DE`), and `CHANGELOG.md`.
+
 ## [v0.12.1] - 2027-01-01
 
 ### Changed
