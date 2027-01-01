@@ -400,7 +400,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = React.memo(({
                 y={cy - 4}
                 textAnchor="middle"
                 fill={isSelected ? "#FBBF24" : "#E5E7EB"}
-                fontSize="11"
+                fontSize="13"
                 fontWeight="700"
                 fontFamily="monospace"
               >
@@ -413,7 +413,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = React.memo(({
                 y={cy + 10}
                 textAnchor="middle"
                 fill={stroke}
-                fontSize="9.5"
+                fontSize="11"
                 fontWeight="600"
                 fontFamily="monospace"
               >
@@ -437,7 +437,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = React.memo(({
           y="16"
           textAnchor="middle"
           fill="#6B7280"
-          fontSize="9"
+          fontSize="11"
           fontFamily="monospace"
           letterSpacing="2"
         >
@@ -448,7 +448,7 @@ export const CarChassisSvg: React.FC<CarChassisSvgProps> = React.memo(({
           y="412"
           textAnchor="middle"
           fill="#4B5563"
-          fontSize="9"
+          fontSize="11"
           fontFamily="monospace"
           letterSpacing="2"
         >

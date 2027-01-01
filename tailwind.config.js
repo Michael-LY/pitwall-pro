@@ -36,6 +36,16 @@ export default {
           "monospace",
         ],
       },
+      // Global +12.5% type scale for pit-lane / desktop readability.
+      fontSize: {
+        xs: ["0.84375rem", { lineHeight: "1.125rem" }],
+        sm: ["0.984375rem", { lineHeight: "1.40625rem" }],
+        base: ["1.125rem", { lineHeight: "1.6875rem" }],
+        lg: ["1.265625rem", { lineHeight: "1.96875rem" }],
+        xl: ["1.40625rem", { lineHeight: "1.96875rem" }],
+        "2xl": ["1.6875rem", { lineHeight: "2.25rem" }],
+        "3xl": ["2.109375rem", { lineHeight: "2.53125rem" }],
+      },
     },
   },
   plugins: [],

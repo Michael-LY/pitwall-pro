@@ -1,10 +1,14 @@
 import { useCallback, useEffect, useState } from "react";
+import { useUiZoom } from "./useUiZoom";
 
 export interface PitwallShortcutOptions {
   onSelectTab: (index: number) => void; // 0..5 in tab order: ideal, trial, temp, omi, history, trend
   onOpenRecordModal: () => void;
   onCopySetupSheet: () => void;
   onOpenReportModal: () => void;
+  onZoomIn?: () => void;
+  onZoomOut?: () => void;
+  onZoomReset?: () => void;
   disabled?: boolean; // true while any modal is open
 }
 
@@ -31,8 +35,16 @@ export function usePitwallShortcuts(
     onOpenRecordModal,
     onCopySetupSheet,
     onOpenReportModal,
+    onZoomIn,
+    onZoomOut,
+    onZoomReset,
     disabled = false,
   } = options;
+
+  const uiZoom = useUiZoom();
+  const zoomIn = onZoomIn ?? uiZoom.zoomIn;
+  const zoomOut = onZoomOut ?? uiZoom.zoomOut;
+  const zoomReset = onZoomReset ?? uiZoom.resetZoom;
 
   const [helpOpen, setHelpOpen] = useState(false);
   const openHelp = useCallback(() => setHelpOpen(true), []);
@@ -52,6 +64,25 @@ export function usePitwallShortcuts(
           setHelpOpen((prev) => !prev);
         }
         return;
+      }
+
+      // Ctrl/Meta + =/+/−/0: interface zoom, always overriding native WebView zoom.
+      if (mod && !e.altKey) {
+        if (key === "=" || key === "+") {
+          e.preventDefault();
+          zoomIn();
+          return;
+        }
+        if (key === "-" || key === "_") {
+          e.preventDefault();
+          zoomOut();
+          return;
+        }
+        if (key === "0") {
+          e.preventDefault();
+          zoomReset();
+          return;
+        }
       }
 
       if (disabled) return;
@@ -116,6 +147,9 @@ export function usePitwallShortcuts(
     onOpenRecordModal,
     onCopySetupSheet,
     onOpenReportModal,
+    zoomIn,
+    zoomOut,
+    zoomReset,
     disabled,
   ]);
 

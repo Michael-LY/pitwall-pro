@@ -378,7 +378,7 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
         <div className="flex items-center gap-3 bg-[#090C10] border border-[#1F2937] rounded-lg px-3 py-2 text-xs shrink-0">
           <Thermometer className="w-4 h-4 text-emerald-400" />
           <div>
-            <div className="text-[10px] text-slate-400">
+            <div className="text-xs text-slate-400">
               {fmt(dict.omi.windowLabel, { name: presetName(activePreset) })}
             </div>
             <div className="font-mono tabular-nums font-bold text-emerald-400">
@@ -438,7 +438,7 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                   <span className="text-sm font-semibold text-slate-100 whitespace-nowrap">
                     {wheelMeta.full}
                   </span>
-                  <span className="text-[11px] font-mono px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-slate-300 whitespace-nowrap">
+                  <span className="text-[0.8125rem] font-mono px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-slate-300 whitespace-nowrap">
                     {side.isLeft
                       ? dict.omi.orientationLeft
                       : dict.omi.orientationRight}
@@ -487,7 +487,7 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                   }}
                 >
                   <div className="absolute inset-0 bg-gradient-to-b from-black/25 to-black/45 pointer-events-none" />
-                  <div className="relative h-full grid grid-cols-3 text-[11px] font-mono font-bold text-white telemetry-ribbon-text">
+                  <div className="relative h-full grid grid-cols-3 text-[0.8125rem] font-mono font-bold text-white telemetry-ribbon-text">
                     {side.columns.map((c) => (
                       <div
                         key={c.key}
@@ -520,7 +520,7 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                           · {dict.omi[col.labelKey]}
                         </span>
                         <span
-                          className={`text-[10px] px-1.5 py-0.5 rounded border whitespace-nowrap ${zCls}`}
+                          className={`text-xs px-1.5 py-0.5 rounded border whitespace-nowrap ${zCls}`}
                         >
                           {zoneLabels[zStatus]}
                         </span>
@@ -560,33 +560,33 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
               {/* Pressure & Camber Diagnosis Badges */}
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
                 <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-xs text-slate-400">
                       {dict.omi.pressureDiagHeading}
                     </span>
                     <span
-                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${pBadgeCls}`}
+                      className={`text-xs font-semibold px-1.5 py-0.5 rounded border ${pBadgeCls}`}
                     >
                       {pLabel}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[0.8125rem] text-slate-300 leading-relaxed">
                     {pAdvice}
                   </p>
                 </div>
 
                 <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 space-y-1.5">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="text-[10px] text-slate-400">
+                  <div className="flex flex-wrap items-center justify-between gap-1">
+                    <span className="text-xs text-slate-400">
                       {dict.omi.camberDiagHeading}
                     </span>
                     <span
-                      className={`text-[10px] font-semibold px-1.5 py-0.5 rounded border ${cBadgeCls}`}
+                      className={`text-xs font-semibold px-1.5 py-0.5 rounded border ${cBadgeCls}`}
                     >
                       {cLabel}
                     </span>
                   </div>
-                  <p className="text-[11px] text-slate-300 leading-relaxed">
+                  <p className="text-[0.8125rem] text-slate-300 leading-relaxed">
                     {cAdvice}
                   </p>
                 </div>

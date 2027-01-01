@@ -32,7 +32,7 @@ export const TyreSetLedger = memo(function TyreSetLedger({
           <h2 className="text-xs font-semibold uppercase tracking-wider text-slate-200">
             {dict.history.ledgerTitle}
           </h2>
-          <span className="text-[11px] font-mono tabular-nums text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-0.5 rounded">
+          <span className="text-[0.8125rem] font-mono tabular-nums text-slate-400 bg-carbon-900 border border-[#1F2937] px-2 py-0.5 rounded">
             {fmt(dict.history.setsCount, { count: tyreSets.length })}
           </span>
         </div>
@@ -94,12 +94,12 @@ export const TyreSetLedger = memo(function TyreSetLedger({
                         {setItem.setCode}
                       </span>
                       {isActiveWorkbench && (
-                        <span className="text-[10px] font-mono uppercase tracking-wider text-cyan-400 whitespace-nowrap shrink-0">
+                        <span className="text-xs font-mono uppercase tracking-wider text-cyan-400 whitespace-nowrap shrink-0">
                           {dict.history.activeSetBadge}
                         </span>
                       )}
                     </div>
-                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[11px] font-mono tabular-nums bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0 whitespace-nowrap">
+                    <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded text-[0.8125rem] font-mono tabular-nums bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0 whitespace-nowrap">
                       <Flame className="w-3 h-3" />
                       {setItem.heatCycles} {dict.common.units.hc}
                     </span>
@@ -107,7 +107,7 @@ export const TyreSetLedger = memo(function TyreSetLedger({
                   <div className="text-xs text-slate-400 leading-snug truncate mb-1.5">
                     {setItem.compound || dict.history.unspecifiedCompound}
                   </div>
-                  <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-slate-400 pt-1 border-t border-[#1F2937]">
+                  <div className="flex items-center justify-between text-[0.8125rem] font-mono tabular-nums text-slate-400 pt-1 border-t border-[#1F2937]">
                     <span>{fmt(dict.history.logsCount, { count: setItem.totalLogs })}</span>
                     <span>
                       {setItem.lastUsedDate ? setItem.lastUsedDate : "—"}
@@ -121,7 +121,7 @@ export const TyreSetLedger = memo(function TyreSetLedger({
                     aria-label={fmt(dict.history.editSetAria, {
                       code: setItem.setCode,
                     })}
-                    className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
+                    className="inline-flex items-center gap-1 text-[0.8125rem] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
                   >
                     <Pencil className="w-3 h-3" />
                     {dict.history.editSetBtn}
@@ -132,7 +132,7 @@ export const TyreSetLedger = memo(function TyreSetLedger({
                     aria-label={fmt(dict.history.deleteSetAria, {
                       code: setItem.setCode,
                     })}
-                    className="inline-flex items-center gap-1 text-[11px] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-400 hover:text-red-400 hover:border-red-500/40 transition-colors"
+                    className="inline-flex items-center gap-1 text-[0.8125rem] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-400 hover:text-red-400 hover:border-red-500/40 transition-colors"
                   >
                     <Trash2 className="w-3 h-3" />
                     {dict.history.deleteSetBtn}
