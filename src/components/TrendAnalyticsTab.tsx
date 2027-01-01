@@ -53,10 +53,10 @@ type WheelViewMode = "avg" | "fl" | "fr" | "rl" | "rr" | "four";
 type XAxisMode = "session" | "trackTemp";
 
 const WHEEL_COLORS = {
-  fl: "#2152e7",
-  fr: "#202220",
-  rl: "#0f766e",
-  rr: "#ec353e",
+  fl: "var(--qlf-chart-1)",
+  fr: "var(--qlf-ink)",
+  rl: "var(--qlf-chart-2)",
+  rr: "var(--qlf-chart-3)",
 };
 
 interface ChartRow {
@@ -279,9 +279,9 @@ const PressureTrendChart = memo(function PressureTrendChart({
               yAxisId="pressure"
               y1={hotMinBar}
               y2={hotMaxBar}
-              fill="#c2dcff"
+              fill="var(--qlf-chart-5)"
               fillOpacity={0.32}
-              stroke="#2152e7"
+              stroke="var(--qlf-chart-1)"
               strokeOpacity={0.45}
               strokeDasharray="3 3"
               label={{
@@ -324,7 +324,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
                   type="monotone"
                   dataKey="rlHot"
                   name={dict.trend.legendRlHot}
-                  stroke="#0f766e"
+                  stroke="var(--qlf-chart-2)"
                   strokeWidth={2.25}
                   isAnimationActive={animateCharts}
                   dot={showDots ? { r: 3.5 } : false}
@@ -347,7 +347,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
                   type="monotone"
                   dataKey="coldBar"
                   name={dict.trend.legendCold}
-                  stroke="#267dff"
+                  stroke="var(--qlf-chart-4)"
                   strokeWidth={2}
                   isAnimationActive={animateCharts}
                   dot={showDots ? { r: 3.5 } : false}
@@ -357,7 +357,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
                   type="monotone"
                   dataKey="hotActualBar"
                   name={dict.trend.legendHotActual}
-                  stroke="#2152e7"
+                  stroke="var(--qlf-chart-1)"
                   strokeWidth={2.75}
                   isAnimationActive={animateCharts}
                   dot={showDots ? { r: 4.5 } : false}
@@ -381,7 +381,7 @@ const PressureTrendChart = memo(function PressureTrendChart({
               type="monotone"
               dataKey="trackTempC"
               name={dict.trend.legendTrackTemp}
-              stroke="#ec353e"
+              stroke="var(--qlf-chart-3)"
               strokeDasharray="4 3"
               strokeWidth={1.75}
               isAnimationActive={animateCharts}
@@ -503,7 +503,7 @@ const DeltaPBarChart = memo(function DeltaPBarChart({
                 <Bar
                   dataKey="rlDeltaP"
                   name={dict.trend.legendRlDeltaP}
-                  fill="#0f766e"
+                  fill="var(--qlf-chart-2)"
                   isAnimationActive={animateCharts}
                   radius={[0, 0, 0, 0]}
                 />
@@ -519,7 +519,7 @@ const DeltaPBarChart = memo(function DeltaPBarChart({
               <Bar
                 dataKey="deltaPBar"
                 name={dict.trend.legendDeltaP}
-                fill="#2152e7"
+                fill="var(--qlf-chart-1)"
                 isAnimationActive={animateCharts}
                 radius={[0, 0, 0, 0]}
               />

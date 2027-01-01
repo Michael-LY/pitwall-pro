@@ -126,8 +126,13 @@ export const deDE: TranslationSchema = {
     openDataDirUnavailable:
       "Datenordner öffnen ist nur in der Desktop-App verfügbar",
     loadingPanel: "Wird geladen...",
-    themeToggleToDark: "Zu Pit Night Dunkelmodus wechseln",
-    themeToggleToLight: "Zu Quantized Line Field Papiermodus wechseln",
+    themeSelectTitle: "Design",
+    themes: {
+      defaultLight: "Quantized Line Field · Papier",
+      defaultDark: "Pit Night · Dunkel",
+      minimalistFlatLight: "Minimalist Flat · Hell",
+      minimalistFlatDark: "Minimalist Flat · Dunkel",
+    },
     zoomGroupAria: "Oberflächen-Zoom",
     zoomOutAria: "Ansicht verkleinern",
     zoomOutTitle: "Ansicht verkleinern (Ctrl/⌘ + -)",

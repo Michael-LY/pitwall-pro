@@ -522,7 +522,7 @@ function PitWallShell({
   registerLocaleChangeHandler,
 }: PitWallShellProps) {
   const { locale, dict, locales, fmt, presetName } = useI18n();
-  const { theme, toggleTheme } = useTheme();
+  const { theme, setTheme } = useTheme();
   const [presets, setPresets] = useState<TyrePreset[]>(FALLBACK_PRESETS);
   const [workbench, setWorkbenchRaw] = useState<WorkbenchState>(() =>
     createDefaultWorkbench(FALLBACK_PRESETS[0], locale)
@@ -1278,7 +1278,7 @@ function PitWallShell({
         onOpenSnapshots={handleOpenSnapshotModal}
         onOpenInfo={handleOpenInfoModal}
         theme={theme}
-        onToggleTheme={toggleTheme}
+        onSelectTheme={setTheme}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
