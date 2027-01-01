@@ -15,6 +15,10 @@ pub fn save_measurement_log_db(
     log.session_name = log.session_name.trim().to_string();
     log.tyre_set_code = log.tyre_set_code.trim().to_string();
     log.tyre_compound = log.tyre_compound.trim().to_string();
+    log.preset_id = log
+        .preset_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
 
     validate_new_log(&log)?;
 
@@ -47,7 +51,7 @@ pub fn save_measurement_log_db(
                 fr_cold_bar, fr_hot_target_bar, fr_hot_actual_bar, fr_temp_i, fr_temp_m, fr_temp_o,
                 rl_cold_bar, rl_hot_target_bar, rl_hot_actual_bar, rl_temp_i, rl_temp_m, rl_temp_o,
                 rr_cold_bar, rr_hot_target_bar, rr_hot_actual_bar, rr_temp_i, rr_temp_m, rr_temp_o,
-                notes
+                notes, preset_id
             ) VALUES (
                 ?1, ?2, ?3, ?4, ?5, ?6, ?7,
                 ?8, ?9, ?10,
@@ -55,7 +59,7 @@ pub fn save_measurement_log_db(
                 ?17, ?18, ?19, ?20, ?21, ?22,
                 ?23, ?24, ?25, ?26, ?27, ?28,
                 ?29, ?30, ?31, ?32, ?33, ?34,
-                ?35
+                ?35, ?36
             )",
             params![
                 log.log_date,
@@ -93,6 +97,7 @@ pub fn save_measurement_log_db(
                 log.rr.temp_m,
                 log.rr.temp_o,
                 log.notes,
+                log.preset_id,
             ],
         )
         .map_err(|e| format!("保存测量记录失败: {e}"))?;
@@ -127,6 +132,7 @@ pub fn save_measurement_log_db(
         stage: log.stage,
         tyre_set_code: log.tyre_set_code,
         tyre_compound: log.tyre_compound,
+        preset_id: log.preset_id,
         ambient_temp_c: log.ambient_temp_c,
         track_temp_c: log.track_temp_c,
         atm_pressure_bar: log.atm_pressure_bar,
@@ -387,6 +393,10 @@ pub fn update_measurement_log_db(
     log.session_name = log.session_name.trim().to_string();
     log.tyre_set_code = log.tyre_set_code.trim().to_string();
     log.tyre_compound = log.tyre_compound.trim().to_string();
+    log.preset_id = log
+        .preset_id
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty());
 
     validate_new_log(&log)?;
 
@@ -432,7 +442,7 @@ pub fn update_measurement_log_db(
                 fr_cold_bar = ?18, fr_hot_target_bar = ?19, fr_hot_actual_bar = ?20, fr_temp_i = ?21, fr_temp_m = ?22, fr_temp_o = ?23,
                 rl_cold_bar = ?24, rl_hot_target_bar = ?25, rl_hot_actual_bar = ?26, rl_temp_i = ?27, rl_temp_m = ?28, rl_temp_o = ?29,
                 rr_cold_bar = ?30, rr_hot_target_bar = ?31, rr_hot_actual_bar = ?32, rr_temp_i = ?33, rr_temp_m = ?34, rr_temp_o = ?35,
-                notes = ?36
+                notes = ?36, preset_id = ?37
              WHERE id = ?1",
             params![
                 id,
@@ -471,6 +481,7 @@ pub fn update_measurement_log_db(
                 log.rr.temp_m,
                 log.rr.temp_o,
                 log.notes,
+                log.preset_id,
             ],
         )
         .map_err(|e| format!("更新测量记录失败: {e}"))?;
@@ -504,6 +515,7 @@ pub fn update_measurement_log_db(
         stage: log.stage,
         tyre_set_code: log.tyre_set_code,
         tyre_compound: log.tyre_compound,
+        preset_id: log.preset_id,
         ambient_temp_c: log.ambient_temp_c,
         track_temp_c: log.track_temp_c,
         atm_pressure_bar: log.atm_pressure_bar,

@@ -112,6 +112,8 @@ pub(crate) fn compute_wheel_stats(
             hot_avg_bar: 0.0,
             hot_max_bar: 0.0,
             avg_target_error_bar: 0.0,
+            mae_bar: 0.0,
+            session_spread_bar: 0.0,
             avg_delta_p_bar: 0.0,
             max_delta_p_bar: 0.0,
             avg_temp_i,
@@ -155,6 +157,12 @@ pub(crate) fn compute_wheel_stats(
     let avg_hot_target = mean_finite_iter(pts.iter().map(|p| p.hot_target_bar), 0.0);
     let avg_target_error_bar =
         mean_finite_iter(pts.iter().map(|p| p.hot_actual_bar - p.hot_target_bar), 0.0);
+    let mae_bar = normalize_zero(mean_finite_iter(
+        pts.iter()
+            .map(|p| (p.hot_actual_bar - p.hot_target_bar).abs()),
+        0.0,
+    ));
+    let session_spread_bar = normalize_zero((hot_max_bar - hot_min_bar).max(0.0));
     let avg_delta_p_bar = mean_finite_iter(pts.iter().map(|p| p.delta_p_bar), 0.0);
     let max_delta_p_bar = pts
         .iter()
@@ -207,6 +215,8 @@ pub(crate) fn compute_wheel_stats(
         hot_avg_bar,
         hot_max_bar,
         avg_target_error_bar,
+        mae_bar,
+        session_spread_bar,
         avg_delta_p_bar,
         max_delta_p_bar,
         avg_temp_i,

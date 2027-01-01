@@ -233,6 +233,10 @@ export interface TranslationSchema {
     formulaPrefix: string;
     formulaSuffix: string;
     applyAllProportional: string;
+    plannedNextColdBadge: string;
+    plannedAmbientBadge: string;
+    startNextSession: string;
+    startNextSessionTitle: string;
     recordHotPitIn: string;
     colWheel: string;
     colColdOld: string;
@@ -277,6 +281,8 @@ export interface TranslationSchema {
     tipSuffix: string;
     baseColdCardLabel: string;
     adjustedColdCardLabel: string;
+    plannedColdLabel: string;
+    plannedAmbientLabel: string;
   };
   omi: {
     title: string;
@@ -293,28 +299,37 @@ export interface TranslationSchema {
     zoneCold: string;
     zoneOptimal: string;
     zoneOverheat: string;
+    zoneMissing: string;
     pressureDiagHeading: string;
     camberDiagHeading: string;
     pressureDiag: {
       OverInflated: string;
       UnderInflated: string;
       Optimal: string;
+      Deferred: string;
     };
     pressureAdvice: {
       OverInflated: string;
       UnderInflated: string;
       Optimal: string;
+      Deferred: string;
     };
+    pressureAdviceIncomplete: string;
+    pressureAdviceCold: string;
     camberDiag: {
       ExcessiveNegative: string;
       InsufficientNegative: string;
       Optimal: string;
+      Deferred: string;
     };
     camberAdvice: {
       ExcessiveNegative: string;
       InsufficientNegative: string;
       Optimal: string;
+      Deferred: string;
     };
+    camberAdviceIncomplete: string;
+    camberAdviceCold: string;
   };
   history: {
     ledgerTitle: string;
@@ -611,6 +626,7 @@ export interface TranslationSchema {
     importedToTrial: string;
     appliedProportionalCold: string;
     appliedTempComp: string;
+    startedNextSession: string;
     backfilledLog: string;
     syncedAllWheels: string;
     syncedHotTempAll: string;

@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertCircle,
+  ArrowRightCircle,
   CheckCircle2,
   ClipboardPlus,
   Minus,
@@ -23,6 +24,7 @@ export interface TrialCorrectionTabProps {
   workbench: WorkbenchState;
   onUpdateWorkbench: (updater: (prev: WorkbenchState) => WorkbenchState) => void;
   onApplyProportionalCold: (newColdBars: FourWheelValues<number>) => void;
+  onStartNextSession?: () => void;
   onOpenRecordHotModal: () => void;
   onNotify?: (type: "success" | "error" | "info", message: string) => void;
 }
@@ -71,6 +73,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
   workbench,
   onUpdateWorkbench,
   onApplyProportionalCold,
+  onStartNextSession,
   onOpenRecordHotModal,
   onNotify,
 }) => {
@@ -166,6 +169,14 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
   }, [inputs, inputSig, onNotify]);
 
   const outputs = ipcState?.sig === inputSig ? ipcState.data : fallbackOutputs;
+  const hasPlannedCold = WHEEL_IDS.some(
+    (w) =>
+      typeof workbench.wheels[w].plannedColdBar === "number" &&
+      Number.isFinite(workbench.wheels[w].plannedColdBar)
+  );
+  const hasPlannedAmbient =
+    typeof workbench.plannedAmbientTempC === "number" &&
+    Number.isFinite(workbench.plannedAmbientTempC);
 
   const updateWheelField = (
     w: WheelId,
@@ -293,6 +304,18 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
             <span>{dict.trial.applyAllProportional}</span>
           </button>
 
+          {onStartNextSession && (hasPlannedCold || hasPlannedAmbient) && (
+            <button
+              type="button"
+              onClick={onStartNextSession}
+              title={dict.trial.startNextSessionTitle}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap"
+            >
+              <ArrowRightCircle className="w-3.5 h-3.5 shrink-0" />
+              <span>{dict.trial.startNextSession}</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={onOpenRecordHotModal}
@@ -303,6 +326,16 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           </button>
         </div>
       </div>
+
+      {hasPlannedAmbient && (
+        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 font-mono">
+          <span>
+            {fmt(dict.trial.plannedAmbientBadge, {
+              temp: workbench.plannedAmbientTempC!.toFixed(1),
+            })}
+          </span>
+        </div>
+      )}
 
       {/* 4-Wheel Engineering Table */}
       <div className="telemetry-card rounded-lg overflow-hidden">
@@ -381,22 +414,35 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                     </td>
 
                     <td className="py-3.5 px-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-2">
-                        <span className="font-mono tabular-nums text-base font-bold text-emerald-400">
-                          {out.coldNewProportionalBar.toFixed(2)}
-                        </span>
-                        <span
-                          className={`font-mono tabular-nums text-[0.8125rem] px-1.5 py-0.5 rounded border whitespace-nowrap ${
-                            Math.abs(propDelta) < 0.005
-                              ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
-                              : propDelta > 0
-                                ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
-                                : "bg-amber-500/10 border-amber-500/30 text-amber-300"
-                          }`}
-                        >
-                          {propDelta >= 0 ? "+" : ""}
-                          {propDelta.toFixed(2)} {dict.common.units.bar}
-                        </span>
+                      <div className="flex flex-col gap-1">
+                        <div className="flex items-center gap-2">
+                          <span className="font-mono tabular-nums text-base font-bold text-emerald-400">
+                            {out.coldNewProportionalBar.toFixed(2)}
+                          </span>
+                          <span
+                            className={`font-mono tabular-nums text-[0.8125rem] px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                              Math.abs(propDelta) < 0.005
+                                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                                : propDelta > 0
+                                  ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
+                                  : "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                            }`}
+                          >
+                            {propDelta >= 0 ? "+" : ""}
+                            {propDelta.toFixed(2)} {dict.common.units.bar}
+                          </span>
+                        </div>
+                        {typeof state.plannedColdBar === "number" &&
+                          Number.isFinite(state.plannedColdBar) && (
+                            <span
+                              data-testid={`planned-cold-${w}`}
+                              className="inline-flex w-fit items-center font-mono tabular-nums text-[0.75rem] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
+                            >
+                              {fmt(dict.trial.plannedNextColdBadge, {
+                                bar: state.plannedColdBar.toFixed(2),
+                              })}
+                            </span>
+                          )}
                       </div>
                     </td>
 

@@ -182,6 +182,11 @@ export const deDE: TranslationSchema = {
     formulaPrefix: "Mittels exakter Absolutdruck-Proportionalformel",
     formulaSuffix: "zur Eliminierung von Höhen- und Nichtlinearitätsfehlern",
     applyAllProportional: "Proportionale Kaltdrücke übernehmen",
+    plannedNextColdBadge: "Geplant Kalt (nächste): {bar} bar",
+    plannedAmbientBadge: "Geplante Umgebungstemp.: {temp} °C",
+    startNextSession: "Nächste Session starten",
+    startNextSessionTitle:
+      "Gespeicherte Kaltdrücke und Umgebungstemperatur als neue Basis übernehmen und Ist-Warmdruck zurücksetzen",
     recordHotPitIn: "Warmmessung jetzt erfassen",
     colWheel: "Rad",
     colColdOld: "Kalt Alt (bar)",
@@ -233,6 +238,8 @@ export const deDE: TranslationSchema = {
       "um Überdruck zu vermeiden; bei Abkühlung Kaltdruck entsprechend erhöhen.",
     baseColdCardLabel: "Basis-Kaltdruck",
     adjustedColdCardLabel: "Kompensierter Kaltdruck",
+    plannedColdLabel: "Geplanter Kaltdruck",
+    plannedAmbientLabel: "Geplante Umgebungstemp.",
   },
   omi: {
     title: "O-M-I 3-Punkt-Pyrometer-Diagnose",
@@ -249,12 +256,14 @@ export const deDE: TranslationSchema = {
     zoneCold: "Zu kalt",
     zoneOptimal: "Optimal",
     zoneOverheat: "Überhitzt",
+    zoneMissing: "Fehlend",
     pressureDiagHeading: "Luftdruck / Aufstandsfläche",
     camberDiagHeading: "Sturz-Balance",
     pressureDiag: {
       OverInflated: "Überdruck (Over-Inflated)",
       UnderInflated: "Unterdruck (Under-Inflated)",
       Optimal: "Aufstandsfläche optimal",
+      Deferred: "Empfehlung zurückgestellt",
     },
     pressureAdvice: {
       OverInflated:
@@ -262,11 +271,18 @@ export const deDE: TranslationSchema = {
       UnderInflated:
         "Reifenschultern tragen Überlast; Druck um 0.03 ~ 0.05 bar erhöhen",
       Optimal: "Ausgewogene Druckverteilung über die Lauffläche (|ΔTm| ≤ 2.0 °C)",
+      Deferred:
+        "Unvollständige oder zu niedrige Reifentemperaturen; Messwerte behalten und Druckempfehlung zurückgestellt",
     },
+    pressureAdviceIncomplete:
+      "Unvollständige oder ungültige 3-Punkt-Temperaturen; Messwerte behalten, Druckempfehlung zurückgestellt — bitte nachmessen",
+    pressureAdviceCold:
+      "Mittlere Reifentemperatur unter Betriebsfenster-Minimum ({min} °C); Messwerte und Zonen behalten, Druckempfehlung zurückgestellt — aufwärmen und nachmessen",
     camberDiag: {
       ExcessiveNegative: "Zu viel neg. Sturz",
       InsufficientNegative: "Zu wenig neg. Sturz",
       Optimal: "Sturz-Spreizung optimal",
+      Deferred: "Empfehlung zurückgestellt",
     },
     camberAdvice: {
       ExcessiveNegative:
@@ -274,7 +290,13 @@ export const deDE: TranslationSchema = {
       InsufficientNegative:
         "Geringe Spreizung (ΔTio < 5.0 °C); mehr negativen Sturz fahren",
       Optimal: "Temperaturgefälle im idealen Bereich von 5.0 ~ 10.0 °C",
+      Deferred:
+        "Unvollständige oder zu niedrige Reifentemperaturen; Messwerte behalten und Sturzempfehlung zurückgestellt",
     },
+    camberAdviceIncomplete:
+      "Unvollständige oder ungültige 3-Punkt-Temperaturen; Messwerte behalten, Sturzempfehlung zurückgestellt — bitte nachmessen",
+    camberAdviceCold:
+      "Mittlere Reifentemperatur unter Betriebsfenster-Minimum ({min} °C); Messwerte und Zonen behalten, Sturzempfehlung zurückgestellt — aufwärmen und nachmessen",
   },
   history: {
     ledgerTitle: "Reifensatz-Lebensdauerbuch / TYRE SET LEDGER",
@@ -649,9 +671,11 @@ export const deDE: TranslationSchema = {
     clipboardFailed: "Zwischenablage fehlgeschlagen; Berechtigungen prüfen",
     importedToTrial: "Kalt- und Ziel-Warmdrücke in Testlauf-Korrektur geladen",
     appliedProportionalCold:
-      "Proportionale Kaltdrücke auf Haupt-Workbench angewendet",
+      "Proportionale Kaltdrücke als Plan für die nächste Session gespeichert (Ist-Werte unverändert)",
     appliedTempComp:
-      "Auf {temp} °C kompensierte Kaltdrücke auf Workbench angewendet",
+      "Auf {temp} °C kompensierte Kaltdrücke als Plan für die nächste Session gespeichert (Ist-Werte unverändert)",
+    startedNextSession:
+      "Geplante Kaltdrücke als neue Session-Basis übernommen; Warmdruck und Temperaturen nach dem Run aktualisieren",
     backfilledLog:
       "Messung {session} ({date} {time}) in Workbench geladen",
     syncedAllWheels: "Druck-Setup von {code} ({wheel}) auf alle 4 Räder synchronisiert",

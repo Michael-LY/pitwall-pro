@@ -29,7 +29,7 @@ pub use logs::{
 pub use snapshots::{delete_setup_snapshot_db, list_setup_snapshots_db, save_setup_snapshot_db};
 pub use tyre_sets::{delete_tyre_set_db, get_tyre_sets_summary_db, update_tyre_set_db};
 
-const SCHEMA_VERSION: i64 = 2;
+const SCHEMA_VERSION: i64 = 3;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "SCREAMING_SNAKE_CASE")]
@@ -79,6 +79,8 @@ pub struct NewMeasurementLog {
     pub stage: MeasurementStage,
     pub tyre_set_code: String,
     pub tyre_compound: String,
+    #[serde(default)]
+    pub preset_id: Option<String>,
     pub ambient_temp_c: f64,
     pub track_temp_c: f64,
     pub atm_pressure_bar: f64,
@@ -100,6 +102,8 @@ pub struct MeasurementLog {
     pub stage: MeasurementStage,
     pub tyre_set_code: String,
     pub tyre_compound: String,
+    #[serde(default)]
+    pub preset_id: Option<String>,
     pub ambient_temp_c: f64,
     pub track_temp_c: f64,
     pub atm_pressure_bar: f64,
@@ -291,6 +295,7 @@ pub fn init_db(conn: &Connection) -> Result<(), String> {
             rr_temp_m REAL,
             rr_temp_o REAL,
             notes TEXT NOT NULL DEFAULT '',
+            preset_id TEXT,
             FOREIGN KEY (tyre_set_code) REFERENCES tyre_sets(set_code)
                 ON UPDATE CASCADE
                 ON DELETE RESTRICT
@@ -309,14 +314,17 @@ pub fn init_db(conn: &Connection) -> Result<(), String> {
     let user_version: i64 = conn
         .query_row("PRAGMA user_version;", [], |row| row.get(0))
         .map_err(|e| format!("读取数据库版本失败: {e}"))?;
+    if user_version > 0 && user_version < SCHEMA_VERSION {
+        run_pre_migration_backup(conn);
+    }
     if user_version < 1 {
         migrate_v1(conn)?;
     }
-    if user_version < SCHEMA_VERSION {
-        if user_version > 0 {
-            run_pre_migration_backup(conn);
-        }
+    if user_version < 2 {
         migrate_v2(conn)?;
+    }
+    if user_version < 3 {
+        migrate_v3(conn)?;
     }
 
     seed_builtin_presets(conn)?;
@@ -346,8 +354,7 @@ fn migrate_v1(conn: &Connection) -> Result<(), String> {
 }
 
 fn migrate_v2(conn: &Connection) -> Result<(), String> {
-    let sql = format!(
-        "
+    let sql = "
         SAVEPOINT sp_schema_v2;
         CREATE TABLE IF NOT EXISTS setup_snapshots (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -386,14 +393,51 @@ fn migrate_v2(conn: &Connection) -> Result<(), String> {
         );
         CREATE INDEX IF NOT EXISTS idx_logs_date_time_id ON measurement_logs(log_date, log_time, id);
         CREATE INDEX IF NOT EXISTS idx_logs_stage_date_time ON measurement_logs(stage, log_date, log_time, id);
-        PRAGMA user_version = {SCHEMA_VERSION};
+        PRAGMA user_version = 2;
         RELEASE SAVEPOINT sp_schema_v2;
+        ";
+    conn.execute_batch(sql).map_err(|e| {
+        let _ = conn
+            .execute_batch("ROLLBACK TO SAVEPOINT sp_schema_v2; RELEASE SAVEPOINT sp_schema_v2;");
+        format!("执行数据库迁移 v2 失败: {e}")
+    })
+}
+
+fn table_has_column(conn: &Connection, table: &str, column: &str) -> Result<bool, String> {
+    let sql = format!("PRAGMA table_info({table});");
+    let mut stmt = conn
+        .prepare(&sql)
+        .map_err(|e| format!("查询表结构失败 ({table}): {e}"))?;
+    let rows = stmt
+        .query_map([], |row| row.get::<_, String>(1))
+        .map_err(|e| format!("读取表结构列失败 ({table}): {e}"))?;
+    for r in rows {
+        if r.map_err(|e| format!("解析表结构列失败 ({table}): {e}"))? == column {
+            return Ok(true);
+        }
+    }
+    Ok(false)
+}
+
+fn migrate_v3(conn: &Connection) -> Result<(), String> {
+    let has_preset_id = table_has_column(conn, "measurement_logs", "preset_id")?;
+    let alter_sql = if has_preset_id {
+        ""
+    } else {
+        "ALTER TABLE measurement_logs ADD COLUMN preset_id TEXT;"
+    };
+    let sql = format!(
+        "
+        SAVEPOINT sp_schema_v3;
+        {alter_sql}
+        PRAGMA user_version = {SCHEMA_VERSION};
+        RELEASE SAVEPOINT sp_schema_v3;
         "
     );
     conn.execute_batch(&sql).map_err(|e| {
         let _ = conn
-            .execute_batch("ROLLBACK TO SAVEPOINT sp_schema_v2; RELEASE SAVEPOINT sp_schema_v2;");
-        format!("执行数据库迁移 v2 失败: {e}")
+            .execute_batch("ROLLBACK TO SAVEPOINT sp_schema_v3; RELEASE SAVEPOINT sp_schema_v3;");
+        format!("执行数据库迁移 v3 失败: {e}")
     })
 }
 
@@ -412,7 +456,7 @@ fn main_database_file(conn: &Connection) -> Option<PathBuf> {
     None
 }
 
-/// Best-effort snapshot of a pre-v2 database before applying the v2 migration.
+/// Best-effort snapshot of an older database before applying pending schema migrations.
 /// In-memory and brand-new (user_version 0) databases are skipped.
 fn run_pre_migration_backup(conn: &Connection) {
     let Some(db_file) = main_database_file(conn) else {
@@ -544,6 +588,9 @@ fn validate_new_log(log: &NewMeasurementLog) -> Result<(), String> {
     ensure_no_nul("节次名称", &log.session_name)?;
     ensure_no_nul("轮胎编号", &log.tyre_set_code)?;
     ensure_no_nul("轮胎配方", &log.tyre_compound)?;
+    if let Some(ref pid) = log.preset_id {
+        ensure_no_nul("预设编号", pid)?;
+    }
     ensure_no_nul("备注", &log.notes)?;
 
     if log.log_date.trim().is_empty() {
@@ -753,6 +800,7 @@ pub fn row_to_measurement_log(row: &Row<'_>) -> rusqlite::Result<MeasurementLog>
             temp_o: row.get(34)?,
         },
         notes: row.get(35)?,
+        preset_id: row.get(36)?,
     })
 }
 
@@ -763,7 +811,7 @@ pub const LOG_SELECT_COLUMNS: &str = "
     fr_cold_bar, fr_hot_target_bar, fr_hot_actual_bar, fr_temp_i, fr_temp_m, fr_temp_o,
     rl_cold_bar, rl_hot_target_bar, rl_hot_actual_bar, rl_temp_i, rl_temp_m, rl_temp_o,
     rr_cold_bar, rr_hot_target_bar, rr_hot_actual_bar, rr_temp_i, rr_temp_m, rr_temp_o,
-    notes
+    notes, preset_id
 ";
 
 #[tauri::command]
@@ -1090,6 +1138,7 @@ pub(crate) mod test_support {
             stage,
             tyre_set_code: set_code.to_string(),
             tyre_compound: "Pirelli P Zero DHF (GT3 光头胎)".to_string(),
+            preset_id: Some("pirelli_gt3_dhf".to_string()),
             ambient_temp_c: 24.0,
             track_temp_c: 34.0,
             atm_pressure_bar: 1.013,
@@ -1230,7 +1279,7 @@ mod tests {
         let uv: i64 = legacy
             .query_row("PRAGMA user_version;", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(uv, 2);
+        assert_eq!(uv, 3);
         let sets = get_tyre_sets_summary_db(&legacy).unwrap();
         assert_eq!(sets.len(), 1);
         assert_eq!(sets[0].set_code, "LEGACY-01");
@@ -1320,7 +1369,8 @@ mod tests {
         let uv: i64 = conn
             .query_row("PRAGMA user_version;", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(uv, 2);
+        assert_eq!(uv, 3);
+        assert!(table_has_column(&conn, "measurement_logs", "preset_id").unwrap());
 
         let table_found: Option<i64> = conn
             .query_row(
@@ -1364,6 +1414,7 @@ mod tests {
         let logs = query_measurement_logs_db(&conn, &LogQueryFilter::default()).unwrap();
         assert_eq!(logs.len(), 1);
         assert_eq!(logs[0].notes, "v1 row");
+        assert_eq!(logs[0].preset_id, None);
 
         // Re-running init_db is idempotent and does not rewrite the backup
         let backup_mtime = fs::metadata(&backup_path).unwrap().modified().unwrap();
@@ -1372,6 +1423,41 @@ mod tests {
             fs::metadata(&backup_path).unwrap().modified().unwrap(),
             backup_mtime
         );
+    }
+
+    #[test]
+    fn test_migration_v2_to_v3_adds_nullable_preset_id_and_backs_up() {
+        let dir = TempDirGuard::new("pitwall_migrate_v3");
+        let db_path = dir.0.join("pitwall_telemetry.db");
+        create_v1_database(&db_path);
+        {
+            let conn = Connection::open(&db_path).unwrap();
+            migrate_v2(&conn).expect("prepare v2 db");
+        }
+        let conn = Connection::open(&db_path).unwrap();
+        assert!(!table_has_column(&conn, "measurement_logs", "preset_id").unwrap());
+
+        init_db(&conn).expect("migrate v2 -> v3");
+        let uv: i64 = conn
+            .query_row("PRAGMA user_version;", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(uv, 3);
+        assert!(table_has_column(&conn, "measurement_logs", "preset_id").unwrap());
+
+        // Pre-migrate backup preserves v2 snapshot
+        let backup_path = dir.0.join("pitwall_telemetry.pre-migrate.bak");
+        assert!(backup_path.is_file());
+        let backup = Connection::open(&backup_path).unwrap();
+        let backup_uv: i64 = backup
+            .query_row("PRAGMA user_version;", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(backup_uv, 2);
+        drop(backup);
+
+        // Existing v2 rows read back with preset_id = None
+        let logs = query_measurement_logs_db(&conn, &LogQueryFilter::default()).unwrap();
+        assert_eq!(logs.len(), 1);
+        assert_eq!(logs[0].preset_id, None);
     }
 
     #[test]
@@ -1384,7 +1470,7 @@ mod tests {
         let uv: i64 = conn
             .query_row("PRAGMA user_version;", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(uv, 2);
+        assert_eq!(uv, 3);
         assert!(!dir.0.join("pitwall_telemetry.pre-migrate.bak").exists());
     }
 

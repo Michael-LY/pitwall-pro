@@ -181,6 +181,11 @@ export const enUS: TranslationSchema = {
     formulaPrefix: "Using exact absolute-pressure ratio",
     formulaSuffix: "to eliminate altitude & thermal non-linearity",
     applyAllProportional: "Apply Proportional Cold Bars to Workbench",
+    plannedNextColdBadge: "Planned Next Cold: {bar} bar",
+    plannedAmbientBadge: "Planned Ambient Temp: {temp} °C",
+    startNextSession: "Start Next Session",
+    startNextSessionTitle:
+      "Promote saved next-session cold pressure and ambient temp to the new session baseline and reset hot actual pressure",
     recordHotPitIn: "Log Hot Pit-In Check",
     colWheel: "Corner",
     colColdOld: "Old Cold (bar)",
@@ -231,6 +236,8 @@ export const enUS: TranslationSchema = {
     tipSuffix: "to avoid over-inflation; raise cold pressure when ambient cools.",
     baseColdCardLabel: "Baseline Cold",
     adjustedColdCardLabel: "Compensated Cold",
+    plannedColdLabel: "Planned Next Cold",
+    plannedAmbientLabel: "Planned Ambient",
   },
   omi: {
     title: "O-M-I Pyrometer Thermal Diagnostics",
@@ -247,12 +254,14 @@ export const enUS: TranslationSchema = {
     zoneCold: "Cold",
     zoneOptimal: "Optimal",
     zoneOverheat: "Overheat",
+    zoneMissing: "Missing",
     pressureDiagHeading: "Pressure / Footprint",
     camberDiagHeading: "Camber Balance",
     pressureDiag: {
       OverInflated: "Over-Inflated",
       UnderInflated: "Under-Inflated",
       Optimal: "Optimal Contact",
+      Deferred: "Advice Deferred",
     },
     pressureAdvice: {
       OverInflated:
@@ -260,11 +269,18 @@ export const enUS: TranslationSchema = {
       UnderInflated:
         "Shoulders carrying excess load; increase pressure by 0.03 ~ 0.05 bar",
       Optimal: "Balanced center-to-shoulder footprint (|ΔTm| ≤ 2.0 °C)",
+      Deferred:
+        "Incomplete or below-window tyre temperatures; readings retained and pressure advice deferred",
     },
+    pressureAdviceIncomplete:
+      "Incomplete or invalid 3-point temperatures; readings retained and pressure advice deferred — please re-measure",
+    pressureAdviceCold:
+      "Average tyre temp is below operating window min ({min} °C); readings and zone states retained, pressure advice deferred — warm up and re-measure",
     camberDiag: {
       ExcessiveNegative: "Excessive Neg. Camber",
       InsufficientNegative: "Insufficient Neg. Camber",
       Optimal: "Optimal Spread",
+      Deferred: "Advice Deferred",
     },
     camberAdvice: {
       ExcessiveNegative:
@@ -272,7 +288,13 @@ export const enUS: TranslationSchema = {
       InsufficientNegative:
         "Low inner-outer spread (ΔTio < 5.0 °C); add negative camber",
       Optimal: "Camber thermal gradient within ideal 5.0 ~ 10.0 °C window",
+      Deferred:
+        "Incomplete or below-window tyre temperatures; readings retained and camber advice deferred",
     },
+    camberAdviceIncomplete:
+      "Incomplete or invalid 3-point temperatures; readings retained and camber advice deferred — please re-measure",
+    camberAdviceCold:
+      "Average tyre temp is below operating window min ({min} °C); readings and zone states retained, camber advice deferred — warm up and re-measure",
   },
   history: {
     ledgerTitle: "Tyre Set Lifecycle Ledger",
@@ -646,9 +668,11 @@ export const enUS: TranslationSchema = {
     clipboardFailed: "Clipboard write failed; check system permissions",
     importedToTrial: "Imported cold & hot target pressures to Trial Correction",
     appliedProportionalCold:
-      "Applied proportional cold pressures to main workbench",
+      "Saved proportional cold pressures as next-session plan (current actuals unchanged)",
     appliedTempComp:
-      "Applied {temp} °C compensated cold pressures to main workbench",
+      "Saved {temp} °C compensated cold pressures as next-session plan (current actuals unchanged)",
+    startedNextSession:
+      "Promoted planned cold pressures to the new session baseline; update hot pressure and temps after the run",
     backfilledLog:
       "Loaded {session} ({date} {time}) telemetry into workbench",
     syncedAllWheels: "Synced {code} ({wheel}) pressure setup to all 4 corners",

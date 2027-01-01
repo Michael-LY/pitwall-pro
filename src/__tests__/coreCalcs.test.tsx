@@ -150,11 +150,55 @@ function setupDefaultMocks() {
     }
     if (cmd === "calc_omi_diagnosis") {
       const input = payload.input as OmiInput;
-      const idealMidC = (input.tempI + input.tempO) / 2;
+      const zone = (t: number | null) =>
+        t === null || !Number.isFinite(t)
+          ? "Missing"
+          : t < input.windowMinC
+            ? "Cold"
+            : t > input.windowMaxC
+              ? "Overheat"
+              : "Optimal";
+      if (
+        input.tempI === null ||
+        input.tempM === null ||
+        input.tempO === null ||
+        !Number.isFinite(input.tempI) ||
+        !Number.isFinite(input.tempM) ||
+        !Number.isFinite(input.tempO)
+      ) {
+        return {
+          idealMidC: null,
+          deltaTmC: null,
+          deltaTioC: null,
+          zoneStatusI: zone(input.tempI),
+          zoneStatusM: zone(input.tempM),
+          zoneStatusO: zone(input.tempO),
+          adviceGate: "IncompleteData",
+          pressureDiagnosis: "Deferred",
+          pressureAdvice: "",
+          camberDiagnosis: "Deferred",
+          camberAdvice: "",
+        } satisfies OmiOutput;
+      }
+      const idealMidC = input.tempI * 0.5 + input.tempO * 0.5;
       const deltaTmC = input.tempM - idealMidC;
       const deltaTioC = input.tempI - input.tempO;
-      const zone = (t: number) =>
-        t < input.windowMinC ? "Cold" : t > input.windowMaxC ? "Overheat" : "Optimal";
+      const avgTempC = input.tempI / 3 + input.tempM / 3 + input.tempO / 3;
+      if (avgTempC < input.windowMinC - 1e-9) {
+        return {
+          idealMidC,
+          deltaTmC,
+          deltaTioC,
+          zoneStatusI: zone(input.tempI),
+          zoneStatusM: zone(input.tempM),
+          zoneStatusO: zone(input.tempO),
+          adviceGate: "BelowWindow",
+          pressureDiagnosis: "Deferred",
+          pressureAdvice: "",
+          camberDiagnosis: "Deferred",
+          camberAdvice: "",
+        } satisfies OmiOutput;
+      }
       return {
         idealMidC,
         deltaTmC,
@@ -162,6 +206,7 @@ function setupDefaultMocks() {
         zoneStatusI: zone(input.tempI),
         zoneStatusM: zone(input.tempM),
         zoneStatusO: zone(input.tempO),
+        adviceGate: "Ready",
         pressureDiagnosis:
           deltaTmC > 2 ? "OverInflated" : deltaTmC < -2 ? "UnderInflated" : "Optimal",
         pressureAdvice: "",
@@ -655,18 +700,19 @@ describe("OmiThermalTab core interactions & edge cases", () => {
             resolveSlowIpc = resolve;
           });
         }
-        const idealMidC = (input.tempI + input.tempO) / 2;
-        const deltaTmC = input.tempM - idealMidC;
-        const deltaTioC = input.tempI - input.tempO;
+        const idealMidC = (input.tempI! + input.tempO!) / 2;
+        const deltaTmC = input.tempM! - idealMidC;
+        const deltaTioC = input.tempI! - input.tempO!;
         const zone = (t: number) =>
           t < input.windowMinC ? "Cold" : t > input.windowMaxC ? "Overheat" : "Optimal";
         return {
           idealMidC,
           deltaTmC,
           deltaTioC,
-          zoneStatusI: zone(input.tempI),
-          zoneStatusM: zone(input.tempM),
-          zoneStatusO: zone(input.tempO),
+          zoneStatusI: zone(input.tempI!),
+          zoneStatusM: zone(input.tempM!),
+          zoneStatusO: zone(input.tempO!),
+          adviceGate: "Ready",
           pressureDiagnosis:
             deltaTmC > 2 ? "OverInflated" : deltaTmC < -2 ? "UnderInflated" : "Optimal",
           pressureAdvice: "",
@@ -735,6 +781,7 @@ describe("OmiThermalTab core interactions & edge cases", () => {
           zoneStatusI: "Optimal",
           zoneStatusM: "Optimal",
           zoneStatusO: "Optimal",
+          adviceGate: "Ready",
           pressureDiagnosis: "OverInflated",
           pressureAdvice: "",
           camberDiagnosis: "Optimal",
@@ -752,5 +799,41 @@ describe("OmiThermalTab core interactions & edge cases", () => {
     fireEvent.change(flMInput, { target: { value: "" } });
     fireEvent.blur(flMInput);
     expect(flMInput.value).toBe("180");
+  });
+
+  it("defers pressure and camber advice on cold 40/45/42 °C and missing readings while keeping zone status", async () => {
+    function Harness() {
+      const [wb, setWb] = useState(
+        makeState({
+          wheels: {
+            fl: { coldBar: 1.44, hotTargetBar: 1.85, hotPredictedBar: 1.85, hotActualBar: 1.85, hotTempC: 85, kFactor: 0.0065, tempI: 40, tempM: 45, tempO: 42 },
+            fr: { coldBar: 1.44, hotTargetBar: 1.85, hotPredictedBar: 1.85, hotActualBar: 1.85, hotTempC: 85, kFactor: 0.0065, tempI: Number.NaN, tempM: 85, tempO: 82 },
+            rl: { coldBar: 1.44, hotTargetBar: 1.85, hotPredictedBar: 1.85, hotActualBar: 1.85, hotTempC: 85, kFactor: 0.0065, tempI: 88, tempM: 84, tempO: 80 },
+            rr: { coldBar: 1.44, hotTargetBar: 1.85, hotPredictedBar: 1.85, hotActualBar: 1.85, hotTempC: 85, kFactor: 0.0065, tempI: 88, tempM: 84, tempO: 80 },
+          },
+        })
+      );
+      return (
+        <I18nProvider locale="en-US">
+          <OmiThermalTab
+            workbench={wb}
+            activePreset={GT3_PRESET}
+            onUpdateWorkbench={setWb}
+          />
+        </I18nProvider>
+      );
+    }
+
+    render(<Harness />);
+    await waitFor(() => {
+      const deferredBadges = screen.getAllByText("Advice Deferred");
+      expect(deferredBadges.length).toBe(4);
+    });
+    expect(screen.getAllByText("Cold").length).toBe(3);
+    expect(screen.getByText("Missing")).toBeInTheDocument();
+    expect(document.body.textContent).toContain("warm up and re-measure");
+    expect(document.body.textContent).toContain("please re-measure");
+    expect(screen.queryByText("Over-Inflated")).not.toBeInTheDocument();
+    expect(screen.queryByText("Insufficient Neg. Camber")).not.toBeInTheDocument();
   });
 });

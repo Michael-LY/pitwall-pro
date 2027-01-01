@@ -346,6 +346,9 @@ export function RecordLogModal({
       tyreCompound:
         tyreCompound.trim() ||
         (activePreset ? presetName(activePreset) : editingLog?.tyreCompound ?? ""),
+      presetId: editingLog
+        ? (editingLog.presetId ?? null)
+        : (activePreset?.id ?? null),
       ambientTempC,
       trackTempC,
       atmPressureBar,

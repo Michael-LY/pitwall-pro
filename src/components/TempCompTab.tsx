@@ -348,14 +348,24 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={handleApplyToWorkbench}
-          className="flex items-center gap-1.5 px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
-        >
-          <Check className="w-4 h-4 stroke-[2.5]" />
-          <span>{dict.tempComp.applyToWorkbench}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {typeof workbench.plannedAmbientTempC === "number" &&
+            Number.isFinite(workbench.plannedAmbientTempC) && (
+              <span className="font-mono tabular-nums text-xs px-2.5 py-1.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+                {dict.tempComp.plannedAmbientLabel}:{" "}
+                {workbench.plannedAmbientTempC.toFixed(1)}{" "}
+                {dict.common.units.celsius}
+              </span>
+            )}
+          <button
+            type="button"
+            onClick={handleApplyToWorkbench}
+            className="flex items-center gap-1.5 px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
+          >
+            <Check className="w-4 h-4 stroke-[2.5]" />
+            <span>{dict.tempComp.applyToWorkbench}</span>
+          </button>
+        </div>
       </div>
 
       {/* Controls Grid: Ambient Shift + k Coefficient */}
@@ -718,6 +728,21 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     </span>
                   </div>
                 </div>
+                {typeof workbench.wheels[w].plannedColdBar === "number" &&
+                  Number.isFinite(workbench.wheels[w].plannedColdBar) && (
+                    <div
+                      data-testid={`temp-planned-cold-${w}`}
+                      className="flex items-center justify-between gap-1 bg-emerald-500/10 border border-emerald-500/35 rounded px-2 py-1 text-xs"
+                    >
+                      <span className="text-emerald-300">
+                        {dict.tempComp.plannedColdLabel}
+                      </span>
+                      <span className="font-mono tabular-nums font-bold text-emerald-300">
+                        {workbench.wheels[w].plannedColdBar!.toFixed(2)}{" "}
+                        {dict.common.units.bar}
+                      </span>
+                    </div>
+                  )}
               </div>
 
               {/* Per-Wheel k-Factor Inline Stepper */}

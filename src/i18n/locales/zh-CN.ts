@@ -180,6 +180,11 @@ export const zhCN: TranslationSchema = {
     formulaPrefix: "基于精确比例绝对压公式",
     formulaSuffix: "，消除海拔与高低温非线性误差",
     applyAllProportional: "一键应用比例新冷胎压至工作台",
+    plannedNextColdBadge: "下节计划冷压: {bar} bar",
+    plannedAmbientBadge: "下节计划环境温: {temp} °C",
+    startNextSession: "开启下一节",
+    startNextSessionTitle:
+      "将已保存的下节计划冷压与环境温转入新节基线并重置热压实测值",
     recordHotPitIn: "记录本次进站热测",
     colWheel: "轮位",
     colColdOld: "旧冷胎压 Cold Old (bar)",
@@ -227,6 +232,8 @@ export const zhCN: TranslationSchema = {
     tipSuffix: "以防热压溢出上限；降温时则反向补高冷胎压。",
     baseColdCardLabel: "原基准冷压",
     adjustedColdCardLabel: "补偿后新冷压",
+    plannedColdLabel: "下节计划冷压",
+    plannedAmbientLabel: "下节计划环境温",
   },
   omi: {
     title: "O-M-I 三点胎温热力诊断 (Pyrometer Thermal Diagnostics)",
@@ -243,28 +250,41 @@ export const zhCN: TranslationSchema = {
     zoneCold: "偏冷",
     zoneOptimal: "理想",
     zoneOverheat: "过热",
+    zoneMissing: "缺测",
     pressureDiagHeading: "胎压接地诊断",
     camberDiagHeading: "外倾角诊断",
     pressureDiag: {
       OverInflated: "气压偏高 (Over-Inflated)",
       UnderInflated: "气压偏低 (Under-Inflated)",
       Optimal: "胎压接地理想 (Optimal)",
+      Deferred: "暂缓建议 (Deferred)",
     },
     pressureAdvice: {
       OverInflated: "胎压偏高，胎面中部鼓起过热，建议降低 0.03 ~ 0.05 bar",
       UnderInflated: "胎压偏低，胎肩承重过多，建议升高 0.03 ~ 0.05 bar",
       Optimal: "胎面中间接地分布理想 (|ΔTm| ≤ 2.0 °C)",
+      Deferred: "胎温数据不足或低于工作窗口，已保留已有读数并暂缓胎压调校建议",
     },
+    pressureAdviceIncomplete:
+      "三点胎温缺测或无效，已保留已有读数并暂缓胎压调校建议，请复测",
+    pressureAdviceCold:
+      "平均胎温低于工作窗口下限 ({min} °C)，已保留已有读数与温区状态，暂缓胎压调校建议，请升温后复测",
     camberDiag: {
       ExcessiveNegative: "负外倾偏大 (Excessive Neg)",
       InsufficientNegative: "负外倾不足 (Insufficient Neg)",
       Optimal: "外倾温差理想 (Optimal)",
+      Deferred: "暂缓建议 (Deferred)",
     },
     camberAdvice: {
       ExcessiveNegative: "内侧过热 (ΔTio > 10.0 °C)，负外倾角偏大",
       InsufficientNegative: "内外温差不足 (ΔTio < 5.0 °C)，负外倾角偏小或不足",
       Optimal: "外倾角温差处于 5.0 ~ 10.0 °C 理想区间",
+      Deferred: "胎温数据不足或低于工作窗口，已保留已有读数并暂缓外倾角调校建议",
     },
+    camberAdviceIncomplete:
+      "三点胎温缺测或无效，已保留已有读数并暂缓外倾角调校建议，请复测",
+    camberAdviceCold:
+      "平均胎温低于工作窗口下限 ({min} °C)，已保留已有读数与温区状态，暂缓外倾角调校建议，请升温后复测",
   },
   history: {
     ledgerTitle: "胎套寿命台账 / TYRE SET LEDGER",
@@ -625,8 +645,12 @@ export const zhCN: TranslationSchema = {
     setupSheetCopied: "已复制四轮 bar / °C 调校单到剪贴板",
     clipboardFailed: "剪贴板写入失败，请检查系统权限",
     importedToTrial: "已导入当前冷压与目标热压至试跑迭代修正",
-    appliedProportionalCold: "已将精确比例新冷胎压应用至主工作台",
-    appliedTempComp: "已按 {temp} °C 补偿后冷胎压回写至主工作台",
+    appliedProportionalCold:
+      "已将精确比例新冷胎压保存为下节计划（不覆盖本节实测值）",
+    appliedTempComp:
+      "已将 {temp} °C 补偿后的冷胎压保存为下节计划（不覆盖本节实测值）",
+    startedNextSession:
+      "已将下节计划冷压转入新节基线并重置目标热压，请在试跑后更新实测热压与胎温",
     backfilledLog: "已回填 {session} ({date} {time}) 遥测记录至工作台",
     syncedAllWheels: "已将 {code} ({wheel}) 压力设定同步至四轮",
     syncedHotTempAll: "已将 {code} 热胎内气温 ({temp} °C) 同步至四轮",
