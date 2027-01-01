@@ -51,6 +51,13 @@
   --qlf-slider-track: rgba(32, 34, 32, 0.18);
   --qlf-scrollbar-thumb: rgba(32, 34, 32, 0.24);
   --qlf-scrollbar-thumb-hover: rgba(32, 34, 32, 0.42);
+
+  /* Chart data colors (overridden per theme style) */
+  --qlf-chart-1: #2152e7;
+  --qlf-chart-2: #0f766e;
+  --qlf-chart-3: #ec353e;
+  --qlf-chart-4: #267dff;
+  --qlf-chart-5: #c2dcff;
 }
 
 [data-theme="dark"] {
@@ -101,6 +108,182 @@
   --qlf-slider-track: rgba(250, 250, 248, 0.22);
   --qlf-scrollbar-thumb: rgba(250, 250, 248, 0.22);
   --qlf-scrollbar-thumb-hover: rgba(250, 250, 248, 0.38);
+}
+
+/* Minimalist Flat — StyleKit minimalist-flat, light variant:
+   pure black/white structure, zero shadow, square corners, signal accents. */
+[data-theme-style="minimalist-flat"][data-theme="light"] {
+  color-scheme: light;
+
+  --qlf-paper: #ffffff;
+  --qlf-surface: #ffffff;
+  --qlf-surface-alt: #f4f4f4;
+  --qlf-surface-subtle: #e6e6e6;
+
+  --qlf-ink: #000000;
+  --qlf-ink-secondary: #1a1a1a;
+  --qlf-ink-muted: #4d4d4d;
+
+  --qlf-inv-bg: #000000;
+  --qlf-inv-fg: #ffffff;
+  --qlf-inv-muted: #d4d4d4;
+
+  --qlf-border: #000000;
+  --qlf-border-strong: #000000;
+  --qlf-grid: transparent;
+  --qlf-grid-major: transparent;
+
+  --qlf-accent: #000000;
+  --qlf-accent-fg: #ffffff;
+  --qlf-accent-bright: #ff3366;
+  --qlf-accent-text: #000000;
+
+  --qlf-tint: #ffcc00;
+  --qlf-tint-soft: #ffe680;
+  --qlf-tint-faint: #fff5cc;
+
+  --qlf-alert: #d61f4d;
+  --qlf-alert-text: #b3123a;
+  --qlf-alert-bg: #ffe0e8;
+
+  --qlf-ok: #007a68;
+  --qlf-ok-bg: #ccf5ec;
+
+  --qlf-warn: #b45700;
+  --qlf-warn-bg: #ffe8cc;
+  --qlf-warn-line: #b45700;
+
+  --qlf-line-color: transparent;
+  --qlf-shadow: none;
+  --qlf-backdrop: rgba(0, 0, 0, 0.72);
+  --qlf-slider-track: #000000;
+  --qlf-scrollbar-thumb: #000000;
+  --qlf-scrollbar-thumb-hover: #ff3366;
+
+  --qlf-chart-1: #000000;
+  --qlf-chart-2: #b45700;
+  --qlf-chart-3: #ff3366;
+  --qlf-chart-4: #007a68;
+  --qlf-chart-5: #ffcc00;
+}
+
+/* Minimalist Flat — inverted dark adaptation: white ink on pure black. */
+[data-theme-style="minimalist-flat"][data-theme="dark"] {
+  color-scheme: dark;
+
+  --qlf-paper: #000000;
+  --qlf-surface: #000000;
+  --qlf-surface-alt: #141414;
+  --qlf-surface-subtle: #262626;
+
+  --qlf-ink: #ffffff;
+  --qlf-ink-secondary: #e5e5e5;
+  --qlf-ink-muted: #a3a3a3;
+
+  --qlf-inv-bg: #000000;
+  --qlf-inv-fg: #ffffff;
+  --qlf-inv-muted: #d4d4d4;
+
+  --qlf-border: #ffffff;
+  --qlf-border-strong: #ffffff;
+  --qlf-grid: transparent;
+  --qlf-grid-major: transparent;
+
+  --qlf-accent: #ffffff;
+  --qlf-accent-fg: #000000;
+  --qlf-accent-bright: #ff3366;
+  --qlf-accent-text: #ffffff;
+
+  --qlf-tint: #ffcc00;
+  --qlf-tint-soft: #4d3d00;
+  --qlf-tint-faint: #2e2600;
+
+  --qlf-alert: #ff3366;
+  --qlf-alert-text: #ff7c9b;
+  --qlf-alert-bg: #3d0d1b;
+
+  --qlf-ok: #00d4aa;
+  --qlf-ok-bg: #003d31;
+
+  --qlf-warn: #ffcc00;
+  --qlf-warn-bg: #3d2f00;
+  --qlf-warn-line: #ffcc00;
+
+  --qlf-line-color: transparent;
+  --qlf-shadow: none;
+  --qlf-backdrop: rgba(0, 0, 0, 0.82);
+  --qlf-slider-track: #ffffff;
+  --qlf-scrollbar-thumb: #ffffff;
+  --qlf-scrollbar-thumb-hover: #ff3366;
+
+  --qlf-chart-1: #00d4aa;
+  --qlf-chart-2: #ffcc00;
+  --qlf-chart-3: #ff3366;
+  --qlf-chart-4: #ffffff;
+  --qlf-chart-5: #00d4aa;
+}
+
+/* Minimalist Flat structural language: Inter, zero radius, no patterns/shadows. */
+[data-theme-style="minimalist-flat"],
+[data-theme-style="minimalist-flat"] body,
+[data-theme-style="minimalist-flat"] #root {
+  font-family: "Inter", "Helvetica Neue", Arial, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+}
+
+[data-theme-style="minimalist-flat"] .font-display {
+  font-family: "Inter", "Helvetica Neue", Arial, system-ui, -apple-system,
+    "Segoe UI", sans-serif;
+  font-weight: 900;
+  letter-spacing: -0.01em;
+}
+
+[data-theme-style="minimalist-flat"] *,
+[data-theme-style="minimalist-flat"] *::before,
+[data-theme-style="minimalist-flat"] *::after {
+  border-radius: 0 !important;
+}
+
+[data-theme-style="minimalist-flat"] .telemetry-grid-bg,
+[data-theme-style="minimalist-flat"] .qlf-ruler-bottom {
+  background-image: none;
+}
+
+[data-theme-style="minimalist-flat"] [data-qlf-field] {
+  display: none;
+}
+
+[data-theme-style="minimalist-flat"] .qlf-drift-slow {
+  animation: none !important;
+}
+
+[data-theme-style="minimalist-flat"] .telemetry-card,
+[data-theme-style="minimalist-flat"] .telemetry-card-alt,
+[data-theme-style="minimalist-flat"] .telemetry-plaque {
+  border-width: 2px;
+  box-shadow: none;
+}
+
+[data-theme-style="minimalist-flat"] input[type="checkbox"] {
+  accent-color: var(--qlf-chart-1);
+}
+
+/* StyleKit interaction contract: hover inverts fg/bg, press flashes signal pink. */
+[data-theme-style="minimalist-flat"] button.bg-qlf-accent:hover {
+  background-color: var(--qlf-surface);
+  color: var(--qlf-ink);
+  border-color: var(--qlf-ink);
+}
+
+[data-theme-style="minimalist-flat"] button.bg-qlf-accent:hover *,
+[data-theme-style="minimalist-flat"] button.bg-qlf-accent:active * {
+  color: inherit;
+}
+
+[data-theme-style="minimalist-flat"] button.bg-qlf-accent:active {
+  background-color: #ff3366;
+  border-color: #ff3366;
+  color: #ffffff;
 }
 
 @layer base {

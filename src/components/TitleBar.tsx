@@ -15,12 +15,11 @@ import {
   Keyboard,
   Layers,
   Minus,
-  Moon,
+  Palette,
   Plus,
   RotateCcw,
   Settings2,
   Square,
-  Sun,
   Upload,
   X,
 } from "lucide-react";
@@ -32,7 +31,7 @@ import {
   openDataDir,
   restoreDatabase,
 } from "../api/tauri";
-import type { QlfTheme } from "../hooks/useTheme";
+import { THEME_OPTIONS, type QlfTheme } from "../hooks/useTheme";
 import { useUiZoom } from "../hooks/useUiZoom";
 import { useI18n } from "../i18n";
 import { Tooltip } from "./Tooltip";
@@ -55,8 +54,18 @@ export interface TitleBarProps {
   onOpenSnapshots?: () => void;
   onOpenInfo?: () => void;
   theme?: QlfTheme;
-  onToggleTheme?: () => void;
+  onSelectTheme?: (theme: QlfTheme) => void;
 }
+
+const THEME_LABEL_KEYS: Record<
+  QlfTheme,
+  "defaultLight" | "defaultDark" | "minimalistFlatLight" | "minimalistFlatDark"
+> = {
+  light: "defaultLight",
+  dark: "defaultDark",
+  "minimalist-flat": "minimalistFlatLight",
+  "minimalist-flat-dark": "minimalistFlatDark",
+};
 
 const ALTITUDE_PRESETS = [
   { key: "seaLevel" as const, bar: 1.013 },
@@ -81,7 +90,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   onOpenSnapshots,
   onOpenInfo,
   theme = "light",
-  onToggleTheme,
+  onSelectTheme,
 }) => {
   const { locale, setLocale, dict, fmt, locales, presetName, categoryLabel } =
     useI18n();
@@ -89,6 +98,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const [atmOpen, setAtmOpen] = useState(false);
   const [langOpen, setLangOpen] = useState(false);
   const [maintOpen, setMaintOpen] = useState(false);
+  const [themeOpen, setThemeOpen] = useState(false);
   const [dbInfo, setDbInfo] = useState<DbInfo | null>(null);
   const [dbInfoLoading, setDbInfoLoading] = useState(false);
   const [dbInfoError, setDbInfoError] = useState<string | null>(null);
@@ -104,6 +114,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   const popoverRef = useRef<HTMLDivElement | null>(null);
   const langPopoverRef = useRef<HTMLDivElement | null>(null);
   const maintPopoverRef = useRef<HTMLDivElement | null>(null);
+  const themePopoverRef = useRef<HTMLDivElement | null>(null);
   const backingUpRef = useRef(false);
   const restoringRef = useRef(false);
   const importingCsvRef = useRef(false);
@@ -130,7 +141,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
   }, []);
 
   useEffect(() => {
-    if (!atmOpen && !langOpen && !maintOpen) return;
+    if (!atmOpen && !langOpen && !maintOpen && !themeOpen) return;
     const onMouseDown = (e: MouseEvent) => {
       if (
         atmOpen &&
@@ -155,6 +166,13 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         setMaintOpen(false);
         setPendingRestorePath(null);
       }
+      if (
+        themeOpen &&
+        themePopoverRef.current &&
+        !themePopoverRef.current.contains(e.target as Node)
+      ) {
+        setThemeOpen(false);
+      }
     };
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -162,6 +180,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
         setAtmOpen(false);
         setLangOpen(false);
         setMaintOpen(false);
+        setThemeOpen(false);
         setPendingRestorePath(null);
       }
     };
@@ -171,7 +190,7 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
       window.removeEventListener("mousedown", onMouseDown);
       window.removeEventListener("keydown", onKeyDown);
     };
-  }, [atmOpen, langOpen, maintOpen]);
+  }, [atmOpen, langOpen, maintOpen, themeOpen]);
 
   const groupedPresets = useMemo(() => {
     const groups = new Map<string, TyrePreset[]>();
@@ -624,32 +643,66 @@ export const TitleBar: React.FC<TitleBarProps> = React.memo(({
           <span>{dict.titleBar.recordMeasurement}</span>
         </button>
 
-        {onToggleTheme && (
-          <div className="flex items-center shrink-0 xl:order-7">
-            <Tooltip
-              content={
-                theme === "light"
-                  ? dict.titleBar.themeToggleToDark
-                  : dict.titleBar.themeToggleToLight
-              }
-            >
+        {onSelectTheme && (
+          <div
+            className="relative flex items-center shrink-0 xl:order-7"
+            ref={themePopoverRef}
+          >
+            <Tooltip content={dict.titleBar.themeSelectTitle} disabled={themeOpen}>
               <button
                 type="button"
-                onClick={onToggleTheme}
-                aria-label={
-                  theme === "light"
-                    ? dict.titleBar.themeToggleToDark
-                    : dict.titleBar.themeToggleToLight
-                }
-                className="h-7 w-7 flex items-center justify-center rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border border-qlf-border hover:border-qlf-border-strong transition-colors shrink-0 whitespace-nowrap"
+                onClick={() => setThemeOpen((prev) => !prev)}
+                aria-label={dict.titleBar.themeSelectTitle}
+                aria-expanded={themeOpen}
+                aria-haspopup="dialog"
+                className={`h-7 w-7 flex items-center justify-center rounded-[2px] text-xs font-medium border transition-colors shrink-0 whitespace-nowrap ${
+                  themeOpen
+                    ? "bg-qlf-tint-soft border-qlf-accent text-qlf-ink"
+                    : "bg-qlf-surface hover:bg-qlf-surface-alt text-qlf-ink border-qlf-border hover:border-qlf-border-strong"
+                }`}
               >
-                {theme === "light" ? (
-                  <Moon className="w-3.5 h-3.5 text-qlf-ink shrink-0" />
-                ) : (
-                  <Sun className="w-3.5 h-3.5 text-qlf-tint shrink-0" />
-                )}
+                <Palette className="w-3.5 h-3.5 text-qlf-ink shrink-0" />
               </button>
             </Tooltip>
+
+            {themeOpen && (
+              <div
+                role="dialog"
+                aria-label={dict.titleBar.themeSelectTitle}
+                className="absolute right-0 top-full mt-2 min-w-[216px] max-w-[calc(100vw-16px)] rounded-[2px] bg-qlf-surface border border-qlf-border-strong shadow-qlf p-1 z-50 whitespace-normal"
+              >
+                <div
+                  role="group"
+                  aria-label={dict.titleBar.themeSelectTitle}
+                  className="space-y-0.5"
+                >
+                  {THEME_OPTIONS.map((option) => {
+                    const isActive = option === theme;
+                    return (
+                      <button
+                        key={option}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => {
+                          onSelectTheme(option);
+                          setThemeOpen(false);
+                        }}
+                        className={`w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-[2px] text-xs transition-colors whitespace-nowrap ${
+                          isActive
+                            ? "bg-qlf-tint-soft text-qlf-ink font-semibold"
+                            : "text-qlf-secondary hover:bg-qlf-surface-alt hover:text-qlf-ink"
+                        }`}
+                      >
+                        <span>{dict.titleBar.themes[THEME_LABEL_KEYS[option]]}</span>
+                        {isActive && (
+                          <Check className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
+                        )}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
           </div>
         )}
 

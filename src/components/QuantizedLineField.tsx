@@ -211,6 +211,7 @@ export const QuantizedLineField: React.FC<QuantizedLineFieldProps> = React.memo(
       <div
         ref={containerRef}
         aria-hidden="true"
+        data-qlf-field={variant}
         className={`pointer-events-none select-none overflow-hidden ${className}`}
       >
         <svg
