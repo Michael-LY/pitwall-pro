@@ -622,7 +622,7 @@ describe("TempCompTab core interactions & edge cases", () => {
     // 0.62 - 0.012 * 70 = -0.22 bar
     const negCards = await screen.findAllByText(/-0\.22/);
     expect(negCards.length).toBe(4);
-    expect(negCards[0].className).toContain("text-red-400");
+    expect(negCards[0].className).toContain("text-qlf-alert-text");
 
     fireEvent.click(screen.getByRole("button", { name: /Apply to Workbench/i }));
     expect(onApply).toHaveBeenCalledWith(

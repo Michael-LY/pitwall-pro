@@ -76,7 +76,7 @@ describe("TitleBar custom tooltips", () => {
     const tooltip = screen.getByRole("tooltip");
     expect(tooltip).toHaveTextContent("Event Report");
     expect(tooltip.className).toContain("pointer-events-none");
-    expect(tooltip.className).toContain("bg-[#121721]");
+    expect(tooltip.className).toContain("bg-qlf-inv");
     expect(within(tooltip).getByText("Ctrl/⌘+E").tagName).toBe("KBD");
     expect(tooltip).toHaveAttribute("id", reportBtn.getAttribute("aria-describedby"));
 

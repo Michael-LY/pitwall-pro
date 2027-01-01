@@ -144,7 +144,7 @@ describe("TitleBar zoom control", () => {
 
     expect(zoomOutBtn).toBeEnabled();
     expect(zoomInBtn).toBeEnabled();
-    expect(value).toHaveClass("font-mono", "tabular-nums", "text-cyan-400");
+    expect(value).toHaveClass("font-mono", "tabular-nums", "text-qlf-accent-text");
     expect(resetBtn).not.toHaveAttribute("title");
     expect(resetBtn).toHaveAttribute(
       "aria-label",
@@ -153,7 +153,7 @@ describe("TitleBar zoom control", () => {
 
     fireEvent.click(zoomInBtn);
     expect(screen.getByText("110%")).toBeInTheDocument();
-    expect(screen.getByText("110%")).toHaveClass("text-amber-300");
+    expect(screen.getByText("110%")).toHaveClass("text-qlf-warn");
     expect(localStorage.getItem(UI_ZOOM_STORAGE_KEY)).toBe("1.1");
 
     fireEvent.click(zoomInBtn);

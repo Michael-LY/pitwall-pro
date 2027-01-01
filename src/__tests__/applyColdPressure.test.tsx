@@ -498,7 +498,7 @@ describe("Cold pressure write-back & asymmetric preservation", () => {
       expect(getCornerCardColdText("Rear Right")).toContain("0.65");
     });
 
-    expect(screen.getByRole("button", { name: /Hot → Cold Set/i })).toHaveClass("bg-amber-500");
+    expect(screen.getByRole("button", { name: /Hot → Cold Set/i })).toHaveClass("bg-qlf-accent");
   });
 
   it("6) Startup hydration with saved ColdToHot asymmetric pressures preserves all 4 exact cold pressures", async () => {

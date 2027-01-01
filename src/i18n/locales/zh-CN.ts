@@ -124,6 +124,8 @@ export const zhCN: TranslationSchema = {
     openDataDirFailed: "打开数据目录失败: {err}",
     openDataDirUnavailable: "打开数据目录仅在桌面应用中可用",
     loadingPanel: "加载中...",
+    themeToggleToDark: "切换为 Pit Night 深色模式",
+    themeToggleToLight: "切换为 Quantized Line Field 纸白模式",
     zoomGroupAria: "界面缩放",
     zoomOutAria: "缩小界面",
     zoomOutTitle: "缩小界面 (Ctrl/⌘ + -)",

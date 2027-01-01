@@ -125,6 +125,8 @@ export const jaJP: TranslationSchema = {
     openDataDirUnavailable:
       "データフォルダを開く機能はデスクトップアプリでのみ利用可能です",
     loadingPanel: "読み込み中...",
+    themeToggleToDark: "Pit Night ダークモードに切替",
+    themeToggleToLight: "Quantized Line Field ライトモードに切替",
     zoomGroupAria: "画面ズーム",
     zoomOutAria: "画面を縮小",
     zoomOutTitle: "画面を縮小 (Ctrl/⌘ + -)",

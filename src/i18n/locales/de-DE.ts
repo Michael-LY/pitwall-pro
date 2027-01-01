@@ -126,6 +126,8 @@ export const deDE: TranslationSchema = {
     openDataDirUnavailable:
       "Datenordner öffnen ist nur in der Desktop-App verfügbar",
     loadingPanel: "Wird geladen...",
+    themeToggleToDark: "Zu Pit Night Dunkelmodus wechseln",
+    themeToggleToLight: "Zu Quantized Line Field Papiermodus wechseln",
     zoomGroupAria: "Oberflächen-Zoom",
     zoomOutAria: "Ansicht verkleinern",
     zoomOutTitle: "Ansicht verkleinern (Ctrl/⌘ + -)",

@@ -2,14 +2,115 @@
 @tailwind components;
 @tailwind utilities;
 
+:root,
+[data-theme="light"] {
+  color-scheme: light;
+
+  /* Quantized Line Field — Drafting Paper Light (Default) */
+  --qlf-paper: #fafaf8;
+  --qlf-surface: #ffffff;
+  --qlf-surface-alt: #f2f2ee;
+  --qlf-surface-subtle: #e9e9e3;
+
+  --qlf-ink: #202220;
+  --qlf-ink-secondary: #3f423f;
+  --qlf-ink-muted: #565a56;
+
+  --qlf-inv-bg: #202220;
+  --qlf-inv-fg: #fafaf8;
+  --qlf-inv-muted: #c6cac6;
+
+  --qlf-border: rgba(32, 34, 32, 0.16);
+  --qlf-border-strong: rgba(32, 34, 32, 0.34);
+  --qlf-grid: rgba(32, 34, 32, 0.06);
+  --qlf-grid-major: rgba(32, 34, 32, 0.11);
+
+  --qlf-accent: #2152e7;
+  --qlf-accent-fg: #fafaf8;
+  --qlf-accent-bright: #267dff;
+  --qlf-accent-text: #1b44c4;
+
+  --qlf-tint: #c2dcff;
+  --qlf-tint-soft: rgba(194, 220, 255, 0.42);
+  --qlf-tint-faint: rgba(194, 220, 255, 0.22);
+
+  --qlf-alert: #ec353e;
+  --qlf-alert-text: #b81d25;
+  --qlf-alert-bg: rgba(236, 53, 62, 0.085);
+
+  --qlf-ok: #0f766e;
+  --qlf-ok-bg: rgba(15, 118, 110, 0.085);
+
+  --qlf-warn: #9a3412;
+  --qlf-warn-bg: rgba(154, 52, 18, 0.075);
+  --qlf-warn-line: #c2410c;
+
+  --qlf-line-color: #202220;
+  --qlf-shadow: 0 10px 24px -14px rgba(32, 34, 32, 0.24);
+  --qlf-backdrop: rgba(32, 34, 32, 0.45);
+  --qlf-slider-track: rgba(32, 34, 32, 0.18);
+  --qlf-scrollbar-thumb: rgba(32, 34, 32, 0.24);
+  --qlf-scrollbar-thumb-hover: rgba(32, 34, 32, 0.42);
+}
+
+[data-theme="dark"] {
+  color-scheme: dark;
+
+  /* Pit Night — Low-glare Dark Override */
+  --qlf-paper: #202220;
+  --qlf-surface: #272a27;
+  --qlf-surface-alt: #181a18;
+  --qlf-surface-subtle: #313531;
+
+  --qlf-ink: #fafaf8;
+  --qlf-ink-secondary: #d7d9d4;
+  --qlf-ink-muted: #a9ada7;
+
+  --qlf-inv-bg: #141614;
+  --qlf-inv-fg: #fafaf8;
+  --qlf-inv-muted: #a9ada7;
+
+  --qlf-border: rgba(250, 250, 248, 0.15);
+  --qlf-border-strong: rgba(250, 250, 248, 0.30);
+  --qlf-grid: rgba(250, 250, 248, 0.045);
+  --qlf-grid-major: rgba(250, 250, 248, 0.085);
+
+  --qlf-accent: #2152e7;
+  --qlf-accent-fg: #fafaf8;
+  --qlf-accent-bright: #267dff;
+  --qlf-accent-text: #9ec5ff;
+
+  --qlf-tint: #c2dcff;
+  --qlf-tint-soft: rgba(194, 220, 255, 0.16);
+  --qlf-tint-faint: rgba(194, 220, 255, 0.08);
+
+  --qlf-alert: #ec353e;
+  --qlf-alert-text: #ff7c82;
+  --qlf-alert-bg: rgba(236, 53, 62, 0.15);
+
+  --qlf-ok: #2dd4bf;
+  --qlf-ok-bg: rgba(45, 212, 191, 0.13);
+
+  --qlf-warn: #fb923c;
+  --qlf-warn-bg: rgba(251, 146, 60, 0.13);
+  --qlf-warn-line: #fb923c;
+
+  --qlf-line-color: #fafaf8;
+  --qlf-shadow: 0 14px 28px -12px rgba(0, 0, 0, 0.58);
+  --qlf-backdrop: rgba(10, 12, 10, 0.72);
+  --qlf-slider-track: rgba(250, 250, 248, 0.22);
+  --qlf-scrollbar-thumb: rgba(250, 250, 248, 0.22);
+  --qlf-scrollbar-thumb-hover: rgba(250, 250, 248, 0.38);
+}
+
 @layer base {
   html,
   body,
   #root {
     height: 100%;
     width: 100%;
-    background-color: #090c10;
-    color: #e5e7eb;
+    background-color: var(--qlf-paper);
+    color: var(--qlf-ink);
     font-family: "Microsoft YaHei UI", system-ui, -apple-system, BlinkMacSystemFont,
       "Segoe UI", Roboto, sans-serif;
   }
@@ -29,29 +130,46 @@
   select:focus-visible,
   textarea:focus-visible,
   [role="button"]:focus-visible {
-    outline: 2px solid #f59e0b;
+    outline: 2px solid var(--qlf-accent);
     outline-offset: 2px;
   }
 }
 
-/* Subtle 24px MoTeC engineering grid canvas */
+/* Quantized Line Field drafting grid canvas (24px minor / 96px major) */
 .telemetry-grid-bg {
-  background-color: #090c10;
+  background-color: var(--qlf-paper);
   background-image:
-    linear-gradient(to right, rgba(31, 41, 55, 0.35) 1px, transparent 1px),
-    linear-gradient(to bottom, rgba(31, 41, 55, 0.35) 1px, transparent 1px);
-  background-size: 24px 24px;
+    linear-gradient(to right, var(--qlf-grid-major) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--qlf-grid-major) 1px, transparent 1px),
+    linear-gradient(to right, var(--qlf-grid) 1px, transparent 1px),
+    linear-gradient(to bottom, var(--qlf-grid) 1px, transparent 1px);
+  background-size:
+    96px 96px,
+    96px 96px,
+    24px 24px,
+    24px 24px;
 }
 
 .telemetry-card {
-  background-color: #121721;
-  border: 1px solid #1f2937;
+  background-color: var(--qlf-surface);
+  border: 1px solid var(--qlf-border);
 }
 
-/* Custom dark telemetry scrollbars */
+.telemetry-card-alt {
+  background-color: var(--qlf-surface-alt);
+  border: 1px solid var(--qlf-border);
+}
+
+.telemetry-plaque {
+  background-color: var(--qlf-inv-bg);
+  color: var(--qlf-inv-fg);
+  border: 1px solid var(--qlf-border-strong);
+}
+
+/* Architectural hairline scrollbars */
 * {
   scrollbar-width: thin;
-  scrollbar-color: #1f2937 #090c10;
+  scrollbar-color: var(--qlf-scrollbar-thumb) var(--qlf-paper);
 }
 
 ::-webkit-scrollbar {
@@ -60,48 +178,56 @@
 }
 
 ::-webkit-scrollbar-track {
-  background: #090c10;
+  background: var(--qlf-paper);
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #1f2937;
-  border-radius: 3px;
+  background: var(--qlf-scrollbar-thumb);
+  border-radius: 0px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #374151;
+  background: var(--qlf-scrollbar-thumb-hover);
 }
 
-/* Precision range slider for temperature compensation k-factor */
+/* Precision square-thumb range slider for temperature compensation k-factor */
 input[type="range"].telemetry-slider {
   -webkit-appearance: none;
   appearance: none;
   height: 6px;
-  border-radius: 9999px;
-  background: #1f2937;
+  border-radius: 0px;
+  background: var(--qlf-slider-track);
   outline: none;
 }
 
 input[type="range"].telemetry-slider::-webkit-slider-thumb {
   -webkit-appearance: none;
   appearance: none;
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background: #f59e0b;
-  border: 2px solid #090c10;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.6);
+  width: 14px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--qlf-accent);
+  border: 2px solid var(--qlf-paper);
+  box-shadow: 0 0 0 1px var(--qlf-ink);
   cursor: pointer;
 }
 
+input[type="range"].telemetry-slider::-webkit-slider-thumb:hover {
+  background: var(--qlf-accent-bright);
+}
+
 input[type="range"].telemetry-slider::-moz-range-thumb {
-  width: 16px;
-  height: 16px;
-  border-radius: 9999px;
-  background: #f59e0b;
-  border: 2px solid #090c10;
-  box-shadow: 0 0 0 1px rgba(245, 158, 11, 0.6);
+  width: 14px;
+  height: 22px;
+  border-radius: 2px;
+  background: var(--qlf-accent);
+  border: 2px solid var(--qlf-paper);
+  box-shadow: 0 0 0 1px var(--qlf-ink);
   cursor: pointer;
+}
+
+input[type="range"].telemetry-slider::-moz-range-thumb:hover {
+  background: var(--qlf-accent-bright);
 }
 
 .chassis-wheel-btn:focus {
@@ -109,10 +235,66 @@ input[type="range"].telemetry-slider::-moz-range-thumb {
 }
 
 .chassis-wheel-btn:focus-visible .chassis-wheel-carcass {
-  stroke: #fbbf24;
+  stroke: var(--qlf-accent-bright);
   stroke-width: 3;
 }
 
+/* Engineering titlebar subtle ruler ticks along bottom edge */
+.qlf-ruler-bottom {
+  background-image: repeating-linear-gradient(
+    to right,
+    var(--qlf-border-strong) 0px,
+    var(--qlf-border-strong) 1px,
+    transparent 1px,
+    transparent 12px
+  );
+  background-size: 100% 3px;
+  background-repeat: no-repeat;
+  background-position: bottom left;
+}
+
+/* Quantized Line Field slow vertical phase drift */
+@keyframes qlf-drift {
+  0% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(-10px, 0, 0);
+  }
+  100% {
+    transform: translate3d(0, 0, 0);
+  }
+}
+
+.qlf-drift-slow {
+  animation: qlf-drift 22s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .qlf-drift-slow {
+    animation: none !important;
+    transform: none !important;
+  }
+}
+
+/* Crisp backdrop for overlays */
+.qlf-modal-backdrop {
+  background-color: var(--qlf-backdrop);
+  backdrop-filter: blur(2px);
+}
+
+/* Label readability on thermal bar segments */
 .telemetry-ribbon-text {
-  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9), 0 0 6px rgba(0, 0, 0, 0.55);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.55);
+}
+
+/* Theme-aware date/time native indicator */
+[data-theme="light"] input[type="date"],
+[data-theme="light"] input[type="time"] {
+  color-scheme: light;
+}
+
+[data-theme="dark"] input[type="date"],
+[data-theme="dark"] input[type="time"] {
+  color-scheme: dark;
 }

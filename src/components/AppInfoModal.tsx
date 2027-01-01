@@ -136,14 +136,14 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
   const models = [
     {
       icon: Gauge,
-      accent: "text-amber-400",
+      accent: "text-qlf-accent-text",
       title: dict.appInfo.modelIdealTitle,
       desc: dict.appInfo.modelIdealDesc,
       formula: "(P_h + P_atm) / (T_h + 273.15) = (P_c + P_atm) / (T_c + 273.15)",
     },
     {
       icon: Sliders,
-      accent: "text-cyan-400",
+      accent: "text-qlf-ink",
       title: dict.appInfo.modelTrialTitle,
       desc: dict.appInfo.modelTrialDesc,
       formula:
@@ -151,14 +151,14 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
     },
     {
       icon: ThermometerSun,
-      accent: "text-emerald-400",
+      accent: "text-qlf-ok",
       title: dict.appInfo.modelTempTitle,
       desc: dict.appInfo.modelTempDesc,
       formula: "ΔP_cold = −k × (T_target − T_base)",
     },
     {
       icon: Flame,
-      accent: "text-rose-400",
+      accent: "text-qlf-alert",
       title: dict.appInfo.modelOmiTitle,
       desc: dict.appInfo.modelOmiDesc,
       formula: "ΔTm = T_M − (T_I + T_O) / 2  |  ΔTio = T_I − T_O",
@@ -174,7 +174,7 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -183,27 +183,27 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-2xl max-h-[88vh] flex flex-col shadow-2xl overflow-hidden"
+        className="bg-qlf-surface border border-qlf-border-strong border-t-2 border-t-qlf-ink rounded-[2px] w-full max-w-2xl max-h-[88vh] flex flex-col shadow-qlf overflow-hidden"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937] bg-[#0B0F15] shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-qlf-border bg-qlf-surface-alt shrink-0">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="w-9 h-9 rounded-lg bg-amber-500/15 border border-amber-500/40 flex items-center justify-center shrink-0">
-              <Info className="w-5 h-5 text-amber-400" />
+            <div className="w-9 h-9 rounded-[2px] bg-qlf-inv text-qlf-inv-fg flex items-center justify-center shrink-0">
+              <Info className="w-5 h-5 text-qlf-tint" />
             </div>
             <div className="min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
                 <h2
                   id={titleId}
-                  className="text-sm font-bold text-slate-100 tracking-wide"
+                  className="font-display text-base font-bold text-qlf-ink tracking-tight"
                 >
                   {dict.appInfo.title}
                 </h2>
-                <span className="font-mono text-[0.8125rem] font-semibold px-2 py-0.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 tabular-nums">
+                <span className="font-mono text-[0.75rem] font-bold px-2 py-0.5 rounded-[2px] bg-qlf-tint text-[#202220] border border-qlf-accent/40 tabular-nums">
                   v{APP_VERSION}
                 </span>
               </div>
-              <p className="text-[0.8125rem] text-slate-400 mt-0.5 leading-snug">
+              <p className="text-[0.8125rem] text-qlf-muted mt-0.5 leading-snug">
                 {dict.appInfo.subtitle}
               </p>
             </div>
@@ -212,7 +212,7 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={dict.common.actions.close}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-[#1C2533] transition-colors shrink-0"
+            className="p-1.5 rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-subtle transition-colors shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
@@ -221,8 +221,8 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
         {/* Scrollable Body */}
         <div className="px-5 py-4 space-y-4 overflow-y-auto">
           {/* Team Logo & Author Banner */}
-          <section className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3.5 flex flex-col sm:flex-row items-center gap-4">
-            <div className="flex items-center justify-center px-3 py-2 rounded-lg bg-[#0E131A] border border-[#1F2937] shrink-0">
+          <section className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3.5 flex flex-col sm:flex-row items-center gap-4">
+            <div className="flex items-center justify-center px-3 py-2 rounded-[2px] bg-qlf-surface border border-qlf-border shrink-0">
               <img
                 src={teamLogoSrc}
                 alt={TEAM_NAME}
@@ -232,38 +232,38 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
             </div>
             <div className="flex-1 min-w-0 w-full grid grid-cols-2 gap-2.5">
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                  <User className="w-3 h-3 text-amber-400 shrink-0" />
+                <div className="text-xs font-mono uppercase tracking-wider text-qlf-muted flex items-center gap-1">
+                  <User className="w-3 h-3 text-qlf-accent-text shrink-0" />
                   <span>{dict.appInfo.authorLabel}</span>
                 </div>
-                <div className="text-xs font-semibold text-slate-100 mt-0.5">
+                <div className="text-xs font-bold text-qlf-ink mt-0.5">
                   {AUTHOR_NAME}
                 </div>
               </div>
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-slate-500">
+                <div className="text-xs font-mono uppercase tracking-wider text-qlf-muted">
                   {dict.appInfo.teamLabel}
                 </div>
-                <div className="text-xs font-semibold text-amber-300 tracking-wide mt-0.5">
+                <div className="text-xs font-bold text-qlf-accent-text tracking-wide mt-0.5">
                   {TEAM_NAME}
                 </div>
               </div>
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-slate-500">
+                <div className="text-xs font-mono uppercase tracking-wider text-qlf-muted">
                   {dict.appInfo.runtimeLabel}
                 </div>
-                <div className="text-xs font-medium text-cyan-300 mt-0.5">
+                <div className="text-xs font-medium text-qlf-ink mt-0.5">
                   {inTauri
                     ? dict.appInfo.runtimeDesktop
                     : dict.appInfo.runtimeBrowser}
                 </div>
               </div>
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-slate-500 flex items-center gap-1">
-                  <Cpu className="w-3 h-3 text-slate-500 shrink-0" />
+                <div className="text-xs font-mono uppercase tracking-wider text-qlf-muted flex items-center gap-1">
+                  <Cpu className="w-3 h-3 text-qlf-muted shrink-0" />
                   <span>{dict.appInfo.stackLabel}</span>
                 </div>
-                <div className="font-mono text-[0.8125rem] text-slate-200 mt-0.5">
+                <div className="font-mono text-[0.75rem] text-qlf-secondary mt-0.5">
                   Rust · Tauri v2 · React 19 · SQLite
                 </div>
               </div>
@@ -271,9 +271,9 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
           </section>
 
           {/* Changelog Summary */}
-          <section className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-              <History className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+          <section className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-qlf-ink">
+              <History className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
               <h3>{dict.appInfo.changelogHeading}</h3>
             </div>
             <ul className="space-y-1.5">
@@ -283,34 +283,34 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
                   className="flex items-start gap-2.5 text-[0.8125rem] leading-relaxed"
                 >
                   <span
-                    className={`font-mono text-xs font-semibold px-1.5 py-0.5 rounded border shrink-0 mt-0.5 tabular-nums ${
+                    className={`font-mono text-xs font-bold px-1.5 py-0.5 rounded-[2px] border shrink-0 mt-0.5 tabular-nums ${
                       entry.latest
-                        ? "bg-amber-500/15 border-amber-500/40 text-amber-300"
-                        : "bg-[#121721] border-[#1F2937] text-slate-400"
+                        ? "bg-qlf-inv border-qlf-inv text-qlf-inv-fg"
+                        : "bg-qlf-surface border-qlf-border text-qlf-secondary"
                     }`}
                   >
                     {entry.version}
                   </span>
-                  <span className="text-slate-300">{entry.summary}</span>
+                  <span className="text-qlf-secondary">{entry.summary}</span>
                 </li>
               ))}
             </ul>
           </section>
 
           {/* SI Metrology Standard */}
-          <section className="bg-[#090C10] border border-cyan-500/25 rounded-lg p-3">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-cyan-300 mb-1">
-              <ShieldCheck className="w-4 h-4 text-cyan-400 shrink-0" />
+          <section className="bg-qlf-tint-faint border border-qlf-accent border-l-[3px] rounded-none p-3">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-qlf-ink mb-1">
+              <ShieldCheck className="w-4 h-4 text-qlf-accent-text shrink-0" />
               <h3>{dict.appInfo.metrologyHeading}</h3>
             </div>
-            <p className="text-[0.8125rem] text-slate-300 leading-relaxed">
+            <p className="text-[0.8125rem] text-qlf-secondary leading-relaxed">
               {dict.appInfo.metrologySummary}
             </p>
           </section>
 
           {/* Core Physics Models */}
           <section>
-            <h3 className="text-[0.8125rem] font-mono font-semibold uppercase tracking-wider text-slate-400 mb-2">
+            <h3 className="text-[0.8125rem] font-mono font-bold uppercase tracking-wider text-qlf-ink mb-2">
               {dict.appInfo.modelsHeading}
             </h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -319,18 +319,18 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
                 return (
                   <div
                     key={item.title}
-                    className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3 flex flex-col justify-between gap-2"
+                    className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3 flex flex-col justify-between gap-2"
                   >
                     <div>
-                      <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-100 mb-1">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-qlf-ink mb-1">
                         <Icon className={`w-3.5 h-3.5 shrink-0 ${item.accent}`} />
                         <span>{item.title}</span>
                       </div>
-                      <p className="text-[0.8125rem] text-slate-400 leading-relaxed">
+                      <p className="text-[0.8125rem] text-qlf-secondary leading-relaxed">
                         {item.desc}
                       </p>
                     </div>
-                    <div className="font-mono text-xs text-slate-300 bg-[#121721] border border-[#1F2937] rounded px-2 py-1 break-words">
+                    <div className="font-mono text-xs text-qlf-ink bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 break-words">
                       {item.formula}
                     </div>
                   </div>
@@ -340,41 +340,41 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
           </section>
 
           {/* Local Storage & Privacy */}
-          <section className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3 space-y-2">
-            <div className="flex items-center gap-1.5 text-xs font-semibold text-slate-200">
-              <Database className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+          <section className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3 space-y-2">
+            <div className="flex items-center gap-1.5 text-xs font-bold text-qlf-ink">
+              <Database className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
               <h3>{dict.appInfo.storageHeading}</h3>
             </div>
-            <p className="text-[0.8125rem] text-slate-400 leading-relaxed">
+            <p className="text-[0.8125rem] text-qlf-secondary leading-relaxed">
               {dict.appInfo.storageOfflineNote}
             </p>
             {inTauri ? (
               dbInfoLoading ? (
-                <div className="text-[0.8125rem] text-slate-500">
+                <div className="text-[0.8125rem] text-qlf-muted">
                   {dict.appInfo.storageLoading}
                 </div>
               ) : dbInfo ? (
                 <div className="grid grid-cols-1 gap-1.5 pt-1">
                   <div>
-                    <div className="text-xs text-slate-500 mb-0.5">
+                    <div className="text-xs text-qlf-muted mb-0.5">
                       {dict.appInfo.dbPathLabel}
                     </div>
-                    <div className="font-mono text-[0.8125rem] text-slate-300 bg-[#121721] border border-[#1F2937] rounded px-2 py-1 break-all">
+                    <div className="font-mono text-[0.8125rem] text-qlf-ink bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 break-all">
                       {dbInfo.dbPath}
                     </div>
                   </div>
                   <div>
-                    <div className="text-xs text-slate-500 mb-0.5">
+                    <div className="text-xs text-qlf-muted mb-0.5">
                       {dict.appInfo.statePathLabel}
                     </div>
-                    <div className="font-mono text-[0.8125rem] text-slate-300 bg-[#121721] border border-[#1F2937] rounded px-2 py-1 break-all">
+                    <div className="font-mono text-[0.8125rem] text-qlf-ink bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 break-all">
                       {dbInfo.statePath}
                     </div>
                   </div>
                 </div>
               ) : null
             ) : (
-              <div className="text-[0.8125rem] font-mono text-slate-500">
+              <div className="text-[0.8125rem] font-mono text-qlf-muted">
                 {dict.appInfo.storageUnavailable}
               </div>
             )}
@@ -382,23 +382,23 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-[#1F2937] bg-[#0B0F15] shrink-0">
+        <div className="flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-qlf-border bg-qlf-surface-alt shrink-0">
           <div className="flex items-center gap-2 min-w-0">
-            <span className="text-[0.8125rem] text-slate-500 shrink-0">
+            <span className="text-[0.8125rem] text-qlf-muted shrink-0">
               {dict.appInfo.repoLabel}:
             </span>
-            <span className="font-mono text-[0.8125rem] text-slate-300 truncate">
+            <span className="font-mono text-[0.8125rem] text-qlf-secondary truncate">
               github.com/Michael-LY/pitwall-pro
             </span>
             <button
               type="button"
               onClick={() => void handleCopyRepo()}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded text-[0.8125rem] font-medium bg-[#121721] hover:bg-[#1A2230] border border-[#1F2937] text-slate-300 hover:text-slate-100 transition-colors shrink-0"
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-[2px] text-[0.8125rem] font-medium bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors shrink-0"
             >
               {repoCopied ? (
-                <Check className="w-3 h-3 text-emerald-400" />
+                <Check className="w-3 h-3 text-qlf-ok" />
               ) : (
-                <Copy className="w-3 h-3 text-cyan-400" />
+                <Copy className="w-3 h-3 text-qlf-accent-text" />
               )}
               <span>
                 {repoCopied
@@ -416,16 +416,16 @@ export const AppInfoModal: React.FC<AppInfoModalProps> = ({
                   onClose();
                   onOpenShortcuts();
                 }}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded text-xs font-medium bg-[#121721] hover:bg-[#1A2230] border border-[#1F2937] text-slate-200 transition-colors"
+                className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-[2px] text-xs font-medium bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border-strong text-qlf-ink transition-colors"
               >
-                <Keyboard className="w-3.5 h-3.5 text-cyan-400" />
+                <Keyboard className="w-3.5 h-3.5 text-qlf-accent-text" />
                 <span>{dict.appInfo.openShortcutsBtn}</span>
               </button>
             )}
             <button
               type="button"
               onClick={onClose}
-              className="px-3.5 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-[#090C10] transition-colors"
+              className="px-3.5 py-1.5 rounded-[2px] text-xs font-bold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg transition-colors"
             >
               {dict.common.actions.close}
             </button>

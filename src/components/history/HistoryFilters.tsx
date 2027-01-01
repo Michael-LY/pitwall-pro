@@ -86,14 +86,14 @@ export const HistoryFilters = memo(function HistoryFilters({
         : dict.history.sortAsc;
 
   return (
-    <section className="bg-[#121721] border border-[#1F2937] rounded-lg p-3.5">
-      <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+    <section className="telemetry-card rounded-none p-3.5">
+      <div className="flex flex-wrap items-center justify-between gap-2 mb-3 pb-2 border-b border-qlf-border">
         <div className="flex flex-wrap items-center gap-2">
-          <Filter className="w-4 h-4 text-cyan-400" />
-          <span className="text-xs font-semibold uppercase tracking-wider text-slate-200">
+          <Filter className="w-4 h-4 text-qlf-accent-text" />
+          <span className="font-mono text-xs font-bold uppercase tracking-wider text-qlf-ink">
             {dict.history.filterTitle}
           </span>
-          <span className="text-[0.8125rem] font-mono tabular-nums text-slate-400">
+          <span className="text-[0.8125rem] font-mono tabular-nums text-qlf-muted">
             {fmt(dict.history.matchedCount, { count: totalDisplay })}
           </span>
         </div>
@@ -101,7 +101,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div className="flex flex-wrap items-center gap-2">
           <label
             htmlFor={`${baseId}-sortBy`}
-            className="text-[0.8125rem] text-slate-400"
+            className="text-[0.8125rem] text-qlf-muted"
           >
             {dict.history.sortByLabel}
           </label>
@@ -109,7 +109,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             id={`${baseId}-sortBy`}
             value={sortBy}
             onChange={(e) => onSortByChange(e.target.value as SortColumn)}
-            className="text-xs px-2 py-1.5 rounded bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 text-slate-200 outline-none"
+            className="text-xs px-2 py-1.5 rounded-[2px] bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent text-qlf-ink outline-none"
           >
             {SORT_COLUMNS.map((col) => (
               <option key={col} value={col}>
@@ -122,7 +122,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             onClick={onToggleSortDir}
             aria-label={dict.history.sortDirectionLabel}
             title={dict.history.sortDirectionLabel}
-            className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded bg-carbon-900 border border-[#1F2937] text-slate-200 hover:border-cyan-500/40 transition-colors"
+            className="inline-flex items-center gap-1 text-xs px-2 py-1.5 rounded-[2px] bg-qlf-surface-alt border border-qlf-border text-qlf-ink hover:border-qlf-accent transition-colors"
           >
             {sortDir === "desc" ? (
               <ArrowDown className="w-3.5 h-3.5" />
@@ -135,7 +135,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             <button
               type="button"
               onClick={() => onFilterChange({ trackName: activeTrackName })}
-              className="text-xs px-2.5 py-1.5 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:border-cyan-500/40 transition-colors"
+              className="text-xs px-2.5 py-1.5 rounded-[2px] bg-qlf-surface border border-qlf-border text-qlf-secondary hover:border-qlf-accent hover:text-qlf-ink transition-colors"
             >
               {fmt(dict.history.currentTrackOnly, { track: activeTrackName })}
             </button>
@@ -144,7 +144,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             <button
               type="button"
               onClick={onResetFilters}
-              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white hover:border-slate-500 transition-colors"
+              className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded-[2px] bg-qlf-surface border border-qlf-border text-qlf-secondary hover:text-qlf-ink hover:border-qlf-border-strong transition-colors"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               {dict.history.resetFilters}
@@ -154,7 +154,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             type="button"
             onClick={onExportCsv}
             disabled={exporting}
-            className="inline-flex items-center gap-1.5 text-xs font-medium px-3 py-1.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/25 disabled:opacity-50 transition-colors"
+            className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-[2px] bg-qlf-ok-bg border border-qlf-ok text-qlf-ok hover:bg-qlf-surface-alt disabled:opacity-50 transition-colors"
           >
             <Download className="w-3.5 h-3.5" />
             {exporting ? dict.history.exportingCsv : dict.history.exportCsv}
@@ -166,7 +166,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-setCode`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterSetCodeLabel}
           </label>
@@ -176,7 +176,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             onChange={(e) =>
               onFilterChange({ selectedSetCode: e.target.value })
             }
-            className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none"
+            className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-qlf-ink outline-none"
           >
             <option value="">{dict.history.filterSetCodeAll}</option>
             {setCodeOptions.map((code) => (
@@ -190,7 +190,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-stage`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterStageLabel}
           </label>
@@ -202,7 +202,7 @@ export const HistoryFilters = memo(function HistoryFilters({
                 stageFilter: e.target.value as MeasurementStage | "",
               })
             }
-            className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none"
+            className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-qlf-ink outline-none"
           >
             <option value="">{dict.history.filterStageAll}</option>
             {STAGE_IDS.map((stageId) => (
@@ -216,7 +216,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-session`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterSessionLabel}
           </label>
@@ -224,7 +224,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             id={`${baseId}-session`}
             value={filter.sessionName}
             onChange={(e) => onFilterChange({ sessionName: e.target.value })}
-            className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+            className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none"
           >
             <option value="">{dict.history.filterSessionAll}</option>
             {sessionOptions.map((session) => (
@@ -238,7 +238,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-track`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterTrackLabel}
           </label>
@@ -246,7 +246,7 @@ export const HistoryFilters = memo(function HistoryFilters({
             id={`${baseId}-track`}
             value={filter.trackName}
             onChange={(e) => onFilterChange({ trackName: e.target.value })}
-            className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+            className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none"
           >
             <option value="">{dict.history.filterTrackAll}</option>
             {trackOptions.map((track) => (
@@ -260,7 +260,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-startDate`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterStartDateLabel}
           </label>
@@ -270,7 +270,7 @@ export const HistoryFilters = memo(function HistoryFilters({
               type="date"
               value={filter.startDate}
               onChange={(e) => onFilterChange({ startDate: e.target.value })}
-              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none [color-scheme:dark]"
+              className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-qlf-ink outline-none"
             />
           </div>
         </div>
@@ -278,7 +278,7 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div>
           <label
             htmlFor={`${baseId}-endDate`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterEndDateLabel}
           </label>
@@ -288,7 +288,7 @@ export const HistoryFilters = memo(function HistoryFilters({
               type="date"
               value={filter.endDate}
               onChange={(e) => onFilterChange({ endDate: e.target.value })}
-              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none [color-scheme:dark]"
+              className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-qlf-ink outline-none"
             />
           </div>
         </div>
@@ -296,19 +296,19 @@ export const HistoryFilters = memo(function HistoryFilters({
         <div className="sm:col-span-2">
           <label
             htmlFor={`${baseId}-keyword`}
-            className="block text-[0.8125rem] text-slate-400 mb-1"
+            className="block text-[0.75rem] font-medium text-qlf-muted mb-1"
           >
             {dict.history.filterKeywordLabel}
           </label>
           <div className="relative">
-            <Search className="w-3.5 h-3.5 text-slate-500 absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-qlf-muted absolute left-2.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               id={`${baseId}-keyword`}
               type="text"
               value={filter.keyword}
               onChange={(e) => onFilterChange({ keyword: e.target.value })}
               placeholder={dict.history.filterKeywordPlaceholder}
-              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded pl-8 pr-2.5 py-1.5 text-xs text-slate-100 outline-none"
+              className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] pl-8 pr-2.5 py-1.5 text-xs text-qlf-ink outline-none"
             />
           </div>
         </div>
@@ -316,7 +316,7 @@ export const HistoryFilters = memo(function HistoryFilters({
       {hasInvalidDateRange && (
         <div
           role="alert"
-          className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/35 rounded px-2.5 py-1"
+          className="mt-2.5 inline-flex items-center gap-1.5 text-xs text-qlf-warn bg-qlf-warn-bg border border-qlf-warn-line rounded-[2px] px-2.5 py-1 font-medium"
         >
           <AlertTriangle className="w-3.5 h-3.5 shrink-0" />
           <span>{dict.history.invalidDateRange}</span>

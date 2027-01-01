@@ -24,11 +24,13 @@ import { APP_VERSION, AppInfoModal } from "./components/AppInfoModal";
 import { IdealGasTab } from "./components/IdealGasTab";
 import { ManualTab } from "./components/ManualTab";
 import { OmiThermalTab } from "./components/OmiThermalTab";
+import { QuantizedLineField } from "./components/QuantizedLineField";
 import { ShortcutsHelpModal } from "./components/ShortcutsHelpModal";
 import { TempCompTab } from "./components/TempCompTab";
 import { TitleBar } from "./components/TitleBar";
 import { TrialCorrectionTab } from "./components/TrialCorrectionTab";
 import { usePitwallShortcuts } from "./hooks/usePitwallShortcuts";
+import { useTheme } from "./hooks/useTheme";
 import {
   detectInitialLocale,
   formatMessage,
@@ -95,9 +97,9 @@ function PanelLoading({ label }: { label: string }) {
   return (
     <div
       role="status"
-      className="h-full min-h-[200px] w-full flex items-center justify-center gap-2 text-xs text-slate-400"
+      className="h-full min-h-[200px] w-full flex items-center justify-center gap-2.5 text-xs font-mono text-qlf-muted"
     >
-      <span className="w-4 h-4 rounded-full border-2 border-amber-500/30 border-t-amber-400 animate-spin shrink-0" />
+      <span className="w-3.5 h-3.5 rounded-[1px] border-2 border-qlf-border-strong border-t-qlf-accent animate-spin shrink-0" />
       <span>{label}</span>
     </div>
   );
@@ -257,21 +259,21 @@ export class ErrorBoundary extends React.Component<
       return (
         <div
           role="alert"
-          className="h-full min-h-[240px] w-full flex items-center justify-center p-6 bg-[#090C10] text-slate-100"
+          className="h-full min-h-[240px] w-full flex items-center justify-center p-6 bg-qlf-paper text-qlf-ink"
         >
-          <div className="max-w-md w-full rounded-lg bg-[#121721] border border-red-500/50 p-5 space-y-3 shadow-2xl">
-            <div className="flex items-center gap-2 text-red-400 font-semibold text-sm">
+          <div className="max-w-md w-full rounded-[2px] bg-qlf-surface border border-qlf-alert border-l-[3px] p-5 space-y-3 shadow-qlf">
+            <div className="flex items-center gap-2 text-qlf-alert-text font-semibold text-sm">
               <AlertTriangle className="w-4 h-4 shrink-0" />
               <span>{this.props.fallbackTitle ?? "PitWall Pro — UI Error"}</span>
             </div>
-            <p className="text-xs font-mono text-slate-300 break-words bg-[#090C10] border border-[#1F2937] rounded p-2.5">
+            <p className="text-xs font-mono text-qlf-secondary break-words bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2.5">
               {this.state.errorMessage || "Unexpected rendering error"}
             </p>
             <div className="flex items-center justify-end gap-2 pt-1">
               <button
                 type="button"
                 onClick={this.handleReset}
-                className="px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors"
+                className="px-3 py-1.5 rounded-[2px] bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg text-xs font-bold transition-colors"
               >
                 Retry
               </button>
@@ -520,6 +522,7 @@ function PitWallShell({
   registerLocaleChangeHandler,
 }: PitWallShellProps) {
   const { locale, dict, locales, fmt, presetName } = useI18n();
+  const { theme, toggleTheme } = useTheme();
   const [presets, setPresets] = useState<TyrePreset[]>(FALLBACK_PRESETS);
   const [workbench, setWorkbenchRaw] = useState<WorkbenchState>(() =>
     createDefaultWorkbench(FALLBACK_PRESETS[0], locale)
@@ -1256,7 +1259,7 @@ function PitWallShell({
   });
 
   return (
-    <div className="h-screen w-screen flex flex-col bg-[#090C10] text-slate-100 overflow-hidden">
+    <div className="h-screen w-screen flex flex-col bg-qlf-paper text-qlf-ink overflow-hidden">
       {/* Top Custom Frameless TitleBar */}
       <TitleBar
         presets={presets}
@@ -1274,12 +1277,14 @@ function PitWallShell({
         onOpenShortcuts={openHelp}
         onOpenSnapshots={handleOpenSnapshotModal}
         onOpenInfo={handleOpenInfoModal}
+        theme={theme}
+        onToggleTheme={toggleTheme}
       />
 
       {/* Main Shell: Compact Left Sidebar + Engineering Canvas */}
       <div className="flex-1 min-h-0 flex overflow-hidden">
         {/* Left Navigation Sidebar */}
-        <aside className="w-[200px] shrink-0 bg-[#0B0F15] border-r border-[#1F2937] flex flex-col justify-between gap-3 p-2 select-none overflow-y-auto">
+        <aside className="w-[208px] shrink-0 bg-qlf-surface-alt border-r border-qlf-border-strong flex flex-col justify-between gap-3 p-2 select-none overflow-y-auto">
           <nav aria-label={dict.titleBar.brand} className="space-y-1">
             {NAV_ITEMS.map((item) => {
               const Icon = item.icon;
@@ -1291,22 +1296,37 @@ function PitWallShell({
                   type="button"
                   aria-current={isActive ? "page" : undefined}
                   onClick={() => setActiveTab(item.id)}
-                  className={`w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-left transition-all border ${
+                  className={`relative overflow-hidden w-full flex items-center gap-2 px-2.5 py-2 rounded-[2px] text-left transition-colors border ${
                     isActive
-                      ? "bg-amber-500/15 border-amber-500/50 text-amber-400 shadow-[inset_3px_0_0_#F59E0B]"
-                      : "bg-transparent border-transparent hover:bg-[#121721] hover:border-[#1F2937] text-slate-400 hover:text-slate-100"
+                      ? "bg-qlf-tint-soft border-qlf-accent border-l-[3px] text-qlf-ink"
+                      : "bg-transparent border-transparent border-l-[3px] border-l-transparent hover:bg-qlf-surface hover:border-qlf-border text-qlf-secondary hover:text-qlf-ink"
                   }`}
                 >
+                  {isActive && (
+                    <QuantizedLineField
+                      variant="nav"
+                      scanOverlay={false}
+                      className="absolute inset-0"
+                    />
+                  )}
                   <Icon
-                    className={`w-4 h-4 shrink-0 ${
-                      isActive ? "text-amber-400" : "text-slate-500"
+                    className={`relative z-10 w-4 h-4 shrink-0 ${
+                      isActive ? "text-qlf-accent-text" : "text-qlf-muted"
                     }`}
                   />
-                  <div className="min-w-0 flex-1">
-                    <div className="text-xs font-semibold leading-snug break-words">
+                  <div className="relative z-10 min-w-0 flex-1">
+                    <div
+                      className={`text-xs leading-snug break-words ${
+                        isActive ? "font-bold text-qlf-ink" : "font-medium"
+                      }`}
+                    >
                       {tabCopy.label}
                     </div>
-                    <div className="font-mono text-xs text-slate-500 leading-tight break-words">
+                    <div
+                      className={`font-mono text-[0.75rem] leading-tight break-words ${
+                        isActive ? "text-qlf-accent-text" : "text-qlf-muted"
+                      }`}
+                    >
                       {tabCopy.shortDesc}
                     </div>
                   </div>
@@ -1315,49 +1335,50 @@ function PitWallShell({
             })}
           </nav>
 
-          {/* Compact Live Telemetry Status Card */}
-          <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-2 space-y-2 shrink-0">
-            <div className="flex items-center justify-between text-xs font-mono text-slate-400 uppercase">
-              <span className="flex items-center gap-1 whitespace-nowrap">
-                <Database className="w-3 h-3 text-cyan-400 shrink-0" />
+          {/* Compact Inverted Metal Plaque: Live Session Status */}
+          <div className="telemetry-plaque rounded-[2px] p-2.5 space-y-2 shrink-0 border-t-2 border-t-qlf-accent">
+            <div className="flex items-center justify-between text-xs font-mono text-qlf-inv-muted uppercase pb-1.5 border-b border-white/15">
+              <span className="flex items-center gap-1.5 whitespace-nowrap">
+                <Database className="w-3 h-3 text-qlf-tint shrink-0" />
                 {dict.nav.sessionCard.sessionLabel}
               </span>
-              <span className="text-emerald-400 whitespace-nowrap">
+              <span className="inline-flex items-center gap-1 text-qlf-tint font-semibold whitespace-nowrap">
+                <span className="w-1.5 h-1.5 bg-qlf-accent-bright inline-block shrink-0" />
                 {dict.nav.sessionCard.liveBadge}
               </span>
             </div>
 
             <div className="space-y-1.5 text-[0.8125rem]">
               <div className="flex items-start justify-between gap-1">
-                <span className="text-slate-500 shrink-0 whitespace-nowrap">
+                <span className="text-qlf-inv-muted shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.tyreSet}
                 </span>
-                <span className="font-mono font-semibold text-amber-400 text-right break-all min-w-0">
+                <span className="font-mono font-bold text-qlf-tint text-right break-all min-w-0">
                   {workbench.tyreSetCode || "-"}
                 </span>
               </div>
               <div className="flex items-start justify-between gap-1">
-                <span className="text-slate-500 shrink-0 whitespace-nowrap">
+                <span className="text-qlf-inv-muted shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.track}
                 </span>
-                <span className="text-slate-200 text-right break-words min-w-0 leading-snug">
+                <span className="text-qlf-inv-fg text-right break-words min-w-0 leading-snug">
                   {workbench.trackName || "-"}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500 shrink-0 whitespace-nowrap">
+                <span className="text-qlf-inv-muted shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.ambTrackTemp}
                 </span>
-                <span className="font-mono tabular-nums text-cyan-300 whitespace-nowrap">
+                <span className="font-mono tabular-nums text-qlf-tint whitespace-nowrap">
                   {formatTempInt(workbench.ambientTempC)}° /{" "}
                   {formatTempInt(workbench.trackTempC)}°C
                 </span>
               </div>
               <div className="flex items-center justify-between gap-1">
-                <span className="text-slate-500 shrink-0 whitespace-nowrap">
+                <span className="text-qlf-inv-muted shrink-0 whitespace-nowrap">
                   {dict.nav.sessionCard.targetWindow}
                 </span>
-                <span className="font-mono tabular-nums text-emerald-400 whitespace-nowrap">
+                <span className="font-mono tabular-nums text-qlf-inv-fg font-semibold whitespace-nowrap">
                   {activePreset.hotMinBar.toFixed(2)}–
                   {activePreset.hotMaxBar.toFixed(2)}
                 </span>
@@ -1368,13 +1389,13 @@ function PitWallShell({
               type="button"
               onClick={handleOpenInfoModal}
               title={dict.appInfo.buttonTitle}
-              className="w-full mt-1 pt-2 border-t border-[#1F2937] flex items-center justify-between gap-2 text-[0.8125rem] text-slate-400 hover:text-amber-300 transition-colors"
+              className="w-full mt-1 pt-2 border-t border-white/15 flex items-center justify-between gap-2 text-[0.8125rem] text-qlf-inv-muted hover:text-qlf-tint transition-colors"
             >
               <span className="inline-flex items-center gap-1.5 min-w-0">
-                <Info className="w-3.5 h-3.5 text-cyan-400 shrink-0" />
+                <Info className="w-3.5 h-3.5 text-qlf-tint shrink-0" />
                 <span className="truncate">{dict.appInfo.buttonLabel}</span>
               </span>
-              <span className="font-mono text-xs text-slate-500 shrink-0 tabular-nums">
+              <span className="font-mono text-xs text-qlf-inv-muted shrink-0 tabular-nums">
                 v{APP_VERSION}
               </span>
             </button>
@@ -1382,75 +1403,82 @@ function PitWallShell({
         </aside>
 
         {/* Active Tab Viewport */}
-        <main className="flex-1 min-w-0 overflow-y-auto telemetry-grid-bg p-3">
-          <ErrorBoundary key={activeTab} fallbackTitle={dict.nav.tabs[activeTab].label}>
-            <React.Suspense fallback={<PanelLoading label={dict.titleBar.loadingPanel} />}>
-              {activeTab === "ideal" && (
-                <IdealGasTab
-                  workbench={workbench}
-                  activePreset={activePreset}
-                  onUpdateWorkbench={setWorkbench}
-                  onImportToTrial={handleImportToTrial}
-                  onNotify={notify}
-                />
-              )}
+        <main className="relative flex-1 min-w-0 overflow-y-auto telemetry-grid-bg p-3">
+          <QuantizedLineField
+            variant="canvas"
+            scanOverlay={true}
+            className="absolute inset-0 z-0"
+          />
+          <div className="relative z-10 min-h-full">
+            <ErrorBoundary key={activeTab} fallbackTitle={dict.nav.tabs[activeTab].label}>
+              <React.Suspense fallback={<PanelLoading label={dict.titleBar.loadingPanel} />}>
+                {activeTab === "ideal" && (
+                  <IdealGasTab
+                    workbench={workbench}
+                    activePreset={activePreset}
+                    onUpdateWorkbench={setWorkbench}
+                    onImportToTrial={handleImportToTrial}
+                    onNotify={notify}
+                  />
+                )}
 
-              {activeTab === "trial" && (
-                <TrialCorrectionTab
-                  workbench={workbench}
-                  onUpdateWorkbench={setWorkbench}
-                  onApplyProportionalCold={handleApplyProportionalCold}
-                  onStartNextSession={handleStartNextSession}
-                  onOpenRecordHotModal={handleOpenHotRecordModal}
-                  onNotify={notify}
-                />
-              )}
+                {activeTab === "trial" && (
+                  <TrialCorrectionTab
+                    workbench={workbench}
+                    onUpdateWorkbench={setWorkbench}
+                    onApplyProportionalCold={handleApplyProportionalCold}
+                    onStartNextSession={handleStartNextSession}
+                    onOpenRecordHotModal={handleOpenHotRecordModal}
+                    onNotify={notify}
+                  />
+                )}
 
-              {activeTab === "temp" && (
-                <TempCompTab
-                  workbench={workbench}
-                  activePreset={activePreset}
-                  onUpdateWorkbench={setWorkbench}
-                  onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
-                  onNotify={notify}
-                />
-              )}
+                {activeTab === "temp" && (
+                  <TempCompTab
+                    workbench={workbench}
+                    activePreset={activePreset}
+                    onUpdateWorkbench={setWorkbench}
+                    onApplyTempCompToWorkbench={handleApplyTempCompToWorkbench}
+                    onNotify={notify}
+                  />
+                )}
 
-              {activeTab === "omi" && (
-                <OmiThermalTab
-                  workbench={workbench}
-                  activePreset={activePreset}
-                  onUpdateWorkbench={setWorkbench}
-                  onNotify={notify}
-                />
-              )}
+                {activeTab === "omi" && (
+                  <OmiThermalTab
+                    workbench={workbench}
+                    activePreset={activePreset}
+                    onUpdateWorkbench={setWorkbench}
+                    onNotify={notify}
+                  />
+                )}
 
-              {activeTab === "history" && (
-                <HistoryLogTab
-                  activeSetCode={workbench.tyreSetCode}
-                  activeTrackName={workbench.trackName}
-                  refreshTick={refreshTick}
-                  onBackfillLog={handleBackfillLog}
-                  onDataChanged={handleDataChanged}
-                  onNotify={notify}
-                />
-              )}
+                {activeTab === "history" && (
+                  <HistoryLogTab
+                    activeSetCode={workbench.tyreSetCode}
+                    activeTrackName={workbench.trackName}
+                    refreshTick={refreshTick}
+                    onBackfillLog={handleBackfillLog}
+                    onDataChanged={handleDataChanged}
+                    onNotify={notify}
+                  />
+                )}
 
-              {activeTab === "trend" && (
-                <TrendAnalyticsTab
-                  activePreset={activePreset}
-                  activeSetCode={workbench.tyreSetCode}
-                  activeTrackName={workbench.trackName}
-                  refreshTick={refreshTick}
-                  onSelectSetCode={handleSelectSetCode}
-                  onDataChanged={handleDataChanged}
-                  onNotify={notify}
-                />
-              )}
+                {activeTab === "trend" && (
+                  <TrendAnalyticsTab
+                    activePreset={activePreset}
+                    activeSetCode={workbench.tyreSetCode}
+                    activeTrackName={workbench.trackName}
+                    refreshTick={refreshTick}
+                    onSelectSetCode={handleSelectSetCode}
+                    onDataChanged={handleDataChanged}
+                    onNotify={notify}
+                  />
+                )}
 
-              {activeTab === "manual" && <ManualTab />}
-            </React.Suspense>
-          </ErrorBoundary>
+                {activeTab === "manual" && <ManualTab />}
+              </React.Suspense>
+            </ErrorBoundary>
+          </div>
         </main>
       </div>
 
@@ -1527,27 +1555,27 @@ function PitWallShell({
             <div
               key={toast.id}
               role={toast.type === "error" ? "alert" : "status"}
-              className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-full border shadow-lg text-xs backdrop-blur-sm ${
+              className={`pointer-events-auto flex items-center gap-2 px-3 py-1.5 rounded-[2px] border border-l-[3px] shadow-qlf text-xs bg-qlf-surface text-qlf-ink ${
                 toast.type === "success"
-                  ? "bg-[#0E1915]/95 border-emerald-500/50 text-emerald-200"
+                  ? "border-qlf-border-strong border-l-qlf-ok"
                   : toast.type === "error"
-                    ? "bg-[#1C1012]/95 border-red-500/50 text-red-200"
-                    : "bg-[#121721]/95 border-cyan-500/50 text-cyan-100"
+                    ? "border-qlf-alert border-l-qlf-alert"
+                    : "border-qlf-border-strong border-l-qlf-accent"
               }`}
             >
               {toast.type === "success" ? (
-                <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+                <CheckCircle2 className="w-4 h-4 text-qlf-ok shrink-0" />
               ) : toast.type === "error" ? (
-                <AlertTriangle className="w-4 h-4 text-red-400 shrink-0" />
+                <AlertTriangle className="w-4 h-4 text-qlf-alert shrink-0" />
               ) : (
-                <Info className="w-4 h-4 text-cyan-400 shrink-0" />
+                <Info className="w-4 h-4 text-qlf-accent-text shrink-0" />
               )}
               <span className="flex-1 leading-snug">{toast.message}</span>
               <button
                 type="button"
                 aria-label={dict.common.actions.close}
                 onClick={() => dismissToast(toast.id)}
-                className="text-slate-400 hover:text-slate-100 shrink-0"
+                className="text-qlf-muted hover:text-qlf-ink shrink-0"
               >
                 <X className="w-3.5 h-3.5" />
               </button>

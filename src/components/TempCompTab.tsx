@@ -331,18 +331,18 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header */}
-      <div className="telemetry-card rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="telemetry-card rounded-none border-t-2 border-t-qlf-ink p-4 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="text-base font-bold text-slate-100">
+          <h2 className="font-display text-lg font-bold text-qlf-ink">
             {dict.tempComp.title}
           </h2>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-qlf-muted mt-1">
             {dict.tempComp.subtitlePrefix}{" "}
-            <span className="font-mono text-amber-400">
+            <span className="font-mono font-semibold text-qlf-accent-text">
               k ({dict.common.units.barPerC})
             </span>{" "}
             {dict.tempComp.subtitleMid}{" "}
-            <span className="font-mono text-slate-300">
+            <span className="font-mono text-qlf-ink bg-qlf-surface-alt px-1.5 py-0.5 border border-qlf-border rounded-[2px]">
               ΔP_cold = -k × (T_target - T_base)
             </span>
           </p>
@@ -351,7 +351,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {typeof workbench.plannedAmbientTempC === "number" &&
             Number.isFinite(workbench.plannedAmbientTempC) && (
-              <span className="font-mono tabular-nums text-xs px-2.5 py-1.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300">
+              <span className="font-mono tabular-nums text-xs px-2.5 py-1.5 rounded-[2px] bg-qlf-ok-bg border border-qlf-ok text-qlf-ok font-semibold">
                 {dict.tempComp.plannedAmbientLabel}:{" "}
                 {workbench.plannedAmbientTempC.toFixed(1)}{" "}
                 {dict.common.units.celsius}
@@ -360,7 +360,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           <button
             type="button"
             onClick={handleApplyToWorkbench}
-            className="flex items-center gap-1.5 px-4 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm"
+            className="flex items-center gap-1.5 px-4 py-2 rounded-[2px] bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg text-xs font-bold transition-colors"
           >
             <Check className="w-4 h-4 stroke-[2.5]" />
             <span>{dict.tempComp.applyToWorkbench}</span>
@@ -370,19 +370,19 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
       {/* Controls Grid: Ambient Shift + k Coefficient */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        {/* Base -> Target Ambient Temp + Visual Thermal Shift Bar */}
-        <div className="telemetry-card rounded-lg p-4 space-y-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+        {/* Base -> Target Ambient Temp + Quantized Vertical Tick Ruler */}
+        <div className="telemetry-card rounded-none p-4 space-y-4">
+          <div className="flex items-center justify-between border-b border-qlf-border pb-2">
+            <span className="text-xs font-mono font-bold text-qlf-ink uppercase tracking-wider">
               {dict.tempComp.ambientShiftTitle}
             </span>
             <span
-              className={`font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded flex items-center gap-1 ${
+              className={`font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded-[2px] flex items-center gap-1 border ${
                 deltaAmbientC > 0
-                  ? "bg-amber-500/15 text-amber-400 border border-amber-500/30"
+                  ? "bg-qlf-alert-bg text-qlf-alert-text border-qlf-alert"
                   : deltaAmbientC < 0
-                    ? "bg-cyan-500/15 text-cyan-300 border border-cyan-500/30"
-                    : "bg-emerald-500/15 text-emerald-400 border border-emerald-500/30"
+                    ? "bg-qlf-tint text-[#202220] border-qlf-accent"
+                    : "bg-qlf-ok-bg text-qlf-ok border-qlf-ok"
               }`}
             >
               {deltaAmbientC > 0 ? (
@@ -399,8 +399,8 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
 
           <div className="grid grid-cols-[1fr_auto_1fr] items-center gap-3">
             {/* Base Ambient Temp */}
-            <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
-              <div className="flex items-center gap-1.5 text-[0.8125rem] text-cyan-400 mb-2">
+            <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3">
+              <div className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-qlf-accent-text mb-2">
                 <ThermometerSnowflake className="w-3.5 h-3.5" />
                 <span>{dict.tempComp.baseTempLabel}</span>
               </div>
@@ -416,7 +416,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                       ),
                     }))
                   }
-                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                  className="w-8 h-8 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -432,7 +432,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                       baseAmbientTempC: round1(Math.min(60, Math.max(-10, v))),
                     }))
                   }
-                  className="w-full min-w-0 h-8 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-sm font-bold text-slate-100 outline-none"
+                  className="w-full min-w-0 h-8 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-sm font-bold text-qlf-ink outline-none"
                 />
                 <button
                   type="button"
@@ -445,18 +445,18 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                       ),
                     }))
                   }
-                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                  className="w-8 h-8 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
               </div>
             </div>
 
-            <ArrowRight className="w-5 h-5 text-slate-500" />
+            <ArrowRight className="w-5 h-5 text-qlf-muted" />
 
             {/* Target Ambient Temp */}
-            <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
-              <div className="flex items-center gap-1.5 text-[0.8125rem] text-amber-400 mb-2">
+            <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3">
+              <div className="flex items-center gap-1.5 text-[0.75rem] font-semibold text-qlf-warn mb-2">
                 <Sun className="w-3.5 h-3.5" />
                 <span>{dict.tempComp.targetTempLabel}</span>
               </div>
@@ -472,7 +472,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                       ),
                     }))
                   }
-                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                  className="w-8 h-8 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink"
                 >
                   <Minus className="w-3.5 h-3.5" />
                 </button>
@@ -488,7 +488,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                       targetAmbientTempC: round1(Math.min(60, Math.max(-10, v))),
                     }))
                   }
-                  className="w-full min-w-0 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
+                  className="w-full min-w-0 h-8 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-sm font-bold text-qlf-accent-text outline-none"
                 />
                 <button
                   type="button"
@@ -501,7 +501,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                       ),
                     }))
                   }
-                  className="w-8 h-8 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
+                  className="w-8 h-8 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink"
                 >
                   <Plus className="w-3.5 h-3.5" />
                 </button>
@@ -509,41 +509,76 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
             </div>
           </div>
 
-          {/* Visual Thermal Shift Bar */}
-          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3">
-            <div className="flex items-center justify-between text-[0.8125rem] text-slate-400 mb-2">
-              <span>{dict.tempComp.visualScaleLabel}</span>
-              <span className="font-mono tabular-nums text-slate-300">
+          {/* Quantized Vertical Tick Ruler (-5°C ~ 55°C) */}
+          <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3">
+            <div className="flex items-center justify-between text-[0.8125rem] text-qlf-muted mb-2">
+              <span className="font-medium text-qlf-secondary">
+                {dict.tempComp.visualScaleLabel}
+              </span>
+              <span className="font-mono tabular-nums font-semibold text-qlf-ink">
                 {workbench.baseAmbientTempC.toFixed(1)}°C →{" "}
                 {workbench.targetAmbientTempC.toFixed(1)}°C
               </span>
             </div>
-            <div className="relative h-3 rounded-full bg-gradient-to-r from-cyan-900/50 via-emerald-900/40 to-amber-900/60 border border-[#1F2937]">
-              {/* Shift highlight range */}
+            <div className="relative h-10 bg-qlf-surface border border-qlf-border px-0.5 flex items-end justify-between overflow-hidden">
+              {/* Shifted delta band */}
               <div
-                className={`absolute top-0 bottom-0 rounded-full transition-all duration-200 ${
-                  deltaAmbientC >= 0 ? "bg-amber-500/55" : "bg-cyan-400/55"
+                className={`absolute top-0 bottom-0 transition-all duration-200 ${
+                  deltaAmbientC >= 0 ? "bg-qlf-alert-bg" : "bg-qlf-tint-soft"
                 }`}
                 style={{ left: `${shiftLeft}%`, width: `${shiftWidth}%` }}
               />
-              {/* Base marker */}
+              {/* 61 Quantized vertical ruler ticks */}
+              {Array.from({ length: maxScale - minScale + 1 }, (_, i) => {
+                const temp = minScale + i;
+                const isMajor = (temp - minScale) % 10 === 0;
+                const isMid = !isMajor && (temp - minScale) % 5 === 0;
+                const low = Math.min(workbench.baseAmbientTempC, workbench.targetAmbientTempC);
+                const high = Math.max(workbench.baseAmbientTempC, workbench.targetAmbientTempC);
+                const inSpan = temp >= low - 0.01 && temp <= high + 0.01;
+                return (
+                  <span
+                    key={temp}
+                    className={`relative z-10 shrink-0 ${
+                      isMajor
+                        ? "h-6 w-[2px]"
+                        : isMid
+                          ? "h-4 w-[1.5px]"
+                          : "h-2.5 w-[1px]"
+                    } ${
+                      inSpan
+                        ? deltaAmbientC >= 0
+                          ? "bg-qlf-alert"
+                          : "bg-qlf-accent"
+                        : isMajor
+                          ? "bg-qlf-ink"
+                          : "bg-qlf-border-strong"
+                    }`}
+                  />
+                );
+              })}
+              {/* Base marker needle */}
               <div
-                className="absolute -top-1 w-2.5 h-5 rounded-sm bg-cyan-400 border border-[#090C10] -translate-x-1/2"
+                className="absolute top-0 bottom-0 w-[2px] bg-qlf-ink z-20 -translate-x-1/2"
                 style={{ left: `${basePct}%` }}
                 title={fmt(dict.tempComp.baseMarkerTitle, {
                   temp: workbench.baseAmbientTempC,
                 })}
-              />
-              {/* Target marker */}
+              >
+                <span className="absolute -top-0.5 left-1/2 -translate-x-1/2 w-2.5 h-2 bg-qlf-ink" />
+              </div>
+              {/* Target marker needle */}
               <div
-                className="absolute -top-1 w-2.5 h-5 rounded-sm bg-amber-400 border border-[#090C10] -translate-x-1/2 shadow-[0_0_8px_rgba(245,158,11,0.8)]"
+                className="absolute top-0 bottom-0 w-[2.5px] bg-qlf-accent z-20 -translate-x-1/2"
                 style={{ left: `${targetPct}%` }}
                 title={fmt(dict.tempComp.targetMarkerTitle, {
                   temp: workbench.targetAmbientTempC,
                 })}
-              />
+              >
+                <span className="absolute -top-0.5 left-1/2 -translate-x-1/2 w-3 h-2.5 bg-qlf-accent" />
+              </div>
             </div>
-            <div className="flex justify-between font-mono text-xs text-slate-500 mt-1.5">
+            <div className="flex justify-between font-mono text-[0.75rem] text-qlf-muted mt-1.5 tabular-nums">
               <span>-5°C</span>
               <span>15°C</span>
               <span>35°C</span>
@@ -553,17 +588,17 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
         </div>
 
         {/* k Factor Slider & Stepper */}
-        <div className="telemetry-card rounded-lg p-4 flex flex-col justify-between gap-4">
-          <div className="flex items-center justify-between gap-2 flex-wrap">
+        <div className="telemetry-card rounded-none p-4 flex flex-col justify-between gap-4">
+          <div className="flex items-center justify-between gap-2 flex-wrap border-b border-qlf-border pb-2">
             <div>
-              <h3 className="text-xs font-semibold text-slate-200 uppercase tracking-wider">
+              <h3 className="text-xs font-mono font-bold text-qlf-ink uppercase tracking-wider">
                 {dict.tempComp.batchKFactorTitle}
               </h3>
-              <p className="text-[0.8125rem] text-slate-400 mt-0.5">
+              <p className="text-[0.8125rem] text-qlf-muted mt-0.5">
                 {fmt(dict.tempComp.presetDefaultK, {
                   name: presetName(activePreset),
                 })}{" "}
-                <span className="font-mono tabular-nums text-cyan-400">
+                <span className="font-mono tabular-nums font-bold text-qlf-accent-text">
                   {activePreset.kFactor.toFixed(4)} {dict.common.units.barPerC}
                 </span>
               </p>
@@ -572,30 +607,30 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
               <button
                 type="button"
                 onClick={handleApplyKToAll}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-xs text-amber-300 font-medium transition-colors"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-qlf-tint-soft hover:bg-qlf-tint border border-qlf-accent text-xs text-qlf-ink font-semibold transition-colors"
               >
-                <Check className="w-3.5 h-3.5" />
+                <Check className="w-3.5 h-3.5 text-qlf-accent-text" />
                 <span>{dict.tempComp.applyKAll}</span>
               </button>
               <button
                 type="button"
                 onClick={handleResetDefaultK}
-                className="flex items-center gap-1 px-2.5 py-1.5 rounded bg-[#090C10] hover:bg-[#192230] border border-[#1F2937] text-xs text-slate-200 transition-colors"
+                className="flex items-center gap-1 px-2.5 py-1.5 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-alt border border-qlf-border text-xs text-qlf-ink transition-colors"
               >
-                <RotateCcw className="w-3.5 h-3.5 text-cyan-400" />
+                <RotateCcw className="w-3.5 h-3.5 text-qlf-accent-text" />
                 <span>{dict.tempComp.resetAllDefaultK}</span>
               </button>
             </div>
           </div>
 
-          <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-3.5 space-y-3">
+          <div className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3.5 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div className="flex items-center gap-1.5">
                 <button
                   type="button"
                   aria-label={`${dict.tempComp.batchKFactorTitle} -0.0005`}
                   onClick={() => setBatchKFactor(workbench.tempCompKFactor - 0.0005)}
-                  className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
+                  className="px-2.5 py-1.5 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border font-mono text-xs text-qlf-ink"
                 >
                   -0.0005
                 </button>
@@ -607,21 +642,21 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                   max={0.012}
                   ariaLabel={dict.tempComp.batchKFactorTitle}
                   onCommit={setBatchKFactor}
-                  className="w-24 h-8 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-amber-400 outline-none"
+                  className="w-24 h-8 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-sm font-bold text-qlf-accent-text outline-none"
                 />
                 <button
                   type="button"
                   aria-label={`${dict.tempComp.batchKFactorTitle} +0.0005`}
                   onClick={() => setBatchKFactor(workbench.tempCompKFactor + 0.0005)}
-                  className="px-2.5 py-1.5 rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] font-mono text-xs text-slate-300"
+                  className="px-2.5 py-1.5 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border font-mono text-xs text-qlf-ink"
                 >
                   +0.0005
                 </button>
               </div>
 
-              <span className="font-mono tabular-nums text-xs text-slate-400">
+              <span className="font-mono tabular-nums text-xs text-qlf-muted">
                 {dict.tempComp.per10CLabel}{" "}
-                <strong className="text-slate-200">
+                <strong className="text-qlf-ink">
                   {normalizeDisplayZero(-workbench.tempCompKFactor * 10).toFixed(2)}{" "}
                   {dict.common.units.bar}
                 </strong>
@@ -639,7 +674,21 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 onChange={(e) => setBatchKFactor(parseFloat(e.target.value))}
                 className="w-full telemetry-slider"
               />
-              <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 font-mono text-xs text-slate-500 mt-1.5">
+              {/* Aligned reference preset ticks across 0.0030..0.0120 */}
+              <div className="relative h-2 mt-1">
+                {[0.003, 0.0065, 0.008, 0.012].map((val) => {
+                  const pct = ((val - 0.003) / (0.012 - 0.003)) * 100;
+                  return (
+                    <span
+                      key={val}
+                      aria-hidden="true"
+                      className="absolute top-0 w-[1px] h-2 bg-qlf-border-strong -translate-x-1/2"
+                      style={{ left: `${pct}%` }}
+                    />
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap justify-between gap-x-2 gap-y-1 font-mono text-[0.75rem] text-qlf-muted mt-0.5 tabular-nums">
                 <span>{dict.tempComp.scaleKart}</span>
                 <span>{dict.tempComp.scaleGt3}</span>
                 <span>{dict.tempComp.scaleStreet}</span>
@@ -648,9 +697,9 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
             </div>
           </div>
 
-          <div className="text-[0.8125rem] text-slate-400 bg-[#090C10]/70 border border-[#1F2937] rounded px-3 py-2 leading-relaxed">
+          <div className="text-[0.8125rem] text-qlf-secondary bg-qlf-tint-faint border border-qlf-border border-l-[3px] border-l-qlf-accent rounded-none px-3 py-2 leading-relaxed">
             {dict.tempComp.tipPrefix}{" "}
-            <span className="text-amber-400 font-semibold">
+            <span className="text-qlf-ink font-bold">
               {dict.tempComp.tipHighlight}
             </span>{" "}
             {dict.tempComp.tipSuffix}
@@ -658,7 +707,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
         </div>
       </div>
 
-      {/* 4-Wheel Adjusted Cold Pressure Cards */}
+      {/* 4-Wheel Adjusted Cold Pressure Cards — 3-Stage Structural Layout */}
       <div className="grid grid-cols-1 sm:grid-cols-2 min-[1180px]:grid-cols-4 gap-3">
         {WHEEL_IDS.map((w) => {
           const wheelMeta = dict.common.wheels[w];
@@ -671,73 +720,78 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
           return (
             <div
               key={w}
-              className="telemetry-card rounded-lg p-3.5 flex flex-col gap-3"
+              className={`telemetry-card rounded-none flex flex-col divide-y divide-qlf-border ${
+                isLowRisk ? "border-t-2 border-t-qlf-alert" : "border-t-2 border-t-qlf-ink"
+              }`}
             >
-              <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <div className="flex items-center gap-2 whitespace-nowrap">
-                  <span className="px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] font-mono text-xs font-bold text-slate-200">
-                    {wheelMeta.code}
-                  </span>
-                  <span className="text-xs font-medium text-slate-300 whitespace-nowrap">
-                    {wheelMeta.short}
-                  </span>
-                </div>
-                <span
-                  className={`font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded whitespace-nowrap ml-auto ${
-                    Math.abs(delta) < 0.004
-                      ? "bg-emerald-500/15 text-emerald-400"
-                      : delta < 0
-                        ? "bg-amber-500/15 text-amber-400"
-                        : "bg-cyan-500/15 text-cyan-300"
-                  }`}
-                >
-                  {delta >= 0 ? "+" : ""}
-                  {delta.toFixed(2)} {dict.common.units.bar}
-                </span>
-              </div>
-
-              <div className="grid grid-cols-1 gap-1.5">
-                <div className="bg-[#090C10] border border-[#1F2937] rounded p-2">
-                  <div className="text-xs text-slate-400 mb-0.5">
-                    {dict.tempComp.baseColdCardLabel}
-                  </div>
-                  <div className="font-mono tabular-nums text-sm font-semibold text-slate-300">
-                    {baseCold.toFixed(2)} {dict.common.units.bar}
-                  </div>
-                </div>
-                <div
-                  className={`bg-[#090C10] border rounded p-2 ${
-                    isLowRisk ? "border-red-500/60" : "border-amber-500/30"
-                  }`}
-                >
-                  <div
-                    className={`text-xs mb-0.5 ${
-                      isLowRisk ? "text-red-400" : "text-amber-400"
-                    }`}
-                  >
-                    {dict.tempComp.adjustedColdCardLabel}
-                  </div>
-                  <div
-                    className={`font-mono tabular-nums text-lg font-bold leading-tight ${
-                      isLowRisk ? "text-red-400" : "text-amber-400"
-                    }`}
-                  >
-                    {adjusted.toFixed(2)}
-                    <span className="text-xs font-normal text-slate-400 ml-1">
-                      {dict.common.units.bar}
+              {/* Stage 1: Corner Header & Base Cold */}
+              <div className="p-3 space-y-2">
+                <div className="flex flex-wrap items-center justify-between gap-1.5">
+                  <div className="flex items-center gap-2 whitespace-nowrap">
+                    <span className="px-2 py-0.5 rounded-[2px] bg-qlf-inv text-qlf-inv-fg font-mono text-xs font-bold">
+                      {wheelMeta.code}
+                    </span>
+                    <span className="text-xs font-semibold text-qlf-ink whitespace-nowrap">
+                      {wheelMeta.short}
                     </span>
                   </div>
+                  <span
+                    className={`font-mono tabular-nums text-[0.75rem] font-bold px-1.5 py-0.5 rounded-[2px] border whitespace-nowrap ml-auto ${
+                      Math.abs(delta) < 0.004
+                        ? "bg-qlf-ok-bg border-qlf-ok text-qlf-ok"
+                        : delta < 0
+                          ? "bg-qlf-alert-bg border-qlf-alert text-qlf-alert-text"
+                          : "bg-qlf-tint text-[#202220] border-qlf-accent"
+                    }`}
+                  >
+                    {delta >= 0 ? "+" : ""}
+                    {delta.toFixed(2)} {dict.common.units.bar}
+                  </span>
+                </div>
+
+                <div className="flex items-baseline justify-between gap-2">
+                  <span className="text-xs text-qlf-muted">
+                    {dict.tempComp.baseColdCardLabel}
+                  </span>
+                  <span className="font-mono tabular-nums text-sm font-semibold text-qlf-secondary">
+                    {baseCold.toFixed(2)} {dict.common.units.bar}
+                  </span>
+                </div>
+              </div>
+
+              {/* Stage 2: Compensated Cold Pressure */}
+              <div
+                className={`p-3 space-y-1.5 ${
+                  isLowRisk ? "bg-qlf-alert-bg" : "bg-qlf-tint-faint"
+                }`}
+              >
+                <div
+                  className={`text-xs font-medium ${
+                    isLowRisk ? "text-qlf-alert-text" : "text-qlf-accent-text"
+                  }`}
+                >
+                  {dict.tempComp.adjustedColdCardLabel}
+                </div>
+                <div
+                  className={`font-mono tabular-nums text-2xl font-bold leading-tight ${
+                    isLowRisk ? "text-qlf-alert-text" : "text-qlf-ink"
+                  }`}
+                >
+                  {adjusted.toFixed(2)}
+                  <span className="text-xs font-normal text-qlf-muted ml-1">
+                    {dict.common.units.bar}
+                  </span>
                 </div>
                 {typeof workbench.wheels[w].plannedColdBar === "number" &&
                   Number.isFinite(workbench.wheels[w].plannedColdBar) && (
                     <div
                       data-testid={`temp-planned-cold-${w}`}
-                      className="flex items-center justify-between gap-1 bg-emerald-500/10 border border-emerald-500/35 rounded px-2 py-1 text-xs"
+                      className="flex items-center justify-between gap-1 bg-qlf-ok-bg border border-qlf-ok rounded-[2px] px-2 py-1 text-xs"
                     >
-                      <span className="text-emerald-300">
+                      <span className="text-qlf-ok font-medium">
                         {dict.tempComp.plannedColdLabel}
                       </span>
-                      <span className="font-mono tabular-nums font-bold text-emerald-300">
+                      <span className="font-mono tabular-nums font-bold text-qlf-ok">
                         {workbench.wheels[w].plannedColdBar!.toFixed(2)}{" "}
                         {dict.common.units.bar}
                       </span>
@@ -745,13 +799,13 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                   )}
               </div>
 
-              {/* Per-Wheel k-Factor Inline Stepper */}
-              <div className="bg-[#090C10] border border-[#1F2937] rounded p-2.5 space-y-2">
+              {/* Stage 3: Per-Wheel k-Factor Inline Stepper */}
+              <div className="p-3 bg-qlf-surface-alt space-y-2 mt-auto">
                 <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-                  <span className="text-cyan-400 font-medium">
+                  <span className="text-qlf-secondary font-medium">
                     {dict.tempComp.wheelKLabel} ({dict.common.units.barPerC})
                   </span>
-                  <span className="font-mono tabular-nums text-slate-400">
+                  <span className="font-mono tabular-nums text-qlf-muted">
                     {fmt(dict.tempComp.wheelPer10C, {
                       delta: (-workbench.wheels[w].kFactor * 10).toFixed(2),
                     })}
@@ -764,7 +818,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     onClick={() =>
                       setWheelKFactor(w, workbench.wheels[w].kFactor - 0.0005)
                     }
-                    className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                    className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
                   >
                     <Minus className="w-3 h-3" />
                   </button>
@@ -776,7 +830,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     max={0.012}
                     ariaLabel={`${wheelMeta.code} ${dict.tempComp.wheelKLabel}`}
                     onCommit={(v) => setWheelKFactor(w, v)}
-                    className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-cyan-500 rounded text-center font-mono tabular-nums text-xs font-semibold text-cyan-300 outline-none"
+                    className="w-full min-w-0 h-7 bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-xs font-bold text-qlf-accent-text outline-none"
                   />
                   <button
                     type="button"
@@ -784,7 +838,7 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                     onClick={() =>
                       setWheelKFactor(w, workbench.wheels[w].kFactor + 0.0005)
                     }
-                    className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 shrink-0"
+                    className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink shrink-0"
                   >
                     <Plus className="w-3 h-3" />
                   </button>
@@ -792,9 +846,9 @@ export const TempCompTab: React.FC<TempCompTabProps> = ({
                 <button
                   type="button"
                   onClick={() => handleMirrorAxleK(w)}
-                  className="w-full flex items-center justify-center gap-1 py-1 px-2 rounded bg-[#121721] hover:bg-[#192230] border border-[#1F2937] hover:border-cyan-500/40 text-[0.8125rem] text-slate-300 transition-colors"
+                  className="w-full flex items-center justify-center gap-1 py-1 px-2 rounded-[2px] bg-qlf-surface hover:bg-qlf-tint-faint border border-qlf-border hover:border-qlf-accent text-[0.8125rem] text-qlf-ink transition-colors"
                 >
-                  <Copy className="w-3 h-3 text-cyan-400" />
+                  <Copy className="w-3 h-3 text-qlf-accent-text" />
                   <span>{dict.tempComp.mirrorAxleK}</span>
                 </button>
               </div>

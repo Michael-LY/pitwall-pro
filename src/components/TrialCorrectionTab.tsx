@@ -229,14 +229,14 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
     onCommit: (next: number) => void,
     onStep: (delta: number) => void,
     ariaLabel: string,
-    highlight: "cyan" | "amber" | "slate"
+    highlight: "cobalt" | "warn" | "ink"
   ) => {
     const textColor =
-      highlight === "amber"
-        ? "text-amber-400"
-        : highlight === "cyan"
-          ? "text-cyan-400"
-          : "text-slate-100";
+      highlight === "warn"
+        ? "text-qlf-warn"
+        : highlight === "cobalt"
+          ? "text-qlf-accent-text"
+          : "text-qlf-ink";
 
     return (
       <div className="inline-flex items-center gap-1">
@@ -244,7 +244,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           type="button"
           aria-label={`${ariaLabel} -0.01 ${dict.common.units.bar}`}
           onClick={() => onStep(-0.01)}
-          className="w-7 h-7 flex items-center justify-center rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 transition-colors"
+          className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface-alt hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors"
           title={`-0.01 ${dict.common.units.bar}`}
         >
           <Minus className="w-3 h-3" />
@@ -256,13 +256,13 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           step="0.01"
           ariaLabel={ariaLabel}
           onCommit={onCommit}
-          className={`w-16 h-7 bg-[#090C10] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-xs font-semibold outline-none ${textColor}`}
+          className={`w-16 h-7 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-xs font-bold outline-none ${textColor}`}
         />
         <button
           type="button"
           aria-label={`${ariaLabel} +0.01 ${dict.common.units.bar}`}
           onClick={() => onStep(0.01)}
-          className="w-7 h-7 flex items-center justify-center rounded bg-[#090C10] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300 transition-colors"
+          className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface-alt hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink transition-colors"
           title={`+0.01 ${dict.common.units.bar}`}
         >
           <Plus className="w-3 h-3" />
@@ -274,20 +274,20 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header & Action Bar */}
-      <div className="telemetry-card rounded-lg p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div className="telemetry-card rounded-none border-t-2 border-t-qlf-ink p-4 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
         <div className="min-w-0 flex-1">
-          <div className="flex flex-wrap items-center gap-2">
-            <h2 className="text-base font-bold text-slate-100">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h2 className="font-display text-lg font-bold text-qlf-ink">
               {dict.trial.title}
             </h2>
-            <span className="font-mono text-xs px-2 py-0.5 rounded bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 tabular-nums shrink-0">
+            <span className="font-mono text-xs px-2 py-0.5 rounded-[2px] bg-qlf-tint text-[#202220] border border-qlf-accent/40 tabular-nums font-semibold shrink-0">
               {dict.titleBar.atmLabel} {workbench.atmPressureBar.toFixed(3)}{" "}
               {dict.common.units.bar}
             </span>
           </div>
-          <p className="text-xs text-slate-400 mt-1 leading-relaxed">
+          <p className="text-xs text-qlf-muted mt-1 leading-relaxed">
             {dict.trial.formulaPrefix}{" "}
-            <span className="font-mono text-slate-300">
+            <span className="font-mono text-qlf-ink bg-qlf-surface-alt px-1.5 py-0.5 border border-qlf-border rounded-[2px]">
               P_cold_new = (P_cold_old + P_atm) × (P_hot_target + P_atm) / (P_hot_actual + P_atm) - P_atm
             </span>{" "}
             {dict.trial.formulaSuffix}
@@ -298,7 +298,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           <button
             type="button"
             onClick={handleApplyAll}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-amber-500 hover:bg-amber-400 text-[#090C10] text-xs font-bold transition-colors shadow-sm whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg text-xs font-bold transition-colors whitespace-nowrap"
           >
             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
             <span>{dict.trial.applyAllProportional}</span>
@@ -309,7 +309,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
               type="button"
               onClick={onStartNextSession}
               title={dict.trial.startNextSessionTitle}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-emerald-500/15 hover:bg-emerald-500/25 border border-emerald-500/50 text-emerald-300 text-xs font-semibold transition-colors whitespace-nowrap"
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] bg-qlf-ok-bg hover:bg-qlf-surface-alt border border-qlf-ok text-qlf-ok text-xs font-semibold transition-colors whitespace-nowrap"
             >
               <ArrowRightCircle className="w-3.5 h-3.5 shrink-0" />
               <span>{dict.trial.startNextSession}</span>
@@ -319,16 +319,16 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
           <button
             type="button"
             onClick={onOpenRecordHotModal}
-            className="flex items-center gap-1.5 px-3.5 py-2 rounded bg-[#090C10] hover:bg-[#192230] border border-cyan-500/50 text-cyan-300 text-xs font-semibold transition-colors whitespace-nowrap"
+            className="flex items-center gap-1.5 px-3.5 py-2 rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-alt border border-qlf-border-strong text-qlf-ink text-xs font-semibold transition-colors whitespace-nowrap"
           >
-            <ClipboardPlus className="w-3.5 h-3.5 shrink-0" />
+            <ClipboardPlus className="w-3.5 h-3.5 text-qlf-accent-text shrink-0" />
             <span>{dict.trial.recordHotPitIn}</span>
           </button>
         </div>
       </div>
 
       {hasPlannedAmbient && (
-        <div className="flex items-center gap-2 px-3 py-2 rounded-lg bg-emerald-500/10 border border-emerald-500/30 text-xs text-emerald-200 font-mono">
+        <div className="flex items-center gap-2 px-3 py-2 rounded-[2px] bg-qlf-ok-bg border border-qlf-ok border-l-[3px] text-xs text-qlf-ok font-mono font-semibold">
           <span>
             {fmt(dict.trial.plannedAmbientBadge, {
               temp: workbench.plannedAmbientTempC!.toFixed(1),
@@ -337,26 +337,36 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
         </div>
       )}
 
-      {/* 4-Wheel Engineering Table */}
-      <div className="telemetry-card rounded-lg overflow-hidden">
+      {/* 4-Wheel Engineering Matrix Table */}
+      <div className="telemetry-card rounded-none overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-[#0B0F15] border-b border-[#1F2937] text-[0.8125rem] font-semibold text-slate-400 uppercase tracking-wider">
-                <th scope="col" className="py-3 px-3.5">{dict.trial.colWheel}</th>
-                <th scope="col" className="py-3 px-2.5">{dict.trial.colColdOld}</th>
-                <th scope="col" className="py-3 px-2.5">{dict.trial.colHotTarget}</th>
-                <th scope="col" className="py-3 px-2.5 text-amber-400">
+              <tr className="bg-qlf-surface-alt border-b border-qlf-border-strong text-[0.75rem] font-mono font-semibold text-qlf-secondary uppercase tracking-wider">
+                <th scope="col" className="py-3 px-3.5 border-r border-qlf-border">
+                  {dict.trial.colWheel}
+                </th>
+                <th scope="col" className="py-3 px-2.5 border-r border-qlf-border">
+                  {dict.trial.colColdOld}
+                </th>
+                <th scope="col" className="py-3 px-2.5 border-r border-qlf-border">
+                  {dict.trial.colHotTarget}
+                </th>
+                <th scope="col" className="py-3 px-2.5 border-r border-qlf-border text-qlf-warn">
                   {dict.trial.colHotActual}
                 </th>
-                <th scope="col" className="py-3 px-2.5 text-emerald-400">
+                <th scope="col" className="py-3 px-2.5 border-r border-qlf-border text-qlf-accent-text bg-qlf-tint-faint">
                   {dict.trial.colPropNewCold}
                 </th>
-                <th scope="col" className="py-3 px-2.5">{dict.trial.colLinearRef}</th>
-                <th scope="col" className="py-3 px-3.5 text-right">{dict.trial.colHotDiff}</th>
+                <th scope="col" className="py-3 px-2.5 border-r border-qlf-border text-right">
+                  {dict.trial.colLinearRef}
+                </th>
+                <th scope="col" className="py-3 px-3.5 text-right">
+                  {dict.trial.colHotDiff}
+                </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#1F2937]">
+            <tbody className="divide-y divide-qlf-border">
               {WHEEL_IDS.map((w) => {
                 const wheelMeta = dict.common.wheels[w];
                 const state = workbench.wheels[w];
@@ -370,62 +380,62 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                 return (
                   <tr
                     key={w}
-                    className="hover:bg-[#161D28]/70 transition-colors"
+                    className="hover:bg-qlf-tint-faint focus-within:bg-qlf-tint-soft transition-colors"
                   >
-                    <td className="py-3.5 px-3.5 whitespace-nowrap">
+                    <td className="py-3.5 px-3.5 whitespace-nowrap border-r border-qlf-border">
                       <div className="flex items-center gap-2">
-                        <span className="px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] font-mono text-xs font-bold text-slate-200">
+                        <span className="px-2 py-0.5 rounded-[2px] bg-qlf-inv text-qlf-inv-fg font-mono text-xs font-bold">
                           {wheelMeta.code}
                         </span>
-                        <span className="text-xs text-slate-300">
+                        <span className="text-xs font-medium text-qlf-ink">
                           {wheelMeta.short}
                         </span>
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-2.5">
+                    <td className="py-3.5 px-2.5 border-r border-qlf-border">
                       {renderStepperInput(
                         state.coldBar,
                         (v) => updateWheelField(w, "coldBar", v),
                         (d) => stepWheelField(w, "coldBar", d),
                         `${wheelMeta.code} ${dict.trial.colColdOld}`,
-                        "cyan"
+                        "cobalt"
                       )}
                     </td>
 
-                    <td className="py-3.5 px-2.5">
+                    <td className="py-3.5 px-2.5 border-r border-qlf-border">
                       {renderStepperInput(
                         state.hotTargetBar,
                         (v) => updateWheelField(w, "hotTargetBar", v),
                         (d) => stepWheelField(w, "hotTargetBar", d),
                         `${wheelMeta.code} ${dict.trial.colHotTarget}`,
-                        "slate"
+                        "ink"
                       )}
                     </td>
 
-                    <td className="py-3.5 px-2.5">
+                    <td className="py-3.5 px-2.5 border-r border-qlf-border">
                       {renderStepperInput(
                         state.hotActualBar,
                         (v) => updateWheelField(w, "hotActualBar", v),
                         (d) => stepWheelField(w, "hotActualBar", d),
                         `${wheelMeta.code} ${dict.trial.colHotActual}`,
-                        "amber"
+                        "warn"
                       )}
                     </td>
 
-                    <td className="py-3.5 px-2.5 whitespace-nowrap">
+                    <td className="py-3.5 px-2.5 whitespace-nowrap border-r border-qlf-border bg-qlf-tint-faint">
                       <div className="flex flex-col gap-1">
-                        <div className="flex items-center gap-2">
-                          <span className="font-mono tabular-nums text-base font-bold text-emerald-400">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-mono tabular-nums text-lg font-bold text-qlf-ink">
                             {out.coldNewProportionalBar.toFixed(2)}
                           </span>
                           <span
-                            className={`font-mono tabular-nums text-[0.8125rem] px-1.5 py-0.5 rounded border whitespace-nowrap ${
+                            className={`font-mono tabular-nums text-[0.75rem] font-semibold px-1.5 py-0.5 rounded-[2px] border whitespace-nowrap ${
                               Math.abs(propDelta) < 0.005
-                                ? "bg-emerald-500/10 border-emerald-500/30 text-emerald-400"
+                                ? "bg-qlf-ok-bg border-qlf-ok text-qlf-ok"
                                 : propDelta > 0
-                                  ? "bg-cyan-500/10 border-cyan-500/30 text-cyan-300"
-                                  : "bg-amber-500/10 border-amber-500/30 text-amber-300"
+                                  ? "bg-qlf-tint text-[#202220] border-qlf-accent/50"
+                                  : "bg-qlf-alert-bg border-qlf-alert text-qlf-alert-text"
                             }`}
                           >
                             {propDelta >= 0 ? "+" : ""}
@@ -436,7 +446,7 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                           Number.isFinite(state.plannedColdBar) && (
                             <span
                               data-testid={`planned-cold-${w}`}
-                              className="inline-flex w-fit items-center font-mono tabular-nums text-[0.75rem] px-1.5 py-0.5 rounded bg-emerald-500/15 border border-emerald-500/40 text-emerald-300"
+                              className="inline-flex w-fit items-center font-mono tabular-nums text-[0.75rem] px-1.5 py-0.5 rounded-[2px] bg-qlf-ok-bg border border-qlf-ok text-qlf-ok font-semibold"
                             >
                               {fmt(dict.trial.plannedNextColdBadge, {
                                 bar: state.plannedColdBar.toFixed(2),
@@ -446,10 +456,10 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                       </div>
                     </td>
 
-                    <td className="py-3.5 px-2.5 whitespace-nowrap">
-                      <div className="flex items-center gap-1.5 font-mono tabular-nums text-xs text-slate-400">
+                    <td className="py-3.5 px-2.5 whitespace-nowrap text-right border-r border-qlf-border">
+                      <div className="inline-flex items-center gap-1.5 font-mono tabular-nums text-xs text-qlf-secondary">
                         <span>{out.coldNewLinearBar.toFixed(2)}</span>
-                        <span className="text-[0.8125rem] text-slate-500">
+                        <span className="text-[0.75rem] text-qlf-muted">
                           ({linearDelta >= 0 ? "+" : ""}
                           {linearDelta.toFixed(2)})
                         </span>
@@ -458,12 +468,12 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
 
                     <td className="py-3.5 px-3.5 text-right whitespace-nowrap">
                       <span
-                        className={`font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded whitespace-nowrap ${
+                        className={`font-mono tabular-nums text-xs font-bold px-2 py-0.5 rounded-[2px] border whitespace-nowrap ${
                           Math.abs(hotDiff) <= 0.004
-                            ? "bg-emerald-500/15 text-emerald-400"
+                            ? "bg-qlf-ok-bg border-qlf-ok text-qlf-ok"
                             : hotDiff > 0
-                              ? "bg-red-500/15 text-red-400"
-                              : "bg-cyan-500/15 text-cyan-300"
+                              ? "bg-qlf-alert-bg border-qlf-alert text-qlf-alert-text"
+                              : "bg-qlf-tint text-[#202220] border-qlf-accent"
                         }`}
                       >
                         {hotDiff >= 0 ? "+" : ""}
@@ -478,14 +488,14 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
         </div>
       </div>
 
-      {/* Prominent Hot-State Bleed / Add-Air Action Guidance Banners */}
+      {/* Pit-Lane Ticket Strips: Hot-State Bleed / Add-Air Action Guidance */}
       <div className="space-y-2.5">
-        <div className="flex items-center justify-between px-1 gap-2 flex-wrap">
-          <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider flex items-center gap-1.5">
-            <Wind className="w-3.5 h-3.5 text-amber-400" />
+        <div className="flex items-center justify-between px-1 gap-2 flex-wrap border-b border-qlf-border pb-1.5">
+          <h3 className="text-xs font-mono font-bold text-qlf-ink uppercase tracking-wider flex items-center gap-1.5">
+            <Wind className="w-3.5 h-3.5 text-qlf-accent-text" />
             <span>{dict.trial.guidanceHeading}</span>
           </h3>
-          <span className="text-[0.8125rem] text-slate-500">
+          <span className="text-[0.75rem] text-qlf-muted">
             {dict.trial.guidanceNote}
           </span>
         </div>
@@ -516,30 +526,30 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
             return (
               <div
                 key={w}
-                className={`rounded-lg p-3.5 border flex items-start gap-3 ${
+                className={`rounded-none bg-qlf-surface border border-qlf-border border-l-4 flex items-stretch ${
                   isBleed
-                    ? "bg-amber-500/10 border-amber-500/40"
+                    ? "border-l-qlf-alert"
                     : isAdd
-                      ? "bg-cyan-500/10 border-cyan-500/40"
-                      : "bg-emerald-500/10 border-emerald-500/40"
+                      ? "border-l-qlf-accent"
+                      : "border-l-qlf-ok"
                 }`}
               >
-                <div className="mt-0.5 shrink-0">
+                <div className="px-3.5 py-3 border-r border-dashed border-qlf-border-strong bg-qlf-surface-alt flex items-center justify-center shrink-0">
                   {isBleed ? (
-                    <AlertCircle className="w-4 h-4 text-amber-400" />
+                    <AlertCircle className="w-4 h-4 text-qlf-alert" />
                   ) : isAdd ? (
-                    <Wind className="w-4 h-4 text-cyan-400" />
+                    <Wind className="w-4 h-4 text-qlf-accent-text" />
                   ) : (
-                    <CheckCircle2 className="w-4 h-4 text-emerald-400" />
+                    <CheckCircle2 className="w-4 h-4 text-qlf-ok" />
                   )}
                 </div>
 
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1">
-                    <span className="font-mono text-xs font-bold text-slate-100">
+                <div className="min-w-0 flex-1 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-1 pb-1 border-b border-qlf-border">
+                    <span className="font-mono text-xs font-bold text-qlf-ink">
                       {wheelMeta.code} · {wheelMeta.short}
                     </span>
-                    <span className="font-mono tabular-nums text-[0.8125rem] text-slate-300">
+                    <span className="font-mono tabular-nums text-[0.75rem] font-semibold text-qlf-secondary">
                       {fmt(dict.trial.actualVsTarget, {
                         actual: state.hotActualBar.toFixed(2),
                         target: state.hotTargetBar.toFixed(2),
@@ -549,10 +559,10 @@ export const TrialCorrectionTab: React.FC<TrialCorrectionTabProps> = ({
                   <p
                     className={`text-xs leading-relaxed font-medium ${
                       isBleed
-                        ? "text-amber-200"
+                        ? "text-qlf-alert-text"
                         : isAdd
-                          ? "text-cyan-200"
-                          : "text-emerald-200"
+                          ? "text-qlf-accent-text"
+                          : "text-qlf-ok"
                     }`}
                   >
                     {guidanceText}
