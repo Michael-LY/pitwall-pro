@@ -125,6 +125,8 @@ export const enUS: TranslationSchema = {
     openDataDirUnavailable:
       "Opening the data folder is available in the desktop app only",
     loadingPanel: "Loading...",
+    themeToggleToDark: "Switch to Pit Night dark mode",
+    themeToggleToLight: "Switch to Quantized Line Field paper mode",
     zoomGroupAria: "Interface zoom",
     zoomOutAria: "Zoom out",
     zoomOutTitle: "Zoom out (Ctrl/⌘ + -)",

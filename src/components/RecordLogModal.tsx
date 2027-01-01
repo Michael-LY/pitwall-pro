@@ -395,24 +395,24 @@ export function RecordLogModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
       onClick={handleBackdropClick}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-4xl max-h-[92vh] flex flex-col shadow-2xl"
+        className="bg-qlf-surface border border-qlf-border-strong border-t-2 border-t-qlf-ink rounded-[2px] w-full max-w-4xl max-h-[92vh] flex flex-col shadow-qlf"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937]">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-qlf-border bg-qlf-surface-alt">
           <div className="flex items-center gap-2.5">
-            <ClipboardCheck className="w-5 h-5 text-amber-400" />
+            <ClipboardCheck className="w-5 h-5 text-qlf-accent-text" />
             <div>
-              <h2 id={titleId} className="text-sm font-semibold text-slate-100">
+              <h2 id={titleId} className="font-display text-sm font-bold text-qlf-ink">
                 {isEditMode ? dict.recordModal.editTitle : dict.recordModal.title}
               </h2>
-              <p className="text-[0.8125rem] text-slate-400">
+              <p className="text-[0.8125rem] text-qlf-muted">
                 {dict.recordModal.subtitle}
               </p>
             </div>
@@ -422,7 +422,7 @@ export function RecordLogModal({
             disabled={saving}
             aria-label={dict.common.actions.close}
             onClick={onClose}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 disabled:opacity-50 transition-colors"
+            className="p-1.5 rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-50 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -437,7 +437,7 @@ export function RecordLogModal({
           {/* Stage & Session Row */}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
             <div>
-              <span className="block text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400 mb-1.5">
+              <span className="block text-[0.75rem] font-mono font-bold uppercase tracking-wider text-qlf-muted mb-1.5">
                 {dict.recordModal.stageLabel}
               </span>
               <div
@@ -454,20 +454,20 @@ export function RecordLogModal({
                       type="button"
                       aria-pressed={active}
                       onClick={() => handleStageSwitch(stageId)}
-                      className={`p-2 rounded border text-left transition-all ${
+                      className={`p-2 rounded-[2px] border text-left transition-colors ${
                         active
                           ? stageId === "COLD_SET"
-                            ? "bg-cyan-500/15 border-cyan-500 text-cyan-300"
+                            ? "bg-qlf-tint-soft border-qlf-accent text-qlf-ink"
                             : stageId === "HOT_PIT_IN"
-                              ? "bg-amber-500/15 border-amber-500 text-amber-300"
-                              : "bg-emerald-500/15 border-emerald-500 text-emerald-300"
-                          : "bg-carbon-900 border-[#1F2937] text-slate-300 hover:border-slate-600"
+                              ? "bg-qlf-warn-bg border-qlf-warn-line text-qlf-warn"
+                              : "bg-qlf-ok-bg border-qlf-ok text-qlf-ok"
+                          : "bg-qlf-surface-alt border-qlf-border text-qlf-secondary hover:border-qlf-border-strong"
                       }`}
                     >
                       <div className="text-[0.8125rem] font-mono font-bold">
                         {st.code}
                       </div>
-                      <div className="text-xs opacity-80 mt-0.5 break-words leading-snug">
+                      <div className="text-xs opacity-85 mt-0.5 break-words leading-snug">
                         {st.desc}
                       </div>
                     </button>
@@ -479,7 +479,7 @@ export function RecordLogModal({
             <div>
               <label
                 htmlFor={`${baseId}-session`}
-                className="block text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400 mb-1.5"
+                className="block text-[0.75rem] font-mono font-bold uppercase tracking-wider text-qlf-muted mb-1.5"
               >
                 {dict.recordModal.sessionLabel}
               </label>
@@ -490,10 +490,10 @@ export function RecordLogModal({
                     type="button"
                     aria-pressed={sessionName === cap}
                     onClick={() => setSessionName(cap)}
-                    className={`px-2 py-1 rounded text-[0.8125rem] font-mono border transition-colors ${
+                    className={`px-2 py-1 rounded-[2px] text-[0.8125rem] font-mono border transition-colors ${
                       sessionName === cap
-                        ? "bg-amber-500 border-amber-400 text-carbon-950 font-bold"
-                        : "bg-carbon-900 border-[#1F2937] text-slate-300 hover:border-slate-500"
+                        ? "bg-qlf-inv border-qlf-inv text-qlf-inv-fg font-bold"
+                        : "bg-qlf-surface-alt border-qlf-border text-qlf-secondary hover:border-qlf-accent hover:text-qlf-ink"
                     }`}
                   >
                     {cap}
@@ -506,17 +506,17 @@ export function RecordLogModal({
                 value={sessionName}
                 onChange={(e) => setSessionName(e.target.value)}
                 placeholder={dict.recordModal.sessionPlaceholder}
-                className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-1.5 text-xs font-mono text-slate-100 outline-none"
+                className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-3 py-1.5 text-xs font-mono text-qlf-ink outline-none"
               />
             </div>
           </div>
 
           {/* Metadata & Environment Grid */}
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end bg-carbon-900/70 border border-[#1F2937] rounded-lg p-3.5">
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3.5">
             <div>
               <label
                 htmlFor={`${baseId}-date`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.dateLabel}
               </label>
@@ -525,13 +525,13 @@ export function RecordLogModal({
                 type="date"
                 value={logDate}
                 onChange={(e) => setLogDate(e.target.value)}
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none focus:border-cyan-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-qlf-ink outline-none focus:border-qlf-accent"
               />
             </div>
             <div>
               <label
                 htmlFor={`${baseId}-time`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.timeLabel}
               </label>
@@ -540,13 +540,13 @@ export function RecordLogModal({
                 type="time"
                 value={logTime}
                 onChange={(e) => setLogTime(e.target.value)}
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono text-slate-100 outline-none focus:border-cyan-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs font-mono text-qlf-ink outline-none focus:border-qlf-accent"
               />
             </div>
             <div>
               <label
                 htmlFor={`${baseId}-track`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.trackLabel}
               </label>
@@ -556,13 +556,13 @@ export function RecordLogModal({
                 value={trackName}
                 onChange={(e) => setTrackName(e.target.value)}
                 placeholder={dict.recordModal.trackPlaceholder}
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none focus:border-cyan-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none focus:border-qlf-accent"
               />
             </div>
             <div>
               <label
                 htmlFor={`${baseId}-setCode`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.tyreSetLabel}
               </label>
@@ -572,14 +572,14 @@ export function RecordLogModal({
                 value={tyreSetCode}
                 onChange={(e) => setTyreSetCode(e.target.value)}
                 placeholder={dict.recordModal.tyreSetPlaceholder}
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono text-amber-300 outline-none focus:border-amber-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs font-mono font-bold text-qlf-ink outline-none focus:border-qlf-accent"
               />
             </div>
 
             <div className="col-span-2 sm:col-span-1">
               <label
                 htmlFor={`${baseId}-compound`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.compoundLabel}
               </label>
@@ -588,13 +588,13 @@ export function RecordLogModal({
                 type="text"
                 value={tyreCompound}
                 onChange={(e) => setTyreCompound(e.target.value)}
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs text-slate-200 outline-none focus:border-cyan-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none focus:border-qlf-accent"
               />
             </div>
             <div>
               <label
                 htmlFor={`${baseId}-ambient`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.ambientTempLabel}
               </label>
@@ -606,13 +606,13 @@ export function RecordLogModal({
                 onChange={(e) =>
                   setAmbientTempC(parseNumericInput(e.target.value))
                 }
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none focus:border-cyan-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums text-qlf-ink outline-none focus:border-qlf-accent"
               />
             </div>
             <div>
               <label
                 htmlFor={`${baseId}-trackTemp`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.trackTempLabel}
               </label>
@@ -624,13 +624,13 @@ export function RecordLogModal({
                 onChange={(e) =>
                   setTrackTempC(parseNumericInput(e.target.value))
                 }
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-amber-300 outline-none focus:border-amber-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums font-bold text-qlf-warn outline-none focus:border-qlf-accent"
               />
             </div>
             <div>
               <label
                 htmlFor={`${baseId}-atm`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.recordModal.atmPressureLabel}
               </label>
@@ -644,7 +644,7 @@ export function RecordLogModal({
                 onChange={(e) =>
                   setAtmPressureBar(parseNumericInput(e.target.value))
                 }
-                className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-cyan-300 outline-none focus:border-cyan-500"
+                className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums font-bold text-qlf-accent-text outline-none focus:border-qlf-accent"
               />
             </div>
           </div>
@@ -652,11 +652,11 @@ export function RecordLogModal({
           {/* 4-Wheel Matrix */}
           <div>
             <div className="flex flex-wrap items-center justify-between gap-2 mb-2">
-              <span className="text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400">
+              <span className="text-[0.75rem] font-mono font-bold uppercase tracking-wider text-qlf-ink">
                 {dict.recordModal.matrixTitle}
               </span>
               {stage === "COLD_SET" && (
-                <span className="text-[0.8125rem] text-cyan-400">
+                <span className="text-[0.8125rem] text-qlf-accent-text font-medium">
                   {dict.recordModal.coldSetHint}
                 </span>
               )}
@@ -675,14 +675,14 @@ export function RecordLogModal({
                 return (
                   <div
                     key={id}
-                    className="bg-carbon-900 border border-[#1F2937] rounded-lg p-3 space-y-2.5"
+                    className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3 space-y-2.5"
                   >
-                    <div className="flex items-center justify-between border-b border-[#1F2937] pb-1.5">
-                      <span className="text-xs font-mono font-bold text-slate-200">
+                    <div className="flex items-center justify-between border-b border-qlf-border pb-1.5">
+                      <span className="text-xs font-mono font-bold text-qlf-ink">
                         {wheelMeta.code} {wheelMeta.short}
                       </span>
                       {deltaP !== null && (
-                        <span className="text-[0.8125rem] font-mono tabular-nums text-cyan-400">
+                        <span className="text-[0.8125rem] font-mono tabular-nums font-semibold text-qlf-accent-text">
                           {dict.common.units.deltaP} {deltaP >= 0 ? "+" : ""}
                           {deltaP.toFixed(2)} {dict.common.units.bar}
                         </span>
@@ -693,7 +693,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-cold`}
-                          className="block text-xs text-slate-400 mb-0.5"
+                          className="block text-xs text-qlf-muted mb-0.5"
                         >
                           {dict.recordModal.coldBarLabel}
                         </label>
@@ -706,13 +706,13 @@ export function RecordLogModal({
                           onCommit={(next) =>
                             updateWheelPressure(id, "coldBar", next, false)
                           }
-                          className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-100 outline-none focus:border-cyan-500"
+                          className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 text-xs font-mono tabular-nums text-qlf-ink outline-none focus:border-qlf-accent"
                         />
                       </div>
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-hotTarget`}
-                          className="block text-xs text-slate-400 mb-0.5"
+                          className="block text-xs text-qlf-muted mb-0.5"
                         >
                           {dict.recordModal.hotTargetBarLabel}
                         </label>
@@ -725,13 +725,13 @@ export function RecordLogModal({
                           onCommit={(next) =>
                             updateWheelPressure(id, "hotTargetBar", next, false)
                           }
-                          className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-emerald-300 outline-none focus:border-emerald-500"
+                          className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 text-xs font-mono tabular-nums font-bold text-qlf-ok outline-none focus:border-qlf-ok"
                         />
                       </div>
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-hotActual`}
-                          className="block text-xs text-slate-400 mb-0.5"
+                          className="block text-xs text-qlf-muted mb-0.5"
                         >
                           {dict.recordModal.hotActualBarLabel}
                         </label>
@@ -745,7 +745,7 @@ export function RecordLogModal({
                           onCommit={(next) =>
                             updateWheelPressure(id, "hotActualBar", next, true)
                           }
-                          className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-amber-300 outline-none focus:border-amber-500 placeholder:text-slate-600"
+                          className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 text-xs font-mono tabular-nums font-bold text-qlf-accent-text outline-none focus:border-qlf-accent placeholder:text-qlf-muted"
                         />
                       </div>
                     </div>
@@ -754,7 +754,7 @@ export function RecordLogModal({
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-tempI`}
-                          className="block text-xs text-slate-400 mb-0.5"
+                          className="block text-xs text-qlf-muted mb-0.5"
                         >
                           {dict.recordModal.tempILabel}
                         </label>
@@ -767,13 +767,13 @@ export function RecordLogModal({
                           onChange={(e) =>
                             updateWheelField(id, "tempI", e.target.value, true)
                           }
-                          className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 outline-none focus:border-cyan-500 placeholder:text-slate-600"
+                          className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 text-xs font-mono tabular-nums text-qlf-ink outline-none focus:border-qlf-accent placeholder:text-qlf-muted"
                         />
                       </div>
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-tempM`}
-                          className="block text-xs text-slate-400 mb-0.5"
+                          className="block text-xs text-qlf-muted mb-0.5"
                         >
                           {dict.recordModal.tempMLabel}
                         </label>
@@ -786,13 +786,13 @@ export function RecordLogModal({
                           onChange={(e) =>
                             updateWheelField(id, "tempM", e.target.value, true)
                           }
-                          className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 outline-none focus:border-cyan-500 placeholder:text-slate-600"
+                          className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 text-xs font-mono tabular-nums text-qlf-ink outline-none focus:border-qlf-accent placeholder:text-qlf-muted"
                         />
                       </div>
                       <div>
                         <label
                           htmlFor={`${baseId}-${id}-tempO`}
-                          className="block text-xs text-slate-400 mb-0.5"
+                          className="block text-xs text-qlf-muted mb-0.5"
                         >
                           {dict.recordModal.tempOLabel}
                         </label>
@@ -805,7 +805,7 @@ export function RecordLogModal({
                           onChange={(e) =>
                             updateWheelField(id, "tempO", e.target.value, true)
                           }
-                          className="w-full bg-carbon-950 border border-[#1F2937] rounded px-2 py-1 text-xs font-mono tabular-nums text-slate-200 outline-none focus:border-cyan-500 placeholder:text-slate-600"
+                          className="w-full bg-qlf-surface border border-qlf-border rounded-[2px] px-2 py-1 text-xs font-mono tabular-nums text-qlf-ink outline-none focus:border-qlf-accent placeholder:text-qlf-muted"
                         />
                       </div>
                     </div>
@@ -819,7 +819,7 @@ export function RecordLogModal({
           <div>
             <label
               htmlFor={`${baseId}-notes`}
-              className="block text-[0.8125rem] text-slate-400 mb-1"
+              className="block text-[0.8125rem] text-qlf-muted mb-1"
             >
               {dict.recordModal.notesLabel}
             </label>
@@ -829,23 +829,23 @@ export function RecordLogModal({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={dict.recordModal.notesPlaceholder}
-              className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-2 text-xs text-slate-100 outline-none resize-none"
+              className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-3 py-2 text-xs text-qlf-ink outline-none resize-none"
             />
           </div>
 
           {/* Footer Buttons */}
-          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#1F2937]">
+          <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-qlf-border">
             <button
               type="button"
               onClick={onClose}
-              className="px-4 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white transition-colors"
+              className="px-4 py-2 rounded-[2px] text-xs font-medium bg-qlf-surface border border-qlf-border text-qlf-secondary hover:text-qlf-ink transition-colors"
             >
               {dict.recordModal.cancelBtn}
             </button>
             <button
               type="submit"
               disabled={saving}
-              className="px-5 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+              className="px-5 py-2 rounded-[2px] text-xs font-bold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg disabled:opacity-50 transition-colors"
             >
               {saving
                 ? dict.recordModal.savingBtn

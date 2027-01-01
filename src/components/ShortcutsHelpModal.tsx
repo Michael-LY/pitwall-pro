@@ -59,8 +59,8 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
       key={row.keys}
       className="flex items-center justify-between gap-3 py-1.5"
     >
-      <span className="text-xs text-slate-300">{row.label}</span>
-      <kbd className="shrink-0 font-mono text-[0.8125rem] px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-amber-300 whitespace-nowrap">
+      <span className="text-xs text-qlf-secondary">{row.label}</span>
+      <kbd className="shrink-0 font-mono text-[0.8125rem] px-2 py-0.5 rounded-[2px] bg-qlf-surface-alt border border-qlf-border-strong text-qlf-ink whitespace-nowrap">
         {row.keys}
       </kbd>
     </li>
@@ -68,7 +68,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
@@ -77,19 +77,19 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-md max-h-[calc(100vh-2rem)] flex flex-col shadow-2xl"
+        className="bg-qlf-surface border border-qlf-border-strong border-t-2 border-t-qlf-ink rounded-[2px] w-full max-w-md max-h-[calc(100vh-2rem)] flex flex-col shadow-qlf"
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937] shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-qlf-border bg-qlf-surface-alt shrink-0">
           <div className="flex items-center gap-2.5">
-            <Keyboard className="w-5 h-5 text-cyan-400 shrink-0" />
+            <Keyboard className="w-5 h-5 text-qlf-accent-text shrink-0" />
             <div>
               <h2
                 id={titleId}
-                className="text-sm font-semibold text-slate-100"
+                className="font-display text-sm font-bold text-qlf-ink"
               >
                 {dict.shortcuts.title}
               </h2>
-              <p className="text-[0.8125rem] text-slate-400">
+              <p className="text-[0.8125rem] text-qlf-muted">
                 {dict.shortcuts.subtitle}
               </p>
             </div>
@@ -98,7 +98,7 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={dict.common.actions.close}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-[#1C2533] transition-colors"
+            className="p-1.5 rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-subtle transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -106,33 +106,33 @@ export const ShortcutsHelpModal: React.FC<ShortcutsHelpModalProps> = ({
 
         <div className="px-5 py-4 space-y-4 overflow-y-auto min-h-0">
           <section>
-            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-cyan-400 mb-1">
+            <h3 className="text-[0.75rem] font-mono font-bold uppercase tracking-wider text-qlf-accent-text mb-1">
               {dict.shortcuts.groupTabs}
             </h3>
-            <ul className="divide-y divide-[#1F2937]/60">
+            <ul className="divide-y divide-qlf-border">
               {tabRows.map(renderRow)}
             </ul>
           </section>
 
           <section>
-            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-amber-400 mb-1">
+            <h3 className="text-[0.75rem] font-mono font-bold uppercase tracking-wider text-qlf-ink mb-1">
               {dict.shortcuts.groupActions}
             </h3>
-            <ul className="divide-y divide-[#1F2937]/60">
+            <ul className="divide-y divide-qlf-border">
               {actionRows.map(renderRow)}
             </ul>
           </section>
 
           <section>
-            <h3 className="text-[0.8125rem] font-semibold uppercase tracking-wide text-cyan-400 mb-1">
+            <h3 className="text-[0.75rem] font-mono font-bold uppercase tracking-wider text-qlf-accent-text mb-1">
               {dict.shortcuts.groupView}
             </h3>
-            <ul className="divide-y divide-[#1F2937]/60">
+            <ul className="divide-y divide-qlf-border">
               {viewRows.map(renderRow)}
             </ul>
           </section>
 
-          <p className="text-[0.8125rem] text-slate-400 leading-relaxed border-t border-[#1F2937] pt-3">
+          <p className="text-[0.8125rem] text-qlf-muted leading-relaxed border-t border-qlf-border pt-3">
             {dict.shortcuts.footerHint}
           </p>
         </div>

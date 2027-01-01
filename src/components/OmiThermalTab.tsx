@@ -210,53 +210,53 @@ function tempToGradientColor(
   minC: number,
   maxC: number
 ): string {
-  if (tempC === null || !Number.isFinite(tempC)) return "#334155";
-  if (tempC < minC - 12) return "#2563EB";
-  if (tempC < minC) return "#06B6D4";
-  if (tempC <= maxC) return "#10B981";
-  if (tempC <= maxC + 12) return "#F59E0B";
-  return "#EF4444";
+  if (tempC === null || !Number.isFinite(tempC)) return "#6b7280";
+  if (tempC < minC - 12) return "#1e40af";
+  if (tempC < minC) return "#267dff";
+  if (tempC <= maxC) return "#0f766e";
+  if (tempC <= maxC + 12) return "#c2410c";
+  return "#ec353e";
 }
 
 function zoneBadgeClass(status: OmiZoneStatus): string {
   switch (status) {
     case "Missing":
-      return "bg-slate-700/40 text-slate-300 border-slate-500/40";
+      return "bg-qlf-surface-alt text-qlf-muted border-qlf-border-strong";
     case "Cold":
-      return "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
+      return "bg-qlf-tint text-[#202220] border-qlf-accent";
     case "Overheat":
-      return "bg-red-500/15 text-red-400 border-red-500/30";
+      return "bg-qlf-alert-bg text-qlf-alert-text border-qlf-alert";
     case "Optimal":
     default:
-      return "bg-emerald-500/15 text-emerald-400 border-emerald-500/30";
+      return "bg-qlf-ok-bg text-qlf-ok border-qlf-ok";
   }
 }
 
 function pressureBadgeClass(diag: OmiPressureDiagnosis): string {
   switch (diag) {
     case "Deferred":
-      return "bg-slate-700/40 text-slate-200 border-slate-500/50";
+      return "bg-qlf-surface-alt text-qlf-secondary border-qlf-border-strong";
     case "OverInflated":
-      return "bg-red-500/15 text-red-300 border-red-500/40";
+      return "bg-qlf-alert-bg text-qlf-alert-text border-qlf-alert";
     case "UnderInflated":
-      return "bg-cyan-500/15 text-cyan-300 border-cyan-500/40";
+      return "bg-qlf-tint text-[#202220] border-qlf-accent";
     case "Optimal":
     default:
-      return "bg-emerald-500/15 text-emerald-300 border-emerald-500/40";
+      return "bg-qlf-ok-bg text-qlf-ok border-qlf-ok";
   }
 }
 
 function camberBadgeClass(diag: OmiCamberDiagnosis): string {
   switch (diag) {
     case "Deferred":
-      return "bg-slate-700/40 text-slate-200 border-slate-500/50";
+      return "bg-qlf-surface-alt text-qlf-secondary border-qlf-border-strong";
     case "ExcessiveNegative":
-      return "bg-amber-500/15 text-amber-300 border-amber-500/40";
+      return "bg-qlf-warn-bg text-qlf-warn border-qlf-warn-line";
     case "InsufficientNegative":
-      return "bg-cyan-500/15 text-cyan-300 border-cyan-500/40";
+      return "bg-qlf-tint text-[#202220] border-qlf-accent";
     case "Optimal":
     default:
-      return "bg-emerald-500/15 text-emerald-300 border-emerald-500/40";
+      return "bg-qlf-ok-bg text-qlf-ok border-qlf-ok";
   }
 }
 
@@ -405,35 +405,37 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
   return (
     <div className="space-y-4">
       {/* Header Legend */}
-      <div className="telemetry-card rounded-lg p-4 flex flex-wrap items-center justify-between gap-3">
+      <div className="telemetry-card rounded-none border-t-2 border-t-qlf-ink p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex-1 min-w-[280px]">
           <div className="flex items-center gap-2">
-            <Flame className="w-4 h-4 text-amber-400 shrink-0" />
-            <h2 className="text-base font-bold text-slate-100">
+            <Flame className="w-4 h-4 text-qlf-alert shrink-0" />
+            <h2 className="font-display text-lg font-bold text-qlf-ink">
               {dict.omi.title}
             </h2>
           </div>
-          <p className="text-xs text-slate-400 mt-1">
+          <p className="text-xs text-qlf-muted mt-1">
             {dict.omi.subtitleLeft}{" "}
-            <span className="font-mono text-slate-200">O - M - I</span>{" "}
+            <span className="font-mono font-semibold text-qlf-ink">O - M - I</span>{" "}
             {dict.omi.subtitleLeftDir}{" "}
-            <span className="font-mono text-slate-200">I - M - O</span>{" "}
+            <span className="font-mono font-semibold text-qlf-ink">I - M - O</span>{" "}
             {dict.omi.subtitleRightDir}{" "}
-            <span className="font-mono text-amber-400">
+            <span className="font-mono font-semibold text-qlf-alert-text">
               ΔTm = T_M - (T_I + T_O)/2
             </span>
             {dict.omi.subtitleCamber}{" "}
-            <span className="font-mono text-cyan-400">ΔTio = T_I - T_O</span>
+            <span className="font-mono font-semibold text-qlf-accent-text">
+              ΔTio = T_I - T_O
+            </span>
           </p>
         </div>
 
-        <div className="flex items-center gap-3 bg-[#090C10] border border-[#1F2937] rounded-lg px-3 py-2 text-xs shrink-0">
-          <Thermometer className="w-4 h-4 text-emerald-400" />
+        <div className="flex items-center gap-3 bg-qlf-surface-alt border border-qlf-border-strong rounded-[2px] px-3 py-2 text-xs shrink-0">
+          <Thermometer className="w-4 h-4 text-qlf-ok" />
           <div>
-            <div className="text-xs text-slate-400">
+            <div className="text-xs text-qlf-muted">
               {fmt(dict.omi.windowLabel, { name: presetName(activePreset) })}
             </div>
-            <div className="font-mono tabular-nums font-bold text-emerald-400">
+            <div className="font-mono tabular-nums font-bold text-qlf-ok">
               {activePreset.tempMinC} ~ {activePreset.tempMaxC}{" "}
               {dict.common.units.celsius}
             </div>
@@ -502,53 +504,56 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
               : null;
 
           return (
-            <div key={w} className="telemetry-card rounded-lg p-4 space-y-3.5">
+            <div
+              key={w}
+              className="telemetry-card rounded-none border-t-2 border-t-qlf-ink overflow-hidden"
+            >
               {/* Card Title + Orientation Pill */}
-              <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="p-3.5 flex flex-wrap items-center justify-between gap-2 border-b border-qlf-border bg-qlf-surface-alt">
                 <div className="flex flex-wrap items-center gap-2">
-                  <span className="px-2 py-0.5 rounded bg-amber-500 text-[#090C10] font-mono text-xs font-bold">
+                  <span className="px-2 py-0.5 rounded-[2px] bg-qlf-inv text-qlf-inv-fg font-mono text-xs font-bold">
                     {wheelMeta.code}
                   </span>
-                  <span className="text-sm font-semibold text-slate-100 whitespace-nowrap">
+                  <span className="text-sm font-bold text-qlf-ink whitespace-nowrap">
                     {wheelMeta.full}
                   </span>
-                  <span className="text-[0.8125rem] font-mono px-2 py-0.5 rounded bg-[#090C10] border border-[#1F2937] text-slate-300 whitespace-nowrap">
+                  <span className="text-[0.75rem] font-mono px-2 py-0.5 rounded-[2px] bg-qlf-surface border border-qlf-border text-qlf-secondary whitespace-nowrap">
                     {side.isLeft
                       ? dict.omi.orientationLeft
                       : dict.omi.orientationRight}
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 font-mono tabular-nums text-xs">
-                  <span className="text-slate-400">
-                    ΔTm:{" "}
+                <div className="flex items-center gap-2.5 font-mono tabular-nums text-xs">
+                  <span className="text-qlf-muted">
+                    ΔTm{" "}
                     <strong
-                      className={
+                      className={`ml-0.5 ${
                         displayDeltaTm === null || adviceGate !== "Ready"
-                          ? "text-slate-300"
+                          ? "text-qlf-secondary"
                           : Math.abs(displayDeltaTm) <= 2.0
-                            ? "text-emerald-400"
+                            ? "text-qlf-ok"
                             : displayDeltaTm > 2.0
-                              ? "text-red-400"
-                              : "text-cyan-400"
-                      }
+                              ? "text-qlf-alert-text"
+                              : "text-qlf-accent-text"
+                      }`}
                     >
                       {displayDeltaTm === null
                         ? "—"
                         : `${displayDeltaTm >= 0 ? "+" : ""}${displayDeltaTm.toFixed(1)} ${dict.common.units.celsius}`}
                     </strong>
                   </span>
-                  <span className="text-slate-600">|</span>
-                  <span className="text-slate-400">
-                    ΔTio:{" "}
+                  <span className="text-qlf-border-strong">|</span>
+                  <span className="text-qlf-muted">
+                    ΔTio{" "}
                     <strong
-                      className={
+                      className={`ml-0.5 ${
                         displayDeltaTio === null || adviceGate !== "Ready"
-                          ? "text-slate-300"
+                          ? "text-qlf-secondary"
                           : displayDeltaTio >= 5.0 && displayDeltaTio <= 10.0
-                            ? "text-emerald-400"
-                            : "text-amber-400"
-                      }
+                            ? "text-qlf-ok"
+                            : "text-qlf-warn"
+                      }`}
                     >
                       {displayDeltaTio === null
                         ? "—"
@@ -558,118 +563,124 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                 </div>
               </div>
 
-              {/* Dynamic Thermal Gradient Ribbon (Blue -> Green -> Red across tread) */}
-              <div className="space-y-1.5">
-                <div
-                  className="h-5 rounded-md border border-[#1F2937] shadow-inner relative overflow-hidden"
-                  style={{
-                    background: `linear-gradient(90deg, ${colColors[0]} 0%, ${colColors[1]} 50%, ${colColors[2]} 100%)`,
-                  }}
-                >
-                  <div className="absolute inset-0 bg-gradient-to-b from-black/25 to-black/45 pointer-events-none" />
-                  <div className="relative h-full grid grid-cols-3 text-[0.8125rem] font-mono font-bold text-white telemetry-ribbon-text">
-                    {side.columns.map((c) => (
+              <div className="p-3.5 space-y-3">
+                {/* Segmented Quantized Thermal Scale Strip (O-M-I or I-M-O) */}
+                <div className="grid grid-cols-3 gap-1">
+                  {side.columns.map((c, colIdx) => (
+                    <div key={c.key} className="space-y-1">
+                      <div className="grid grid-cols-6 gap-[2px] h-6">
+                        {Array.from({ length: 6 }, (_, segIdx) => (
+                          <span
+                            key={segIdx}
+                            className="h-full block"
+                            style={{
+                              backgroundColor: colColors[colIdx],
+                              opacity: 0.78 + (segIdx % 2) * 0.22,
+                            }}
+                          />
+                        ))}
+                      </div>
                       <div
-                        key={c.key}
-                        className="flex items-center justify-center border-r last:border-r-0 border-black/20"
+                        className="flex items-center justify-center py-0.5 font-mono text-[0.75rem] font-bold text-[#fafaf8] tabular-nums"
+                        style={{ backgroundColor: colColors[colIdx] }}
                       >
                         {c.short}:{" "}
                         {Number.isFinite(wheelState[c.key])
                           ? `${wheelState[c.key].toFixed(0)}°C`
                           : "—"}
                       </div>
-                    ))}
-                  </div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 3 Interactive O/M/I Stepper Inputs */}
+                <div className="grid grid-cols-3 gap-2">
+                  {side.columns.map((col) => {
+                    const val = wheelState[col.key];
+                    const zStatus = zoneByKey[col.key];
+                    const zCls = zoneBadgeClass(zStatus);
+
+                    return (
+                      <div
+                        key={col.key}
+                        className="bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-2 flex flex-col gap-2"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-1">
+                          <span className="text-xs font-semibold text-qlf-ink whitespace-nowrap">
+                            <span className="font-mono text-qlf-accent-text">
+                              {col.short}
+                            </span>{" "}
+                            · {dict.omi[col.labelKey]}
+                          </span>
+                          <span
+                            className={`text-[0.75rem] font-medium px-1.5 py-0.5 rounded-[2px] border whitespace-nowrap ${zCls}`}
+                          >
+                            {zoneLabels[zStatus]}
+                          </span>
+                        </div>
+
+                        <div className="flex items-center gap-1">
+                          <button
+                            type="button"
+                            aria-label={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]}) -1 ${dict.common.units.celsius}`}
+                            onClick={() => stepTemp(w, col.key, -1)}
+                            className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink"
+                            title={`-1 ${dict.common.units.celsius}`}
+                          >
+                            <Minus className="w-3 h-3" />
+                          </button>
+                          <OmiNumericInput
+                            value={val}
+                            ariaLabel={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]})`}
+                            onCommit={(parsed) => updateTemp(w, col.key, parsed)}
+                            className="w-full min-w-0 h-7 bg-qlf-surface border border-qlf-border-strong focus:border-qlf-accent rounded-[2px] text-center font-mono tabular-nums text-sm font-bold text-qlf-ink outline-none"
+                          />
+                          <button
+                            type="button"
+                            aria-label={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]}) +1 ${dict.common.units.celsius}`}
+                            onClick={() => stepTemp(w, col.key, 1)}
+                            className="w-7 h-7 flex items-center justify-center rounded-[2px] bg-qlf-surface hover:bg-qlf-surface-subtle border border-qlf-border text-qlf-ink"
+                            title={`+1 ${dict.common.units.celsius}`}
+                          >
+                            <Plus className="w-3 h-3" />
+                          </button>
+                        </div>
+                      </div>
+                    );
+                  })}
                 </div>
               </div>
 
-              {/* 3 Interactive O/M/I Stepper Inputs */}
-              <div className="grid grid-cols-3 gap-2.5">
-                {side.columns.map((col) => {
-                  const val = wheelState[col.key];
-                  const zStatus = zoneByKey[col.key];
-                  const zCls = zoneBadgeClass(zStatus);
-
-                  return (
-                    <div
-                      key={col.key}
-                      className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 flex flex-col gap-2"
-                    >
-                      <div className="flex flex-wrap items-center justify-between gap-1">
-                        <span className="text-xs font-semibold text-slate-200 whitespace-nowrap">
-                          <span className="font-mono text-amber-400">
-                            {col.short}
-                          </span>{" "}
-                          · {dict.omi[col.labelKey]}
-                        </span>
-                        <span
-                          className={`text-xs px-1.5 py-0.5 rounded border whitespace-nowrap ${zCls}`}
-                        >
-                          {zoneLabels[zStatus]}
-                        </span>
-                      </div>
-
-                      <div className="flex items-center gap-1">
-                        <button
-                          type="button"
-                          aria-label={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]}) -1 ${dict.common.units.celsius}`}
-                          onClick={() => stepTemp(w, col.key, -1)}
-                          className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
-                          title={`-1 ${dict.common.units.celsius}`}
-                        >
-                          <Minus className="w-3 h-3" />
-                        </button>
-                        <OmiNumericInput
-                          value={val}
-                          ariaLabel={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]})`}
-                          onCommit={(parsed) => updateTemp(w, col.key, parsed)}
-                          className="w-full min-w-0 h-7 bg-[#121721] border border-[#1F2937] focus:border-amber-500 rounded text-center font-mono tabular-nums text-sm font-bold text-slate-100 outline-none"
-                        />
-                        <button
-                          type="button"
-                          aria-label={`${wheelMeta.code} ${col.short} (${dict.omi[col.labelKey]}) +1 ${dict.common.units.celsius}`}
-                          onClick={() => stepTemp(w, col.key, 1)}
-                          className="w-7 h-7 flex items-center justify-center rounded bg-[#121721] hover:bg-[#1C2533] border border-[#1F2937] text-slate-300"
-                          title={`+1 ${dict.common.units.celsius}`}
-                        >
-                          <Plus className="w-3 h-3" />
-                        </button>
-                      </div>
-                    </div>
-                  );
-                })}
-              </div>
-
-              {/* Pressure & Camber Diagnosis Badges */}
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
-                <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 space-y-1.5">
+              {/* Pressure & Camber Diagnosis Footer — Flattened Hairline Split */}
+              <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-qlf-border border-t border-qlf-border bg-qlf-surface-alt">
+                <div className="p-3 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs font-medium text-qlf-muted">
                       {dict.omi.pressureDiagHeading}
                     </span>
                     <span
-                      className={`text-xs font-semibold px-1.5 py-0.5 rounded border ${pBadgeCls}`}
+                      className={`text-xs font-semibold px-1.5 py-0.5 rounded-[2px] border ${pBadgeCls}`}
                     >
                       {pLabel}
                     </span>
                   </div>
-                  <p className="text-[0.8125rem] text-slate-300 leading-relaxed">
+                  <p className="text-[0.8125rem] text-qlf-secondary leading-relaxed">
                     {pAdvice}
                   </p>
                 </div>
 
-                <div className="bg-[#090C10] border border-[#1F2937] rounded-lg p-2.5 space-y-1.5">
+                <div className="p-3 space-y-1.5">
                   <div className="flex flex-wrap items-center justify-between gap-1">
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs font-medium text-qlf-muted">
                       {dict.omi.camberDiagHeading}
                     </span>
                     <span
-                      className={`text-xs font-semibold px-1.5 py-0.5 rounded border ${cBadgeCls}`}
+                      className={`text-xs font-semibold px-1.5 py-0.5 rounded-[2px] border ${cBadgeCls}`}
                     >
                       {cLabel}
                     </span>
                   </div>
-                  <p className="text-[0.8125rem] text-slate-300 leading-relaxed">
+                  <p className="text-[0.8125rem] text-qlf-secondary leading-relaxed">
                     {cAdvice}
                   </p>
                 </div>

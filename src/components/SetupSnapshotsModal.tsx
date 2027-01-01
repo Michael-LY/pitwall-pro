@@ -204,7 +204,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
       onClick={(e) => {
         if (e.target === e.currentTarget && !savingRef.current) onClose();
       }}
@@ -213,16 +213,16 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-3xl max-h-[86vh] flex flex-col shadow-2xl"
+        className="bg-qlf-surface border border-qlf-border-strong border-t-2 border-t-qlf-ink rounded-[2px] w-full max-w-3xl max-h-[86vh] flex flex-col shadow-qlf"
       >
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937] shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-qlf-border bg-qlf-surface-alt shrink-0">
           <div className="flex items-center gap-2.5">
-            <Layers className="w-5 h-5 text-cyan-400 shrink-0" />
+            <Layers className="w-5 h-5 text-qlf-accent-text shrink-0" />
             <div>
-              <h2 id={titleId} className="text-sm font-semibold text-slate-100">
+              <h2 id={titleId} className="font-display text-sm font-bold text-qlf-ink">
                 {dict.snapshots.title}
               </h2>
-              <p className="text-[0.8125rem] text-slate-400">
+              <p className="text-[0.8125rem] text-qlf-muted">
                 {dict.snapshots.subtitle}
               </p>
             </div>
@@ -231,7 +231,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
             type="button"
             onClick={onClose}
             aria-label={dict.common.actions.close}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-[#1C2533] transition-colors"
+            className="p-1.5 rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-subtle transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -241,16 +241,16 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
         <form
           noValidate
           onSubmit={handleSave}
-          className="px-5 py-3 border-b border-[#1F2937] space-y-2.5 shrink-0"
+          className="px-5 py-3 border-b border-qlf-border space-y-2.5 shrink-0"
         >
-          <div className="text-xs font-mono uppercase tracking-wider text-amber-400">
+          <div className="text-xs font-mono font-bold uppercase tracking-wider text-qlf-ink">
             {dict.snapshots.saveHeading}
           </div>
           <div className="flex flex-col sm:flex-row gap-2 sm:items-end">
             <div className="flex-1 min-w-0">
               <label
                 htmlFor={`${titleId}-name`}
-                className="block text-[0.8125rem] text-slate-400 mb-1"
+                className="block text-[0.8125rem] text-qlf-muted mb-1"
               >
                 {dict.snapshots.nameLabel}
               </label>
@@ -261,13 +261,13 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                 value={name}
                 onChange={(e) => setName(e.target.value)}
                 placeholder={dict.snapshots.namePlaceholder}
-                className="w-full bg-[#090C10] border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+                className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none"
               />
             </div>
             <button
               type="submit"
               disabled={saving}
-              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-[#090C10] disabled:opacity-50 transition-colors shrink-0"
+              className="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 rounded-[2px] text-xs font-bold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg disabled:opacity-50 transition-colors shrink-0"
             >
               <Save className="w-3.5 h-3.5 shrink-0" />
               {saving ? dict.snapshots.saving : dict.snapshots.saveBtn}
@@ -276,7 +276,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
           <div>
             <label
               htmlFor={`${titleId}-notes`}
-              className="block text-[0.8125rem] text-slate-400 mb-1"
+              className="block text-[0.8125rem] text-qlf-muted mb-1"
             >
               {dict.snapshots.notesLabel}
             </label>
@@ -286,27 +286,27 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
               placeholder={dict.snapshots.notesPlaceholder}
-              className="w-full bg-[#090C10] border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none resize-none"
+              className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none resize-none"
             />
           </div>
         </form>
 
         {/* Snapshot list */}
         <div className="flex-1 min-h-0 overflow-y-auto px-5 py-3 space-y-2">
-          <div className="text-xs font-mono uppercase tracking-wider text-cyan-400">
+          <div className="text-xs font-mono font-bold uppercase tracking-wider text-qlf-accent-text">
             {fmt(dict.snapshots.listHeading, { count: snapshots.length })}
           </div>
 
           {unavailable ? (
-            <div className="text-[0.8125rem] text-slate-400 border border-dashed border-[#1F2937] rounded px-3 py-4">
+            <div className="text-[0.8125rem] text-qlf-muted border border-dashed border-qlf-border-strong rounded-[2px] px-3 py-4">
               {dict.snapshots.unavailable}
             </div>
           ) : loading ? (
-            <div className="text-[0.8125rem] text-slate-400 px-1 py-2">
+            <div className="text-[0.8125rem] text-qlf-muted px-1 py-2">
               {dict.titleBar.loadingPanel}
             </div>
           ) : snapshots.length === 0 ? (
-            <div className="text-[0.8125rem] text-slate-500 border border-dashed border-[#1F2937] rounded px-3 py-4 leading-relaxed">
+            <div className="text-[0.8125rem] text-qlf-muted border border-dashed border-qlf-border-strong rounded-[2px] px-3 py-4 leading-relaxed">
               {dict.snapshots.empty}
             </div>
           ) : (
@@ -316,19 +316,19 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                 return (
                   <li
                     key={snapshot.id}
-                    className="rounded-lg bg-[#0E131A] border border-[#1F2937] px-3 py-2.5 space-y-1"
+                    className="rounded-[2px] bg-qlf-surface-alt border border-qlf-border px-3 py-2.5 space-y-1"
                   >
                     <div className="flex flex-wrap items-start justify-between gap-2">
                       <div className="min-w-0">
                         <div className="flex items-center gap-1.5">
-                          <span className="text-xs font-semibold text-slate-100 break-words">
+                          <span className="text-xs font-bold text-qlf-ink break-words">
                             {snapshot.name}
                           </span>
                           {isActivePreset && (
-                            <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 shrink-0" />
+                            <span className="w-1.5 h-1.5 bg-qlf-ok shrink-0" />
                           )}
                         </div>
-                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[0.8125rem] text-slate-400">
+                        <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 mt-1 text-[0.8125rem] text-qlf-muted">
                           <span>
                             {dict.snapshots.trackLabel}: {snapshot.trackName || "-"}
                           </span>
@@ -339,7 +339,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                             {dict.snapshots.presetLabel}: {snapshot.presetId || "-"}
                           </span>
                         </div>
-                        <div className="mt-1 font-mono text-[0.8125rem] tabular-nums text-cyan-300 break-words">
+                        <div className="mt-1 font-mono text-[0.8125rem] tabular-nums text-qlf-accent-text font-semibold break-words">
                           {dict.snapshots.coldLabel}:
                           {" "}
                           {["fl", "fr", "rl", "rr"]
@@ -352,7 +352,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                             .join(" · ")}{" "}
                           {dict.common.units.bar}
                         </div>
-                        <div className="text-xs text-slate-500 mt-0.5">
+                        <div className="text-xs text-qlf-muted mt-0.5">
                           {dict.snapshots.updatedLabel}: {snapshot.updatedAt}
                         </div>
                       </div>
@@ -362,9 +362,9 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                           <div
                             role="alertdialog"
                             aria-label={dict.snapshots.confirmDelete}
-                            className="flex flex-wrap items-center gap-1.5 bg-red-500/10 border border-red-500/40 rounded px-1.5 py-1"
+                            className="flex flex-wrap items-center gap-1.5 bg-qlf-alert-bg border border-qlf-alert rounded-[2px] px-1.5 py-1"
                           >
-                            <span className="text-[0.8125rem] text-red-200">
+                            <span className="text-[0.8125rem] text-qlf-alert-text">
                               {fmt(dict.snapshots.confirmDelete, {
                                 name: snapshot.name,
                               })}
@@ -373,7 +373,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                               type="button"
                               disabled={deletingId !== null}
                               onClick={() => void handleDelete(snapshot.id)}
-                              className="text-[0.8125rem] font-semibold text-red-300 hover:text-red-200 disabled:opacity-50"
+                              className="text-[0.8125rem] font-bold text-qlf-alert-text hover:underline disabled:opacity-50"
                             >
                               {deletingId === snapshot.id
                                 ? dict.common.actions.deleting
@@ -383,7 +383,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                               type="button"
                               disabled={deletingId === snapshot.id}
                               onClick={() => setConfirmId(null)}
-                              className="text-[0.8125rem] text-slate-400 hover:text-white disabled:opacity-50"
+                              className="text-[0.8125rem] text-qlf-secondary hover:text-qlf-ink disabled:opacity-50"
                             >
                               {dict.snapshots.cancel}
                             </button>
@@ -393,7 +393,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                             <button
                               type="button"
                               onClick={() => handleApply(snapshot)}
-                              className="inline-flex items-center gap-1 text-[0.8125rem] px-2 py-1 rounded bg-cyan-500/10 border border-cyan-500/40 text-cyan-300 hover:bg-cyan-500/20 transition-colors"
+                              className="inline-flex items-center gap-1 text-[0.8125rem] font-semibold px-2 py-1 rounded-[2px] bg-qlf-tint-soft border border-qlf-accent text-qlf-ink hover:bg-qlf-tint transition-colors"
                             >
                               <Upload className="w-3 h-3 shrink-0" />
                               {dict.snapshots.loadBtn}
@@ -404,7 +404,7 @@ export const SetupSnapshotsModal: React.FC<SetupSnapshotsModalProps> = ({
                               title={dict.snapshots.deleteBtn}
                               aria-label={`${dict.snapshots.deleteBtn}: ${snapshot.name}`}
                               onClick={() => setConfirmId(snapshot.id)}
-                              className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-[#090C10] disabled:opacity-50"
+                              className="p-1 rounded-[2px] text-qlf-muted hover:text-qlf-alert-text hover:bg-qlf-surface disabled:opacity-50"
                             >
                               <Trash2 className="w-3.5 h-3.5" />
                             </button>

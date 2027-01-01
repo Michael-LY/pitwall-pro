@@ -20,6 +20,7 @@ import type {
   PagedMeasurementLogs,
   TyreSetSummary,
 } from "../types/telemetry";
+import { QuantizedLineField } from "./QuantizedLineField";
 import { RecordLogModal } from "./RecordLogModal";
 import {
   HistoryFilters,
@@ -697,13 +698,13 @@ export function HistoryLogTab({
         {errorMsg && logs.length > 0 && (
           <div
             role="alert"
-            className="bg-red-500/10 border border-red-500/40 rounded-lg px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
+            className="bg-qlf-alert-bg border border-qlf-alert border-l-[3px] rounded-none px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs"
           >
-            <span className="text-red-300 font-mono break-words">{errorMsg}</span>
+            <span className="text-qlf-alert-text font-mono break-words">{errorMsg}</span>
             <button
               type="button"
               onClick={() => void loadData()}
-              className="px-2.5 py-1 rounded bg-red-500/20 border border-red-500/40 text-red-200 hover:bg-red-500/30"
+              className="px-2.5 py-1 rounded-[2px] bg-qlf-surface border border-qlf-alert text-qlf-alert-text hover:bg-qlf-alert-bg"
             >
               {dict.common.actions.retry}
             </button>
@@ -713,69 +714,78 @@ export function HistoryLogTab({
           <div
             role="status"
             aria-live="polite"
-            className="bg-[#121721] border border-[#1F2937] rounded-lg p-8 text-center text-xs text-slate-400 font-mono"
+            className="telemetry-card rounded-none p-8 text-center text-xs text-qlf-muted font-mono"
           >
             {dict.history.loadingLogs}
           </div>
         ) : errorMsg && logs.length === 0 ? (
           <div
             role="alert"
-            className="bg-[#121721] border border-red-500/35 rounded-lg p-10 text-center"
+            className="telemetry-card rounded-none border-t-2 border-t-qlf-alert p-10 text-center"
           >
-            <AlertTriangle className="w-8 h-8 text-red-400 mx-auto mb-2.5" />
-            <div className="text-sm font-medium text-red-300 mb-1">
+            <AlertTriangle className="w-8 h-8 text-qlf-alert mx-auto mb-2.5" />
+            <div className="font-display text-base font-bold text-qlf-alert-text mb-1">
               {dict.history.loadErrorTitle}
             </div>
-            <p className="text-xs text-slate-400 font-mono max-w-lg mx-auto mb-4 break-words">
+            <p className="text-xs text-qlf-secondary font-mono max-w-lg mx-auto mb-4 break-words">
               {errorMsg}
             </p>
             <button
               type="button"
               onClick={() => void loadData()}
-              className="text-xs px-3.5 py-1.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25"
+              className="text-xs font-semibold px-3.5 py-1.5 rounded-[2px] bg-qlf-accent text-qlf-accent-fg hover:bg-qlf-accent-bright"
             >
               {dict.common.actions.retry}
             </button>
           </div>
         ) : logs.length === 0 ? (
-          <div className="bg-[#121721] border border-[#1F2937] rounded-lg p-10 text-center">
-            <Calendar className="w-8 h-8 text-slate-600 mx-auto mb-2.5" />
-            <div className="text-sm font-medium text-slate-300 mb-1">
-              {hasActiveFilter ? dict.history.emptyFilteredTitle : dict.history.emptyAllTitle}
+          <div className="relative overflow-hidden telemetry-card rounded-none border-t-2 border-t-qlf-ink p-12 text-center">
+            <QuantizedLineField
+              variant="hero"
+              interactive={true}
+              className="absolute inset-0"
+            />
+            <div className="relative z-10 max-w-md mx-auto">
+              <div className="w-11 h-11 mx-auto mb-3 bg-qlf-inv text-qlf-inv-fg flex items-center justify-center rounded-[2px]">
+                <Calendar className="w-5 h-5" />
+              </div>
+              <div className="font-display text-lg font-bold text-qlf-ink mb-1.5">
+                {hasActiveFilter ? dict.history.emptyFilteredTitle : dict.history.emptyAllTitle}
+              </div>
+              <p className="text-xs text-qlf-secondary mb-4 leading-relaxed">
+                {hasActiveFilter
+                  ? dict.history.emptyFilteredDesc
+                  : dict.history.emptyAllDesc}
+              </p>
+              {hasActiveFilter && (
+                <button
+                  type="button"
+                  onClick={handleResetFilters}
+                  className="text-xs font-semibold px-3.5 py-1.5 rounded-[2px] bg-qlf-accent text-qlf-accent-fg hover:bg-qlf-accent-bright"
+                >
+                  {dict.history.clearAllFilters}
+                </button>
+              )}
             </div>
-            <p className="text-xs text-slate-500 mb-4">
-              {hasActiveFilter
-                ? dict.history.emptyFilteredDesc
-                : dict.history.emptyAllDesc}
-            </p>
-            {hasActiveFilter && (
-              <button
-                type="button"
-                onClick={handleResetFilters}
-                className="text-xs px-3 py-1.5 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25"
-              >
-                {dict.history.clearAllFilters}
-              </button>
-            )}
           </div>
         ) : (
           <>
-            <div className="flex flex-wrap items-center justify-between gap-2 bg-[#121721] border border-[#1F2937] rounded-lg px-3 py-2">
-              <label className="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+            <div className="flex flex-wrap items-center justify-between gap-2 telemetry-card rounded-none px-3 py-2">
+              <label className="inline-flex items-center gap-2 text-xs text-qlf-ink cursor-pointer">
                 <input
                   type="checkbox"
                   checked={allVisibleSelected}
                   onChange={handleToggleSelectAllVisible}
                   aria-label={dict.history.selectAll}
-                  className="w-3.5 h-3.5 rounded border-[#1F2937] bg-carbon-900 accent-amber-500 cursor-pointer"
+                  className="w-3.5 h-3.5 rounded-[1px] border-qlf-border-strong bg-qlf-surface accent-[#2152e7] cursor-pointer"
                 />
                 <span className="font-mono tabular-nums">
                   {fmt(dict.history.selectedCount, { count: selectedIds.size })}
                 </span>
               </label>
               {confirmBatchDelete ? (
-                <div className="inline-flex flex-wrap items-center gap-2 bg-red-500/10 border border-red-500/40 rounded px-2.5 py-1.5">
-                  <span className="text-xs text-red-300">
+                <div className="inline-flex flex-wrap items-center gap-2 bg-qlf-alert-bg border border-qlf-alert rounded-[2px] px-2.5 py-1.5">
+                  <span className="text-xs text-qlf-alert-text font-medium">
                     {fmt(dict.history.batchDeleteWarning, {
                       count: selectedIds.size,
                     })}
@@ -784,18 +794,18 @@ export function HistoryLogTab({
                     type="button"
                     disabled={batchDeleting}
                     onClick={() => void handleBatchDelete()}
-                    className="text-xs font-semibold text-red-400 hover:text-red-300 disabled:opacity-50"
+                    className="text-xs font-bold text-qlf-alert-text hover:underline disabled:opacity-50"
                   >
                     {batchDeleting
                       ? dict.history.batchDeleting
                       : dict.history.batchConfirmBtn}
                   </button>
-                  <span className="text-slate-600">|</span>
+                  <span className="text-qlf-border-strong">|</span>
                   <button
                     type="button"
                     disabled={batchDeleting}
                     onClick={() => setConfirmBatchDelete(false)}
-                    className="text-xs text-slate-400 hover:text-slate-200 disabled:opacity-50"
+                    className="text-xs text-qlf-secondary hover:text-qlf-ink disabled:opacity-50"
                   >
                     {dict.history.cancel}
                   </button>
@@ -805,7 +815,7 @@ export function HistoryLogTab({
                   type="button"
                   disabled={selectedIds.size === 0}
                   onClick={() => setConfirmBatchDelete(true)}
-                  className="inline-flex items-center gap-1.5 text-xs px-2.5 py-1.5 rounded bg-red-500/10 border border-red-500/40 text-red-300 hover:bg-red-500/20 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium px-2.5 py-1.5 rounded-[2px] bg-qlf-alert-bg border border-qlf-alert text-qlf-alert-text hover:opacity-90 disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   {fmt(dict.history.batchDeleteBtn, {
@@ -830,7 +840,7 @@ export function HistoryLogTab({
               />
             ))}
             <div className="pt-1 pb-2 flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs font-mono tabular-nums text-slate-400">
+              <span className="text-xs font-mono tabular-nums text-qlf-muted">
                 {fmt(dict.history.shownOfTotal, {
                   shown: logs.length,
                   total: totalDisplay,
@@ -841,7 +851,7 @@ export function HistoryLogTab({
                   type="button"
                   disabled={loadingMore}
                   onClick={() => void handleLoadMore()}
-                  className="text-xs font-mono px-4 py-2 rounded-lg bg-[#121721] border border-[#1F2937] text-cyan-300 hover:border-cyan-500/50 hover:bg-cyan-500/10 disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
+                  className="text-xs font-mono font-semibold px-4 py-2 rounded-[2px] bg-qlf-surface border border-qlf-border-strong text-qlf-accent-text hover:border-qlf-accent hover:bg-qlf-tint-faint disabled:opacity-50 disabled:cursor-not-allowed transition-colors"
                 >
                   {loadingMore
                     ? dict.history.loadingMoreLogs
@@ -863,7 +873,7 @@ export function HistoryLogTab({
 
       {editingSet && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !setBusyRef.current) {
               setEditingSet(null);
@@ -874,12 +884,12 @@ export function HistoryLogTab({
             role="dialog"
             aria-modal="true"
             aria-labelledby={`${baseId}-edit-set-title`}
-            className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-md shadow-2xl"
+            className="bg-qlf-surface border border-qlf-border-strong border-t-2 border-t-qlf-ink rounded-[2px] w-full max-w-md shadow-qlf"
           >
-            <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937]">
+            <div className="flex items-center justify-between px-5 py-3.5 border-b border-qlf-border bg-qlf-surface-alt">
               <h2
                 id={`${baseId}-edit-set-title`}
-                className="text-sm font-semibold text-slate-100"
+                className="font-display text-sm font-bold text-qlf-ink"
               >
                 {dict.history.editSetTitle}
               </h2>
@@ -888,7 +898,7 @@ export function HistoryLogTab({
                 disabled={setSaving}
                 aria-label={dict.common.actions.close}
                 onClick={() => setEditingSet(null)}
-                className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 disabled:opacity-50 transition-colors"
+                className="p-1.5 rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-50 transition-colors"
               >
                 <span aria-hidden="true">×</span>
               </button>
@@ -897,7 +907,7 @@ export function HistoryLogTab({
               <div>
                 <label
                   htmlFor={`${baseId}-edit-set-code`}
-                  className="block text-[0.8125rem] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-qlf-muted mb-1"
                 >
                   {dict.history.editSetCodeLabel}
                 </label>
@@ -911,13 +921,13 @@ export function HistoryLogTab({
                       setCode: e.target.value,
                     }))
                   }
-                  className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono text-amber-300 outline-none"
+                  className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono font-semibold text-qlf-ink outline-none"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${baseId}-edit-set-compound`}
-                  className="block text-[0.8125rem] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-qlf-muted mb-1"
                 >
                   {dict.history.editSetCompoundLabel}
                 </label>
@@ -931,13 +941,13 @@ export function HistoryLogTab({
                       compound: e.target.value,
                     }))
                   }
-                  className="w-full bg-carbon-900 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs text-slate-100 outline-none"
+                  className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs text-qlf-ink outline-none"
                 />
               </div>
               <div>
                 <label
                   htmlFor={`${baseId}-edit-set-notes`}
-                  className="block text-[0.8125rem] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-qlf-muted mb-1"
                 >
                   {dict.history.editSetNotesLabel}
                 </label>
@@ -951,22 +961,22 @@ export function HistoryLogTab({
                       notes: e.target.value,
                     }))
                   }
-                  className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-2 text-xs text-slate-100 outline-none resize-none"
+                  className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-2 text-xs text-qlf-ink outline-none resize-none"
                 />
               </div>
-              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#1F2937]">
+              <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-qlf-border">
                 <button
                   type="button"
                   disabled={setSaving}
                   onClick={() => setEditingSet(null)}
-                  className="px-4 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white disabled:opacity-50 transition-colors"
+                  className="px-4 py-2 rounded-[2px] text-xs font-medium bg-qlf-surface border border-qlf-border text-qlf-secondary hover:text-qlf-ink disabled:opacity-50 transition-colors"
                 >
                   {dict.history.cancel}
                 </button>
                 <button
                   type="submit"
                   disabled={setSaving}
-                  className="px-5 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+                  className="px-5 py-2 rounded-[2px] text-xs font-bold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg disabled:opacity-50 transition-colors"
                 >
                   {setSaving
                     ? dict.history.editSetSavingBtn
@@ -980,7 +990,7 @@ export function HistoryLogTab({
 
       {deletingSet && (
         <div
-          className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+          className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
           onClick={(e) => {
             if (e.target === e.currentTarget && !setBusyRef.current) {
               setDeletingSet(null);
@@ -991,29 +1001,29 @@ export function HistoryLogTab({
             role="alertdialog"
             aria-modal="true"
             aria-labelledby={`${baseId}-delete-set-title`}
-            className="bg-[#121721] border border-red-500/40 rounded-xl w-full max-w-md p-5 shadow-2xl space-y-3"
+            className="bg-qlf-surface border border-qlf-alert border-t-2 border-t-qlf-alert rounded-[2px] w-full max-w-md p-5 shadow-qlf space-y-3"
           >
             <div className="flex items-center gap-2">
-              <AlertTriangle className="w-5 h-5 text-red-400 shrink-0" />
+              <AlertTriangle className="w-5 h-5 text-qlf-alert shrink-0" />
               <h2
                 id={`${baseId}-delete-set-title`}
-                className="text-sm font-semibold text-slate-100"
+                className="font-display text-sm font-bold text-qlf-ink"
               >
                 {dict.history.deleteSetTitle}
               </h2>
             </div>
-            <p className="text-xs text-slate-300 leading-relaxed">
+            <p className="text-xs text-qlf-secondary leading-relaxed">
               {fmt(dict.history.deleteSetCascadeWarning, {
                 code: deletingSet.setCode,
                 count: deletingSet.totalLogs,
               })}
             </p>
-            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-[#1F2937]">
+            <div className="flex items-center justify-end gap-2.5 pt-2 border-t border-qlf-border">
               <button
                 type="button"
                 disabled={setDeleting}
                 onClick={() => setDeletingSet(null)}
-                className="px-4 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white disabled:opacity-50 transition-colors"
+                className="px-4 py-2 rounded-[2px] text-xs font-medium bg-qlf-surface border border-qlf-border text-qlf-secondary hover:text-qlf-ink disabled:opacity-50 transition-colors"
               >
                 {dict.history.cancel}
               </button>
@@ -1021,7 +1031,7 @@ export function HistoryLogTab({
                 type="button"
                 disabled={setDeleting}
                 onClick={() => void executeDeleteSet(deletingSet, true)}
-                className="px-4 py-2 rounded text-xs font-semibold bg-red-500 hover:bg-red-400 text-white disabled:opacity-50 transition-colors"
+                className="px-4 py-2 rounded-[2px] text-xs font-bold bg-qlf-alert hover:opacity-90 text-[#fafaf8] disabled:opacity-50 transition-colors"
               >
                 {setDeleting
                   ? dict.history.setDeleting

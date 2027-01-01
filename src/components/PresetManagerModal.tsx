@@ -366,24 +366,24 @@ export function PresetManagerModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4"
+      className="fixed inset-0 z-50 qlf-modal-backdrop flex items-center justify-center p-4"
       onClick={handleBackdropClick}
     >
       <div
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
-        className="bg-[#121721] border border-[#1F2937] rounded-xl w-full max-w-5xl h-[86vh] flex flex-col shadow-2xl"
+        className="bg-qlf-surface border border-qlf-border-strong border-t-2 border-t-qlf-ink rounded-[2px] w-full max-w-5xl h-[86vh] flex flex-col shadow-qlf"
       >
         {/* Header */}
-        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[#1F2937] shrink-0">
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-qlf-border bg-qlf-surface-alt shrink-0">
           <div className="flex items-center gap-2.5">
-            <Sliders className="w-5 h-5 text-cyan-400" />
+            <Sliders className="w-5 h-5 text-qlf-accent-text" />
             <div>
-              <h2 id={titleId} className="text-sm font-semibold text-slate-100">
+              <h2 id={titleId} className="font-display text-sm font-bold text-qlf-ink">
                 {dict.presetModal.title}
               </h2>
-              <p className="text-[0.8125rem] text-slate-400">
+              <p className="text-[0.8125rem] text-qlf-muted">
                 {dict.presetModal.subtitle}
               </p>
             </div>
@@ -393,7 +393,7 @@ export function PresetManagerModal({
             onClick={onClose}
             disabled={saving || deletingId !== null}
             aria-label={dict.common.actions.close}
-            className="p-1.5 rounded text-slate-400 hover:text-white hover:bg-carbon-800 disabled:opacity-50 transition-colors"
+            className="p-1.5 rounded-[2px] text-qlf-muted hover:text-qlf-ink hover:bg-qlf-surface-subtle disabled:opacity-50 transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -402,27 +402,27 @@ export function PresetManagerModal({
         {/* Body: Left List + Right Form */}
         <div className="flex-1 min-h-0 grid grid-cols-1 md:grid-cols-12">
           {/* Left Preset List */}
-          <aside className="md:col-span-5 border-b md:border-b-0 md:border-r border-[#1F2937] flex flex-col min-h-0 bg-carbon-900/50">
-            <div className="p-3 border-b border-[#1F2937] flex items-center justify-between">
-              <span className="text-[0.8125rem] font-mono uppercase tracking-wider text-slate-400">
+          <aside className="md:col-span-5 border-b md:border-b-0 md:border-r border-qlf-border flex flex-col min-h-0 bg-qlf-surface-alt">
+            <div className="p-3 border-b border-qlf-border flex items-center justify-between">
+              <span className="text-[0.8125rem] font-mono font-bold uppercase tracking-wider text-qlf-muted">
                 {fmt(dict.presetModal.listHeader, { count: presets.length })}
               </span>
               <button
                 type="button"
                 onClick={handleStartBlank}
-                className="inline-flex items-center gap-1 text-xs font-medium px-2.5 py-1 rounded bg-amber-500/15 border border-amber-500/40 text-amber-300 hover:bg-amber-500/25 transition-colors"
+                className="inline-flex items-center gap-1 text-xs font-bold px-2.5 py-1 rounded-[2px] bg-qlf-accent text-qlf-accent-fg hover:bg-qlf-accent-bright transition-colors"
               >
                 <Plus className="w-3.5 h-3.5" />
                 {dict.presetModal.newCustomBtn}
               </button>
             </div>
 
-            <div className="px-3 py-2 border-b border-[#1F2937] flex items-center gap-1.5">
+            <div className="px-3 py-2 border-b border-qlf-border flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => void handleExportPresets()}
                 disabled={exporting || importing}
-                className="flex-1 inline-flex items-center justify-center gap-1 text-[0.8125rem] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-cyan-300 hover:border-cyan-500/40 disabled:opacity-50 transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1 text-[0.8125rem] font-medium px-2 py-1 rounded-[2px] bg-qlf-surface border border-qlf-border text-qlf-ink hover:border-qlf-accent disabled:opacity-50 transition-colors"
               >
                 <Download className="w-3 h-3" />
                 {exporting
@@ -433,7 +433,7 @@ export function PresetManagerModal({
                 type="button"
                 onClick={() => void handleImportPresets()}
                 disabled={exporting || importing}
-                className="flex-1 inline-flex items-center justify-center gap-1 text-[0.8125rem] font-medium px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 disabled:opacity-50 transition-colors"
+                className="flex-1 inline-flex items-center justify-center gap-1 text-[0.8125rem] font-medium px-2 py-1 rounded-[2px] bg-qlf-surface border border-qlf-border text-qlf-ink hover:border-qlf-border-strong disabled:opacity-50 transition-colors"
               >
                 <Upload className="w-3 h-3" />
                 {importing
@@ -445,11 +445,11 @@ export function PresetManagerModal({
             <div className="flex-1 overflow-y-auto p-3 space-y-4">
               {/* Custom Presets Group */}
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-amber-400 mb-1.5 px-1">
+                <div className="text-xs font-mono font-bold uppercase tracking-wider text-qlf-ink mb-1.5 px-1">
                   {fmt(dict.presetModal.customGroupHeader, { count: customPresets.length })}
                 </div>
                 {customPresets.length === 0 ? (
-                  <div className="text-[0.8125rem] text-slate-500 px-2 py-2 border border-dashed border-[#1F2937] rounded">
+                  <div className="text-[0.8125rem] text-qlf-muted px-2 py-2 border border-dashed border-qlf-border-strong rounded-[2px]">
                     {dict.presetModal.emptyCustomHint}
                   </div>
                 ) : (
@@ -460,10 +460,10 @@ export function PresetManagerModal({
                       return (
                         <div
                           key={p.id}
-                          className={`rounded-lg p-2.5 border transition-colors ${
+                          className={`rounded-[2px] p-2.5 border transition-colors ${
                             selected
-                              ? "bg-amber-500/10 border-amber-500"
-                              : "bg-[#121721] border-[#1F2937] hover:border-slate-600"
+                              ? "bg-qlf-tint-soft border-qlf-accent border-l-[3px]"
+                              : "bg-qlf-surface border-qlf-border hover:border-qlf-border-strong"
                           }`}
                         >
                           <div className="flex flex-wrap items-start justify-between gap-2">
@@ -474,18 +474,18 @@ export function PresetManagerModal({
                               className="min-w-0 flex-1 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-amber-400 rounded"
                             >
                               <div className="flex items-center gap-1.5">
-                                <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
+                                <span className="text-xs font-bold text-qlf-ink leading-snug break-words">
                                   {presetName(p)}
                                 </span>
                                 {isCurrent && (
                                   <span
-                                    className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                                    className="w-2 h-2 bg-qlf-ok shrink-0"
                                     title={dict.presetModal.activeTitle}
                                   />
                                 )}
                               </div>
-                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[0.8125rem] font-mono tabular-nums text-slate-400">
-                                <span className="text-amber-300 bg-amber-500/10 border border-amber-500/25 px-1.5 py-0.2 rounded text-xs">
+                              <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[0.75rem] font-mono tabular-nums text-qlf-muted">
+                                <span className="text-qlf-inv-fg bg-qlf-inv px-1.5 py-0.5 rounded-[2px] text-[0.7rem]">
                                   {dict.presetModal.customBadge}
                                 </span>
                                 <span>{categoryLabel(p.category)}</span>
@@ -499,12 +499,12 @@ export function PresetManagerModal({
 
                             <div className="flex items-center gap-1 shrink-0">
                               {confirmDeleteId === p.id ? (
-                                <div className="inline-flex flex-wrap items-center gap-1 bg-red-500/15 border border-red-500/40 rounded px-1.5 py-0.5">
+                                <div className="inline-flex flex-wrap items-center gap-1 bg-qlf-alert-bg border border-qlf-alert rounded-[2px] px-1.5 py-0.5">
                                   <button
                                     type="button"
                                     disabled={deletingId !== null}
                                     onClick={() => void handleDelete(p.id)}
-                                    className="text-[0.8125rem] font-semibold text-red-400 hover:text-red-300 disabled:opacity-50"
+                                    className="text-[0.8125rem] font-bold text-qlf-alert-text hover:underline disabled:opacity-50"
                                   >
                                     {deletingId === p.id
                                       ? dict.common.actions.deleting
@@ -514,7 +514,7 @@ export function PresetManagerModal({
                                     type="button"
                                     disabled={deletingId === p.id}
                                     onClick={() => setConfirmDeleteId(null)}
-                                    className="text-[0.8125rem] text-slate-400 hover:text-white disabled:opacity-50"
+                                    className="text-[0.8125rem] text-qlf-secondary hover:text-qlf-ink disabled:opacity-50"
                                   >
                                     {dict.common.actions.cancel}
                                   </button>
@@ -526,7 +526,7 @@ export function PresetManagerModal({
                                   title={dict.presetModal.deleteCustomTitle}
                                   aria-label={`${dict.presetModal.deleteCustomTitle}: ${presetName(p)}`}
                                   onClick={() => setConfirmDeleteId(p.id)}
-                                  className="p-1 rounded text-slate-400 hover:text-red-400 hover:bg-carbon-900 disabled:opacity-50"
+                                  className="p-1 rounded-[2px] text-qlf-muted hover:text-qlf-alert-text hover:bg-qlf-surface-alt disabled:opacity-50"
                                 >
                                   <Trash2 className="w-3.5 h-3.5" />
                                 </button>
@@ -542,7 +542,7 @@ export function PresetManagerModal({
 
               {/* Builtin Presets Group */}
               <div>
-                <div className="text-xs font-mono uppercase tracking-wider text-cyan-400 mb-1.5 px-1">
+                <div className="text-xs font-mono font-bold uppercase tracking-wider text-qlf-accent-text mb-1.5 px-1">
                   {fmt(dict.presetModal.builtinGroupHeader, { count: builtinPresets.length })}
                 </div>
                 <div className="space-y-1.5">
@@ -552,10 +552,10 @@ export function PresetManagerModal({
                     return (
                       <div
                         key={p.id}
-                        className={`rounded-lg p-2.5 border transition-colors ${
+                        className={`rounded-[2px] p-2.5 border transition-colors ${
                           selected
-                            ? "bg-cyan-500/10 border-cyan-500"
-                            : "bg-[#121721] border-[#1F2937] hover:border-slate-600"
+                            ? "bg-qlf-tint-soft border-qlf-accent border-l-[3px]"
+                            : "bg-qlf-surface border-qlf-border hover:border-qlf-border-strong"
                         }`}
                       >
                         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -566,18 +566,18 @@ export function PresetManagerModal({
                             className="min-w-0 flex-1 text-left focus:outline-none focus-visible:ring-1 focus-visible:ring-cyan-400 rounded"
                           >
                             <div className="flex items-center gap-1.5">
-                              <span className="text-xs font-semibold text-slate-100 leading-snug break-words">
+                              <span className="text-xs font-bold text-qlf-ink leading-snug break-words">
                                 {presetName(p)}
                               </span>
                               {isCurrent && (
                                 <span
-                                  className="w-2 h-2 rounded-full bg-emerald-400 shrink-0"
+                                  className="w-2 h-2 bg-qlf-ok shrink-0"
                                   title={dict.presetModal.activeTitle}
                                 />
                               )}
                             </div>
-                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[0.8125rem] font-mono tabular-nums text-slate-400">
-                              <span className="text-cyan-300 bg-cyan-500/10 border border-cyan-500/25 px-1.5 py-0.2 rounded text-xs">
+                            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 mt-1 text-[0.75rem] font-mono tabular-nums text-qlf-muted">
+                              <span className="text-qlf-accent-text bg-qlf-tint-faint border border-qlf-accent/40 px-1.5 py-0.5 rounded-[2px] text-[0.7rem]">
                                 {dict.presetModal.builtinBadge}
                               </span>
                               <span>{categoryLabel(p.category)}</span>
@@ -593,7 +593,7 @@ export function PresetManagerModal({
                             type="button"
                             onClick={() => handleClonePreset(p)}
                             title={dict.presetModal.cloneTitle}
-                            className="shrink-0 inline-flex items-center gap-1 text-[0.8125rem] px-2 py-1 rounded bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-amber-300 hover:border-amber-500/40 transition-colors"
+                            className="shrink-0 inline-flex items-center gap-1 text-[0.75rem] font-medium px-2 py-1 rounded-[2px] bg-qlf-surface-alt border border-qlf-border text-qlf-ink hover:border-qlf-accent transition-colors"
                           >
                             <Copy className="w-3 h-3" />
                             {dict.presetModal.cloneBtn}
@@ -611,27 +611,27 @@ export function PresetManagerModal({
           <form
             noValidate
             onSubmit={handleSave}
-            className="md:col-span-7 overflow-y-auto p-5 flex flex-col justify-between gap-4"
+            className="md:col-span-7 overflow-y-auto p-5 flex flex-col justify-between gap-4 bg-qlf-surface"
           >
             <div className="space-y-4">
               {isReadOnly ? (
-                <div className="flex flex-wrap items-center justify-between gap-2 bg-cyan-500/10 border border-cyan-500/30 rounded-lg px-3.5 py-2.5">
-                  <div className="flex items-center gap-2 text-xs text-cyan-300">
+                <div className="flex flex-wrap items-center justify-between gap-2 bg-qlf-tint-faint border border-qlf-accent border-l-[3px] rounded-none px-3.5 py-2.5">
+                  <div className="flex items-center gap-2 text-xs text-qlf-ink">
                     <Lock className="w-4 h-4 shrink-0" />
                     <span>{dict.presetModal.readOnlyNotice}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => handleClonePreset(draft)}
-                    className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded bg-amber-500 hover:bg-amber-400 text-carbon-950 transition-colors"
+                    className="inline-flex items-center gap-1.5 text-xs font-bold px-3 py-1.5 rounded-[2px] bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg transition-colors"
                   >
                     <Copy className="w-3.5 h-3.5" />
                     {dict.presetModal.cloneAsNewBtn}
                   </button>
                 </div>
               ) : (
-                <div className="flex items-center justify-between bg-amber-500/10 border border-amber-500/30 rounded-lg px-3.5 py-2">
-                  <span className="text-xs font-medium text-amber-300">
+                <div className="flex items-center justify-between bg-qlf-surface-alt border border-qlf-border-strong border-l-[3px] border-l-qlf-ink rounded-none px-3.5 py-2">
+                  <span className="text-xs font-semibold text-qlf-ink font-mono">
                     {isCreatingNew
                       ? dict.presetModal.creatingBanner
                       : fmt(dict.presetModal.editingBanner, { id: draft.id })}
@@ -643,7 +643,7 @@ export function PresetManagerModal({
                 <div className="sm:col-span-2">
                   <label
                     htmlFor={`${baseId}-name`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.nameLabel}
                   </label>
@@ -654,13 +654,13 @@ export function PresetManagerModal({
                     value={isReadOnly ? presetName(draft) : draft.name}
                     onChange={(e) => setDraft({ ...draft, name: e.target.value })}
                     placeholder={dict.presetModal.namePlaceholder}
-                    className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-2 text-xs text-slate-100 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-3 py-2 text-xs text-qlf-ink outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor={`${baseId}-category`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.categoryLabel}
                   </label>
@@ -671,7 +671,7 @@ export function PresetManagerModal({
                     onChange={(e) =>
                       setDraft({ ...draft, category: e.target.value })
                     }
-                    className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-2 text-xs text-slate-100 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-2 text-xs text-qlf-ink outline-none disabled:opacity-70"
                   >
                     {PRESET_CATEGORIES.map((cat) => (
                       <option key={cat} value={cat}>
@@ -683,11 +683,11 @@ export function PresetManagerModal({
               </div>
 
               {/* Pressure Params */}
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 items-end bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3.5">
                 <div>
                   <label
                     htmlFor={`${baseId}-hotTarget`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.hotTargetLabel}
                   </label>
@@ -704,13 +704,13 @@ export function PresetManagerModal({
                         hotTargetBar: next,
                       }))
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-emerald-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-emerald-300 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-ok rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums font-bold text-qlf-ok outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor={`${baseId}-hotMin`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.hotMinLabel}
                   </label>
@@ -727,13 +727,13 @@ export function PresetManagerModal({
                         hotMinBar: next,
                       }))
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums text-qlf-ink outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor={`${baseId}-hotMax`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.hotMaxLabel}
                   </label>
@@ -750,13 +750,13 @@ export function PresetManagerModal({
                         hotMaxBar: next,
                       }))
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums text-qlf-ink outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor={`${baseId}-coldRef`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.coldRefLabel}
                   </label>
@@ -773,17 +773,17 @@ export function PresetManagerModal({
                         coldRefBar: next,
                       }))
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-cyan-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-cyan-300 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums font-bold text-qlf-accent-text outline-none disabled:opacity-70"
                   />
                 </div>
               </div>
 
               {/* Temp & K-factor Params */}
-              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-carbon-900/60 border border-[#1F2937] rounded-lg p-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 items-end bg-qlf-surface-alt border border-qlf-border rounded-[2px] p-3.5">
                 <div>
                   <label
                     htmlFor={`${baseId}-tempMin`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.tempMinLabel}
                   </label>
@@ -799,13 +799,13 @@ export function PresetManagerModal({
                         tempMinC: parseNumericInput(e.target.value),
                       })
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums text-qlf-ink outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor={`${baseId}-tempMax`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.tempMaxLabel}
                   </label>
@@ -821,13 +821,13 @@ export function PresetManagerModal({
                         tempMaxC: parseNumericInput(e.target.value),
                       })
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-slate-100 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums text-qlf-ink outline-none disabled:opacity-70"
                   />
                 </div>
                 <div>
                   <label
                     htmlFor={`${baseId}-kFactor`}
-                    className="block text-[0.8125rem] text-slate-400 mb-1"
+                    className="block text-[0.8125rem] text-qlf-muted mb-1"
                   >
                     {dict.presetModal.kFactorLabel}
                   </label>
@@ -845,7 +845,7 @@ export function PresetManagerModal({
                         kFactor: parseNumericInput(e.target.value),
                       })
                     }
-                    className="w-full bg-carbon-950 border border-[#1F2937] focus:border-amber-500 rounded px-2.5 py-1.5 text-xs font-mono tabular-nums text-amber-300 outline-none disabled:opacity-70"
+                    className="w-full bg-qlf-surface border border-qlf-border focus:border-qlf-accent rounded-[2px] px-2.5 py-1.5 text-xs font-mono tabular-nums font-bold text-qlf-accent-text outline-none disabled:opacity-70"
                   />
                 </div>
               </div>
@@ -854,7 +854,7 @@ export function PresetManagerModal({
               <div>
                 <label
                   htmlFor={`${baseId}-notes`}
-                  className="block text-[0.8125rem] text-slate-400 mb-1"
+                  className="block text-[0.8125rem] text-qlf-muted mb-1"
                 >
                   {dict.presetModal.notesLabel}
                 </label>
@@ -865,17 +865,17 @@ export function PresetManagerModal({
                   value={isReadOnly ? presetNotes(draft) : draft.notes}
                   onChange={(e) => setDraft({ ...draft, notes: e.target.value })}
                   placeholder={dict.presetModal.notesPlaceholder}
-                  className="w-full bg-carbon-900 border border-[#1F2937] focus:border-amber-500 rounded px-3 py-2 text-xs text-slate-100 outline-none resize-none disabled:opacity-70"
+                  className="w-full bg-qlf-surface-alt border border-qlf-border focus:border-qlf-accent rounded-[2px] px-3 py-2 text-xs text-qlf-ink outline-none resize-none disabled:opacity-70"
                 />
               </div>
             </div>
 
             {/* Footer */}
-            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-[#1F2937]">
+            <div className="flex items-center justify-end gap-2.5 pt-3 border-t border-qlf-border">
               <button
                 type="button"
                 onClick={onClose}
-                className="px-4 py-2 rounded text-xs font-medium bg-carbon-900 border border-[#1F2937] text-slate-300 hover:text-white transition-colors"
+                className="px-4 py-2 rounded-[2px] text-xs font-medium bg-qlf-surface border border-qlf-border text-qlf-secondary hover:text-qlf-ink transition-colors"
               >
                 {dict.presetModal.closeBtn}
               </button>
@@ -883,7 +883,7 @@ export function PresetManagerModal({
                 <button
                   type="submit"
                   disabled={saving}
-                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded text-xs font-semibold bg-amber-500 hover:bg-amber-400 text-carbon-950 disabled:opacity-50 transition-colors"
+                  className="inline-flex items-center gap-1.5 px-5 py-2 rounded-[2px] text-xs font-bold bg-qlf-accent hover:bg-qlf-accent-bright text-qlf-accent-fg disabled:opacity-50 transition-colors"
                 >
                   <Save className="w-3.5 h-3.5" />
                   {saving ? dict.presetModal.savingBtn : dict.presetModal.saveBtn}

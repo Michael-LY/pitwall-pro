@@ -177,6 +177,8 @@ export interface TranslationSchema {
     openDataDirFailed: string;
     openDataDirUnavailable: string;
     loadingPanel: string;
+    themeToggleToDark: string;
+    themeToggleToLight: string;
     zoomGroupAria: string;
     zoomOutAria: string;
     zoomOutTitle: string;

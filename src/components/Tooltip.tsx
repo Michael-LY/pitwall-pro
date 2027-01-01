@@ -184,11 +184,11 @@ export const Tooltip: React.FC<TooltipProps> = ({
               left: position?.left ?? 0,
               visibility: position ? "visible" : "hidden",
             }}
-            className="pointer-events-none bg-[#121721] border border-[#2C3A4B] text-xs text-slate-100 rounded-md shadow-xl px-2.5 py-1.5 whitespace-nowrap z-[60] inline-flex items-center gap-2"
+            className="pointer-events-none bg-qlf-inv border border-qlf-border-strong text-xs text-qlf-inv-fg rounded-[2px] shadow-qlf px-2.5 py-1.5 whitespace-nowrap z-[60] inline-flex items-center gap-2"
           >
             <span>{content}</span>
             {shortcut && (
-              <kbd className="font-mono text-[0.7rem] text-amber-300 bg-[#090C10] border border-[#1F2937] px-1.5 py-0.5 rounded">
+              <kbd className="font-mono text-[0.7rem] text-qlf-tint bg-white/10 border border-white/25 px-1.5 py-0.5 rounded-[2px]">
                 {shortcut}
               </kbd>
             )}
