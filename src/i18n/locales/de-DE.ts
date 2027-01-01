@@ -57,6 +57,7 @@ export const deDE: TranslationSchema = {
       omi: { label: "O-M-I Pyrometer", shortDesc: "Pyrometer" },
       history: { label: "Telemetrie-Datenbank", shortDesc: "Telemetry DB" },
       trend: { label: "Trendanalyse", shortDesc: "Analytics" },
+      manual: { label: "Benutzerhandbuch", shortDesc: "Manual" },
     },
     sessionCard: {
       sessionLabel: "SESSION",
@@ -763,6 +764,143 @@ export const deDE: TranslationSchema = {
     nameRequired: "Bitte einen Snapshot-Namen eingeben",
     nameTooLong: "Snapshot-Name darf höchstens 80 Zeichen lang sein",
     unavailable: "Setup-Snapshots sind nur in der Desktop-App verfügbar",
+  },
+  manual: {
+    title: "PitWall Pro Benutzerhandbuch",
+    subtitle:
+      "Auf den tatsächlich implementierten Funktionen der aktuellen Version basierend — direkt zum benötigten Ablauf springen",
+    tocLabel: "Handbuch-Inhalt",
+    sections: {
+      overview: {
+        title: "Arbeitsbereich im Überblick",
+        items: [
+          "Die Titelleiste enthält Reifenmischung-Auswahl, globalen Luftdruck P_atm, Messung erfassen, Rennbericht, Setup-Blatt kopieren, Setup-Snapshots, Tastaturkürzel, Info, Datenwartung, Sprachwechsel, Ansicht-Zoom und Fenstersteuerung.",
+          "Die linke Navigation enthält sieben Tabs: 4-Rad-Telemetrie, Testlauf-Korrektur, Temp.-Kompensation, O-M-I Pyrometer, Telemetrie-Datenbank, Trendanalyse und Benutzerhandbuch (diese Seite).",
+          "Die Karte unten in der Seitenleiste zeigt aktiven Reifensatz, Strecke, Luft-/Asphalttemperatur und das Warmdruck-Zielfenster der Mischung sowie den Einstieg „Info & Über“.",
+          "Änderungen am Arbeitsbereich werden nach etwa 400 ms automatisch in workbench_state.json gespeichert und beim Start wiederhergestellt; beim Ausblenden oder Schließen der Seite wird sofort gespeichert.",
+          "Alle Drücke werden in bar angegeben (0.01-bar-Schritte, P_atm auf 0.001 bar genau), alle Temperaturen in °C.",
+        ],
+      },
+      ideal: {
+        title: "4-Rad-Telemetrie (Ideal Gas)",
+        items: [
+          "Rad im Chassis-Diagramm oder auf einer Radkarte anklicken, dann Kaltdruck, Ziel-Warmdruck, Warmgastemperatur je Rad und Koeffizient k bearbeiten; Schrittknöpfe bewegen ±0.01 bar / ±1 °C.",
+          "Zwei Idealgas-Richtungen stehen zur Wahl: Warmdruck → Kaltdruck und Kaltdruck → prognostizierter Warmdruck, berechnet über Absolutdruck (P + P_atm) und Absoluttemperatur (T + 273.15 K) und bei Änderung von P_atm automatisch neu berechnet.",
+          "Druckeingaben akzeptieren Kurzschreibweise ohne Dezimalpunkt: 185 wird zu 1.85 bar, 85 zu 0.85 bar, 05 zu 0.05 bar; einstellige Werte 0–9 gelten direkt als bar.",
+          "Automatische Sicherheitswarnungen: Temperaturinversion (Warmtemp. ≤ Kalttemp.), Niederdruck-Risiko (< 0.40 bar) und Überdruck-Risiko (> 3.50 bar).",
+          "Reifenwärmer-Schnellmodi füllen alle vier Räder mit aktueller Umgebungstemperatur oder 60 / 70 / 80 °C Decken-Sollwert; Alle 4 synchronisieren, Achsspiegelung und Warmtemp. auf alle 4 übertragen sind ebenfalls verfügbar.",
+          "Ein Klick auf „In Testlauf importieren“ übernimmt den prognostizierten Warmdruck als Ist-Warmdruck aller vier Räder und wechselt zum Tab Testlauf-Korrektur.",
+        ],
+      },
+      trial: {
+        title: "Testlauf-Korrektur (Trial Run)",
+        items: [
+          "Je Rad werden alter Kaltdruck, Ziel-Warmdruck, Ist-Warmdruck und P_atm verwendet, um mit dem exakten Absolutdruck-Verhältnis den neuen Kaltdruck zu berechnen; zusätzlich erscheinen lineare Referenz und Warmabweichung.",
+          "Proportionale Formel: P_c,new = (P_c,old + P_atm) × (P_h,target + P_atm) / (P_h,actual + P_atm) − P_atm.",
+          "Die Boxengassen-Anleitung nennt, ob im warmen Zustand auf den Ziel-Warmdruck abgelassen (nie bis zum Kaltdruck) oder Luft nachgefüllt bzw. der nächste Kaltdruck erhöht werden soll.",
+          "„Proportionalen neuen Kaltdruck anwenden“ schreibt die Ergebnisse in alle vier Kaltdrücke zurück und wechselt auf Kaltdruck → prognostizierter Warmdruck; „Warmmessung nach Boxenstopp erfassen“ öffnet direkt den HOT_PIT_IN-Dialog.",
+          "Nach einer Warm-Korrektur eine Runde zur Stabilisierung abwarten oder einen POST_BLEED-Eintrag speichern.",
+        ],
+      },
+      temp: {
+        title: "Temp.-Kompensation (Temp Comp)",
+        items: [
+          "Basis-Lufttemperatur und Ziel-Lufttemperatur festlegen; die Kaltdruck-Korrektur je Rad folgt ΔP_cold = −k × (T_target − T_base).",
+          "Jedes Rad hat einen eigenen Koeffizienten k (0.0001–0.0500 bar/°C) mit Vorschau je +10 °C; k kann auf alle vier Räder angewendet, auf Preset-Standard zurückgesetzt oder achsweise gespiegelt werden.",
+          "Bei steigender Lufttemperatur sinkt der initiale Kaltdruck, bei fallender Temperatur steigt er, damit der Warmdruck im Zielfenster bleibt.",
+          "„In Workbench zurückschreiben“ übernimmt die Zieltemperatur als Lufttemperatur und die korrigierten Kaltdrücke in alle vier Räder und wechselt auf Kaltdruck → prognostizierter Warmdruck.",
+        ],
+      },
+      omi: {
+        title: "O-M-I Pyrometer-Diagnose",
+        items: [
+          "Drei Laufflächentemperaturen in Reihenfolge des Boxengassen-Stiftthermometers eingeben: linke Räder außen → Mitte → innen (O-M-I), rechte Räder innen → Mitte → außen (I-M-O).",
+          "Jeder Messwert wird anhand des aktuellen Mischungsfensters tempMinC–tempMaxC als kalt, optimal oder überhitzt markiert.",
+          "Die Aufstandsflächendiagnose nutzt ΔTm = T_M − (T_I + T_O) / 2: über 2.0 °C zu hoch, unter −2.0 °C zu niedrig, innerhalb ±2.0 °C optimal, mit Empfehlungen im Bereich 0.03–0.05 bar.",
+          "Die Sturzdignose nutzt ΔTio = T_I − T_O: über 10.0 °C deutet auf zu viel Negativsturz hin, unter 5.0 °C auf zu wenig, 5.0–10.0 °C sind optimal.",
+          "O-M-I-Temperaturen werden mit der Workbench gespeichert und in Protokolle, Setup-Snapshots und Rennberichte übernommen.",
+        ],
+      },
+      history: {
+        title: "Telemetrie-Datenbank",
+        items: [
+          "Über „Messung erfassen“ oben oder Ctrl/⌘ + S lassen sich pro Runde Vier-Rad-Drücke, O-M-I-Temperaturen, Luft-/Asphalttemperatur, Luftdruck und Notizen als COLD_SET, HOT_PIT_IN oder POST_BLEED speichern; gespeicherte Protokolle sind bearbeitbar.",
+          "Das Reifensatz-Register zeigt Wärmezyklen (HC), Mischung, Protokollanzahl und letzte Nutzung je Satz; Satzcode/Mischung/Notizen bearbeiten (Umbenennung wird auf verknüpfte Protokolle übertragen), leere Sätze löschen oder nicht leere nach Bestätigung kaskadierend löschen.",
+          "Mehrfachfilter decken Satzcode, Session, Strecke, Start-/Enddatum, Stichwort (Mischung/Notizen) und Phase ab, inklusive Filter zurücksetzen und Nur aktuelle Strecke; ein umgekehrter Datumsbereich meldet einen Fehler.",
+          "Serverseitige Sortierung unterstützt Datum/Zeit, Strecke, Session, Reifensatzcode, Lufttemperatur und Asphalttemperatur auf- oder absteigend; Filter- oder Sortierwechsel setzen die Seitenzahl auf die erste Seite zurück.",
+          "Die Liste lädt 50 Einträge pro Seite mit Anzeige „angezeigt/gesamt“; einzelne oder alle Zeilen auswählen zum Sammellöschen und jeden Eintrag über „In Rechner übernehmen“ zurückspielen.",
+          "„Excel-CSV exportieren“ exportiert alle zum aktiven Filter passenden Protokolle (UTF-8-BOM, 36 lokalisierte Spalten, Formel-Injektionsschutz).",
+        ],
+      },
+      trend: {
+        title: "Trendanalyse (Analytics)",
+        items: [
+          "Reifensatz und optionalen Streckenfilter wählen; jedes COLD_SET wird mit dem folgenden HOT_PIT_IN zu einem vollständigen Heat Cycle kombiniert. Mindestens 2 Knoten nötig; der Leerzustand kann 6 simulierte Sessions erzeugen.",
+          "Radansicht unterstützt AVG, FL / FR / RL / RR und 4-Wheel-Überlagerung; die X-Achse folgt der Session-Reihenfolge oder aufsteigender Asphalttemperatur.",
+          "KPI-Karten zeigen Wärmezyklen gesamt, mittleren Warmdruckanstieg ΔP, Trefferquote im Zielfenster (bevorzugt Preset-Warmdruckfenster, sonst Ziel ±0.03 bar) sowie die Temperatur-Druck-Regressionssteigung (Anstieg je +10 °C, R² und Asphalttemperatur-Steigung).",
+          "Diagramm 1 zeigt Kalt-/Warmdruckverlauf mit Luft-/Asphalttemperatur und Preset-Zielfensterband; Diagramm 2 vergleicht den Warmdruckanstieg ΔP je Session.",
+          "„Trend-CSV exportieren“ schreibt je Heat Cycle eine Zeile für den gewählten Satz und Streckenfilter mit lokalisierten Spaltenköpfen, UTF-8-BOM, Drücken in bar und Temperaturen in °C (nur Desktop-App).",
+        ],
+      },
+      snapshots: {
+        title: "Setup-Snapshots",
+        items: [
+          "Über das Ebenen-Icon in der Titelleiste öffnet sich der Snapshot-Dialog; die aktuelle Workbench wird als benannter Snapshot gespeichert (max. 80 Zeichen, mit Engineering-Notiz). Erneutes Speichern unter gleichem Namen aktualisiert ihn.",
+          "Ein Snapshot speichert Preset, Strecke, Reifensatz, Rechenrichtung, P_atm, Luft-/Asphalttemperatur, Basis-/Ziel-Lufttemperatur, Kompensationskoeffizient, Kalt-/Warm-Referenztemperatur sowie je Rad Kaltdruck, Ziel-Warmdruck, Warmgastemperatur und k-Koeffizient.",
+          "Laden schreibt den Snapshot in die Workbench zurück und berechnet die Idealgas-Ergebnisse neu (Ist-Warmdruck wird auf Ziel-Warmdruck gesetzt); unbekannte Presets lassen das aktuelle Preset unverändert, Löschen erfordert Bestätigung.",
+          "Snapshots liegen in der lokalen SQLite-Tabelle setup_snapshots und sind nur in der Desktop-App verfügbar.",
+        ],
+      },
+      presets: {
+        title: "Reifenpreset-Verwaltung",
+        items: [
+          "Das Mischungs-Dropdown in der Titelleiste gruppiert integrierte und eigene Presets nach Kategorie; „Presets verwalten“ erlaubt Klonen, Erstellen, Bearbeiten und Löschen eigener Presets.",
+          "Es gibt 10 schreibgeschützte integrierte Rennmischungen; ein Presetwechsel übernimmt Ziel-Warmdruck und k-Koeffizient und schaltet auf Warmdruck → Kaltdruck.",
+          "Eigene Presets definieren Name, Kategorie, Ziel-Warmdruck, Warmfenster min/max, Kalt-Referenzdruck, Arbeitstemperatur min/max, k-Koeffizient und Notizen; Validierung verlangt Warm-min ≤ Warm-Ziel ≤ Warm-max, Temp-min < Temp-max und k zwischen 0.0001 und 0.0500 bar/°C.",
+          "„JSON exportieren“ und „JSON importieren“ übertragen eigene Presets zwischen Installationen; integrierte Presets werden nie überschrieben, Importe erfolgen atomar (nur Desktop-App).",
+        ],
+      },
+      report: {
+        title: "Rennbericht (Event Report)",
+        items: [
+          "Über „Rennbericht“ in der Titelleiste oder Ctrl/⌘ + E öffnet sich der A4-Berichtsgenerator.",
+          "Berichtstitel, Reifensatzcode, Streckenfilter (leer = alle Strecken), Start-/Enddatum, Referenz-Lufttemperatur für den nächsten Start und Engineering-Zusammenfassung konfigurieren und Vorschau aktualisieren.",
+          "Die Zusammenfassung zeigt Sessions / HC, Trefferquote, mittleres ΔP und mittlere Luft-/Asphalttemperatur; der Bericht enthält 4-Rad-KPIs, Kaltdruck-Empfehlungen für den nächsten Start, Achsasymmetrie- und O-M-I-Diagnose sowie zwei eingebettete Vektor-SVG-Diagramme.",
+          "Als eigenständige HTML-Datei speichern oder über „A4-PDF exportieren / drucken“ im Systemdruckdialog „Als PDF speichern“ wählen — alle Vektordiagramme bleiben erhalten.",
+        ],
+      },
+      data: {
+        title: "Datenwartung & Datenbank-Backup",
+        items: [
+          "Das Panel „Daten“ in der Titelleiste zeigt die vollständigen Pfade von SQLite-Datenbank und workbench_state.json.",
+          "„Datenbank sichern (.db)“ erzeugt über VACUUM INTO einen konsistenten eigenständigen Snapshot und schreibt ihn atomar an den gewählten Pfad.",
+          "„Datenbank wiederherstellen (.db)“ prüft zuerst SQLite-Header, Integrität und Kerntabellen, fragt nach Bestätigung, legt automatisch ein Vorab-Backup an (pitwall_telemetry.pre-restore.bak) und rollt bei Fehlschlag zurück; Fehlermeldungen folgen der aktiven Oberflächensprache.",
+          "„CSV-Protokolle importieren“ akzeptiert 36-spaltige UTF-8-BOM-Protokoll-CSVs in allen vier Sprachformaten, überspringt Duplikate und meldet Zeilenfehler, ohne gültige Zeilen abzubrechen.",
+          "„Datenordner öffnen“ zeigt Datenbank, Zustandsdatei und Logs im Dateimanager; Laufzeitlogs gehen nach logs/pitwall.log und rotieren bei 2 MiB nach pitwall.log.1, Schema-Upgrades erzeugen automatisch pre-migrate.bak.",
+          "Backup, Wiederherstellung, CSV-Import und Datenordner sind nur in der Desktop-App verfügbar; die Browser-Vorschau zeigt einen Hinweis-Toast.",
+        ],
+      },
+      shortcuts: {
+        title: "Tastaturkürzel & Ansicht-Zoom",
+        items: [
+          "Tab-Wechsel: Ctrl/⌘ + 1 bis Ctrl/⌘ + 6 öffnen nacheinander 4-Rad-Telemetrie, Testlauf-Korrektur, Temp.-Kompensation, O-M-I Pyrometer, Telemetrie-Datenbank und Trendanalyse.",
+          "Schnellaktionen: Ctrl/⌘ + S öffnet die Messprotokoll-Erfassung, Ctrl/⌘ + Shift + C kopiert das Setup-Blatt, Ctrl/⌘ + E öffnet den Rennbericht, F1 oder Shift + ? schaltet die Kürzel-Hilfe um.",
+          "Bei fokussierten Eingabefeldern oder offenen Dialogen pausieren die meisten Kürzel; F1 funktioniert immer, Shift + ? löst dann nicht aus.",
+          "Ansicht-Zoom: Zoom-Steuerung in der Titelleiste sowie Ctrl/⌘ + =/+/− vergrößern oder verkleinern, Ctrl/⌘ + 0 setzt auf 100% zurück; Bereich 80%–150% in 10%-Schritten, lokal gespeichert und nach Neustart wiederhergestellt.",
+          "Zoom-Kürzel wirken auch bei fokussierten Eingabefeldern oder offenen Dialogen; unter macOS ⌘ statt Ctrl verwenden.",
+          "Der Sprachwechsel in der Titelleiste schaltet zwischen 简体中文, English, 日本語 und Deutsch um; die Auswahl wird gespeichert.",
+        ],
+      },
+      appInfo: {
+        title: "Info & Über (App Info)",
+        items: [
+          "Über das Info-Icon in der Titelleiste oder „Info & Über“ unten in der Seitenleiste öffnet sich der Dialog mit Version, Autor Mok Ngai, PHANTOM GLOBAL Team-Logo, Laufzeitmodus (Tauri Desktop-Engine oder Browser-Vorschau) und Tech-Stack.",
+          "Der Dialog fasst die vier integrierten Physikmodelle (Idealgas-Umrechnung, proportionale Boxenstopp-Korrektur, Umgebungstemperatur-Kompensation, O-M-I-Diagnose), SI-Metrologie, Änderungsprotokoll und lokale Speicherpfade zusammen.",
+          "Im Footer lässt sich die Repository-URL github.com/Michael-LY/pitwall-pro kopieren oder direkt zur Tastaturkürzel-Hilfe wechseln.",
+          "Die App arbeitet vollständig offline; Protokolle, Presets und Snapshots bleiben lokal, und Workbench-Zustand, CSV-Dateien, HTML-Berichte, Preset-JSON sowie Datenbank-Backups werden atomar über temporäre Dateien geschrieben.",
+        ],
+      },
+    },
   },
   appInfo: {
     buttonLabel: "Info & Über",

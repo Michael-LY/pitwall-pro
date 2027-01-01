@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from "react"
 import {
   Activity,
   AlertTriangle,
+  BookOpen,
   CheckCircle2,
   Database,
   Flame,
@@ -21,6 +22,7 @@ import {
 } from "./api/tauri";
 import { APP_VERSION, AppInfoModal } from "./components/AppInfoModal";
 import { IdealGasTab } from "./components/IdealGasTab";
+import { ManualTab } from "./components/ManualTab";
 import { OmiThermalTab } from "./components/OmiThermalTab";
 import { ShortcutsHelpModal } from "./components/ShortcutsHelpModal";
 import { TempCompTab } from "./components/TempCompTab";
@@ -49,7 +51,14 @@ import type {
   WorkbenchState,
 } from "./types/telemetry";
 
-type TabId = "ideal" | "trial" | "temp" | "omi" | "history" | "trend";
+type TabId =
+  | "ideal"
+  | "trial"
+  | "temp"
+  | "omi"
+  | "history"
+  | "trend"
+  | "manual";
 
 const HistoryLogTab = React.lazy(() =>
   import("./components/HistoryLogTab").then((m) => ({
@@ -481,6 +490,7 @@ const NAV_ITEMS: Array<{
   { id: "omi", icon: Flame },
   { id: "history", icon: History },
   { id: "trend", icon: Activity },
+  { id: "manual", icon: BookOpen },
 ];
 
 const TAB_ORDER: TabId[] = NAV_ITEMS.map((item) => item.id);
@@ -1389,6 +1399,8 @@ function PitWallShell({
                   onNotify={notify}
                 />
               )}
+
+              {activeTab === "manual" && <ManualTab />}
             </React.Suspense>
           </ErrorBoundary>
         </main>

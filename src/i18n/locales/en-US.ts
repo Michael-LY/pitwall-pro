@@ -57,6 +57,7 @@ export const enUS: TranslationSchema = {
       omi: { label: "O-M-I Pyrometer", shortDesc: "Pyrometer" },
       history: { label: "Telemetry Logbook", shortDesc: "Telemetry DB" },
       trend: { label: "Trend Analytics", shortDesc: "Analytics" },
+      manual: { label: "User Manual", shortDesc: "Manual" },
     },
     sessionCard: {
       sessionLabel: "SESSION",
@@ -759,6 +760,143 @@ export const enUS: TranslationSchema = {
     nameRequired: "Please enter a snapshot name",
     nameTooLong: "Snapshot name must not exceed 80 characters",
     unavailable: "Setup snapshots are available in the desktop app only",
+  },
+  manual: {
+    title: "PitWall Pro User Manual",
+    subtitle:
+      "Grounded in the features of the current version — jump straight to the workflow or engineering convention you need",
+    tocLabel: "Manual Contents",
+    sections: {
+      overview: {
+        title: "Workspace Overview",
+        items: [
+          "The title bar hosts compound preset selection, global atmospheric pressure P_atm, log telemetry, event report, copy setup sheet, setup snapshots, shortcut help, app info, data maintenance, language switcher, interface zoom, and window controls.",
+          "The left sidebar has seven tabs: 4-Corner Telemetry, Trial Run Correction, Ambient Temp Comp, O-M-I Pyrometer, Telemetry Logbook, Trend Analytics, and User Manual (this page).",
+          "The bottom sidebar card shows the active tyre set, circuit, ambient/track temperature, and compound target hot-pressure window, plus the About & Info entry.",
+          "Workbench changes auto-save to workbench_state.json about 400 ms after the last edit and are restored on startup; pending changes are also flushed when the page hides or unloads.",
+          "All pressures use bar (0.01 bar pressure steps, 0.001 bar P_atm precision) and all temperatures use °C.",
+        ],
+      },
+      ideal: {
+        title: "4-Corner Telemetry (Ideal Gas)",
+        items: [
+          "Click a corner on the chassis diagram or a corner card to select it, then edit cold pressure, target hot pressure, per-wheel hot gas temperature, and coefficient k; step buttons move ±0.01 bar / ±1 °C.",
+          "Two ideal gas directions are available: Hot Pressure → Cold Pressure and Cold Pressure → Predicted Hot Pressure, computed from absolute pressure (P + P_atm) and absolute temperature (T + 273.15 K) and recalculated whenever global P_atm changes.",
+          "Pressure inputs accept omitted-decimal shorthand: 185 becomes 1.85 bar, 85 becomes 0.85 bar, and 05 becomes 0.05 bar; single digits 0–9 are read as bar.",
+          "Automatic safety warnings: Temp Inversion (hot temp ≤ cold temp), Low Pressure Risk (< 0.40 bar), and High Pressure Risk (> 3.50 bar).",
+          "Tyre warmer quick modes fill all four wheels with the current ambient temperature or a 60 / 70 / 80 °C blanket setpoint; Sync All 4, axle mirror, and sync hot temp to all four are also available.",
+          "One-click Import to Trial copies each predicted hot pressure into actual hot pressure and switches to the Trial Run Correction tab.",
+        ],
+      },
+      trial: {
+        title: "Trial Run Correction",
+        items: [
+          "For each wheel, cold old pressure, hot target, actual hot pressure, and P_atm are used to compute the new cold pressure with the exact absolute-pressure ratio, alongside a linear reference and hot deviation.",
+          "Proportional formula: P_c,new = (P_c,old + P_atm) × (P_h,target + P_atm) / (P_h,actual + P_atm) − P_atm.",
+          "Pit-lane hot-state action guidance tells you whether to bleed to the target hot pressure (never down to cold pressure) or add air / raise the next cold set.",
+          "Apply Proportional New Cold writes the results back to all four cold pressures and switches to Cold Pressure → Predicted Hot Pressure; Record Hot Pit-In opens the HOT_PIT_IN log modal directly.",
+          "After a hot-state adjustment, wait one steady lap or log a POST_BLEED record to keep the history accurate.",
+        ],
+      },
+      temp: {
+        title: "Ambient Temp Compensation",
+        items: [
+          "Set the base ambient temperature and target ambient temperature to compute a cold-pressure adjustment per wheel using ΔP_cold = −k × (T_target − T_base).",
+          "Each wheel has its own coefficient k (0.0001–0.0500 bar/°C) with a per +10 °C preview; batch-apply k to all four, restore the preset default k, or mirror k across the axle.",
+          "Higher ambient temperature lowers the initial cold pressure; lower temperature raises it, keeping hot pressures inside the target window.",
+          "Write Back to Workbench writes the target temperature into ambient temperature and the compensated cold pressures into all four wheels, switching to Cold Pressure → Predicted Hot Pressure.",
+        ],
+      },
+      omi: {
+        title: "O-M-I Pyrometer Diagnostics",
+        items: [
+          "Enter three tread temperatures in pit-lane pyrometer order: left wheels outside → middle → inside (O-M-I), right wheels inside → middle → outside (I-M-O).",
+          "Each reading is marked Cold, Optimal, or Overheat against the active compound temperature window tempMinC–tempMaxC.",
+          "Contact-pressure diagnosis uses ΔTm = T_M − (T_I + T_O) / 2: above 2.0 °C is Over-Inflated, below −2.0 °C is Under-Inflated, and within ±2.0 °C is Optimal, with 0.03–0.05 bar style adjustment advice.",
+          "Camber diagnosis uses ΔTio = T_I − T_O: above 10.0 °C indicates excessive negative camber, below 5.0 °C indicates insufficient negative camber, and 5.0–10.0 °C is optimal.",
+          "O-M-I temperatures are saved with the workbench and carried into logs, setup snapshots, and event reports.",
+        ],
+      },
+      history: {
+        title: "Telemetry Logbook",
+        items: [
+          "Use Log Telemetry at the top or Ctrl/⌘ + S to record four-wheel pressures, O-M-I temperatures, ambient/track temperatures, atmospheric pressure, and notes under COLD_SET, HOT_PIT_IN, or POST_BLEED; saved logs can be edited.",
+          "The Tyre Set Ledger shows heat cycles (HC), compound, log count, and last-used date per set; edit set code/compound/notes (renaming cascades to linked logs) or delete an empty set, with confirmation before cascade-deleting a non-empty set.",
+          "Multi-field filters cover set code, session, circuit, start/end date, keyword (compound/notes), and stage, with reset filters and a current-track shortcut; an inverted date range shows an error.",
+          "Server-side sorting supports date/time, circuit, session, tyre set code, ambient temperature, and track temperature in ascending or descending order; changing filters or sorting resets paging to the first page.",
+          "The log list loads 50 rows per page with a shown/total counter; select individual rows or all to batch-delete, and use Load to Workbench on any log.",
+          "Export Excel CSV exports all logs matching the active filter (UTF-8 BOM, 36 localized columns, formula-injection protection).",
+        ],
+      },
+      trend: {
+        title: "Trend Analytics",
+        items: [
+          "Pick a tyre set and optional circuit filter; each COLD_SET is paired with the following HOT_PIT_IN as a complete Heat Cycle. At least 2 nodes are required, and the empty state can seed 6 synthetic sessions.",
+          "Corner view supports AVG, FL / FR / RL / RR, and 4-Wheel overlay; the X axis can use session order or ascending track temperature.",
+          "KPI cards show total heat cycles, average hot pressure gain ΔP, window hit rate (preset hot window first, falling back to target ±0.03 bar), and the temperature-pressure regression slope (per +10 °C gain, R², and track-temperature slope).",
+          "Chart 1 plots cold/hot pressure evolution with track/ambient temperatures and the preset target-window band; Chart 2 compares per-session hot pressure gain ΔP.",
+          "Export Trend CSV writes one row per heat cycle for the selected set and circuit filter with localized headers, UTF-8 BOM, pressures in bar, and temperatures in °C (desktop app only).",
+        ],
+      },
+      snapshots: {
+        title: "Setup Snapshots",
+        items: [
+          "Open the Setup Snapshots modal from the title bar Layers icon to save the current workbench as a named snapshot (up to 80 characters, with engineering notes); saving again under the same name updates it.",
+          "A snapshot stores the preset, circuit, tyre set, calculation direction, P_atm, ambient/track temperatures, base/target ambient, compensation coefficient, cold/hot reference temperatures, and each wheel's cold pressure, hot target, hot gas temperature, and k coefficient.",
+          "Loading a snapshot restores the workbench and recalculates ideal gas results (actual hot pressure resets to target hot pressure); an unknown preset keeps the current preset, and deleting asks for confirmation.",
+          "Snapshots live in the local SQLite setup_snapshots table and are available in the desktop app only.",
+        ],
+      },
+      presets: {
+        title: "Tyre Preset Manager",
+        items: [
+          "The title bar compound dropdown groups built-in and custom compounds by category; Manage Presets supports cloning a built-in preset, creating, editing, and deleting custom presets.",
+          "There are 10 read-only built-in racing compounds; switching presets applies the selected hot target and k coefficient and switches to Hot Pressure → Cold Pressure.",
+          "Custom presets define name, category, hot target, hot window min/max, cold reference pressure, working temperature min/max, k coefficient, and notes; validation requires hot min ≤ hot target ≤ hot max, temp min < temp max, and k between 0.0001 and 0.0500 bar/°C.",
+          "Export Custom JSON and Import JSON move custom presets between installations; built-ins are never overwritten and imports apply atomically (desktop app only).",
+        ],
+      },
+      report: {
+        title: "Event Report Studio",
+        items: [
+          "Open the A4 event report studio from Event Report in the title bar or with Ctrl/⌘ + E.",
+          "Configure event title, target tyre set code, circuit filter (empty means all circuits), start/end date, next-start reference ambient temperature, and engineer summary, then refresh the preview.",
+          "The summary covers sessions / HC, window hit rate, average ΔP, and average ambient/track temperatures; the report body includes 4-wheel KPIs, next-start cold pressure recommendations, axle asymmetry and O-M-I diagnostics, and two inline vector SVG charts.",
+          "Save a standalone HTML file, or use Export / Print A4 PDF and choose Save as PDF in the system print dialog to keep every vector chart.",
+        ],
+      },
+      data: {
+        title: "Data Maintenance & Database Backup",
+        items: [
+          "The title bar Data panel shows the full paths of the SQLite database and the workbench_state.json state file.",
+          "Backup Database (.db) writes a consistent standalone snapshot via VACUUM INTO and atomically places it at the chosen path.",
+          "Restore Database (.db) validates the SQLite header, integrity, and core tables first, asks for confirmation, automatically creates a pre-restore backup (pitwall_telemetry.pre-restore.bak), and rolls back if replacement fails; errors follow the active interface language.",
+          "Import CSV Logs accepts 36-column UTF-8 BOM log CSVs whose headers match any of the four locales, skips duplicates, and reports row-level errors without aborting valid rows.",
+          "Open Data Folder reveals the database, state file, and logs in the system file manager; runtime logs go to logs/pitwall.log and rotate to pitwall.log.1 at 2 MiB, and schema upgrades create pre-migrate.bak automatically.",
+          "Backup, restore, CSV import, and open data folder are desktop-only; browser preview mode shows an info toast instead.",
+        ],
+      },
+      shortcuts: {
+        title: "Shortcuts & Interface Zoom",
+        items: [
+          "Tab switching: Ctrl/⌘ + 1 through Ctrl/⌘ + 6 open 4-Corner Telemetry, Trial Run Correction, Ambient Temp Comp, O-M-I Pyrometer, Telemetry Logbook, and Trend Analytics in order.",
+          "Quick actions: Ctrl/⌘ + S opens the telemetry log modal, Ctrl/⌘ + Shift + C copies the setup sheet, Ctrl/⌘ + E opens the event report, and F1 or Shift + ? toggles shortcut help.",
+          "Most shortcuts pause while typing in inputs or while a modal is open; F1 always works, while Shift + ? does not fire in those states.",
+          "Interface zoom: the title bar zoom control and Ctrl/⌘ + =/+/− zoom in or out, and Ctrl/⌘ + 0 resets to 100%; the range is 80%–150% in 10% steps, persisted locally across restarts.",
+          "Zoom shortcuts also work while inputs are focused or modals are open; use ⌘ instead of Ctrl on macOS.",
+          "The title bar language switcher toggles between 简体中文, English, 日本語, and Deutsch, and the choice is persisted.",
+        ],
+      },
+      appInfo: {
+        title: "About & App Info",
+        items: [
+          "Click the title bar Info icon or About & Info at the bottom of the sidebar to see the version, author Mok Ngai, PHANTOM GLOBAL team branding, runtime (Tauri desktop engine or browser preview), and tech stack.",
+          "The modal summarizes the four built-in physics models (ideal gas 4-corner conversion, trial run proportional correction, ambient temperature compensation, O-M-I diagnostics), SI metrology, changelog highlights, and local storage paths.",
+          "Copy the repository URL github.com/Michael-LY/pitwall-pro from the footer or jump directly to the keyboard shortcut help.",
+          "The app runs fully offline; logs, presets, and snapshots stay local, and workbench state, CSV files, HTML reports, preset JSON, and database backups are written atomically via temp files.",
+        ],
+      },
+    },
   },
   appInfo: {
     buttonLabel: "About & Info",
