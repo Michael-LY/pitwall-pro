@@ -15,7 +15,7 @@ use tauri::State;
 use crate::analytics::build_trend_report_from_logs_with_preset;
 use crate::db::{query_measurement_logs_db, LogQueryFilter, MeasurementLog, MeasurementStage};
 use crate::physics::WheelId;
-use crate::presets::{list_presets_db, match_preset, TyrePreset};
+use crate::presets::{list_presets_db, match_preset_by_id_or_name, TyrePreset};
 use crate::storage::atomic_write_bytes;
 use crate::AppState;
 
@@ -49,6 +49,8 @@ pub struct WheelReportStats {
     pub hot_avg_bar: f64,
     pub hot_max_bar: f64,
     pub avg_target_error_bar: f64,
+    pub mae_bar: f64,
+    pub session_spread_bar: f64,
     pub avg_delta_p_bar: f64,
     pub max_delta_p_bar: f64,
     pub avg_temp_i: Option<f64>,
@@ -143,7 +145,13 @@ fn render_event_report(
         .find_map(|l| (!l.tyre_compound.trim().is_empty()).then(|| l.tyre_compound.clone()))
         .unwrap_or_else(|| i18n::unspecified_compound_label(locale).to_string());
 
-    let matched_preset = match_preset(&presets, &tyre_compound);
+    let preset_id = logs.iter().find_map(|l| {
+        l.preset_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    });
+    let matched_preset = match_preset_by_id_or_name(&presets, preset_id, &tyre_compound);
     let trend = build_trend_report_from_logs_with_preset(set_code, &logs, matched_preset);
 
     let k_factor = matched_preset.map(|p| p.k_factor).unwrap_or(0.0065);
@@ -284,7 +292,14 @@ fn render_event_report(
         ),
     ];
 
-    let diagnostics = build_diagnostics(&wheels, &trend.nodes, locale);
+    let diagnostics = build_diagnostics(
+        &wheels,
+        &trend.nodes,
+        temp_min_c,
+        temp_max_c,
+        hit_window,
+        locale,
+    );
 
     let event_title = if filter.event_title.trim().is_empty() {
         i18n::default_event_title(locale, set_code)
@@ -671,6 +686,7 @@ mod tests {
                 stage: MeasurementStage::HotPitIn,
                 tyre_set_code: "Set #Neg".to_string(),
                 tyre_compound: "Pirelli P Zero DHF (GT3 光头胎)".to_string(),
+                preset_id: Some("pirelli_gt3_dhf".to_string()),
                 ambient_temp_c: 20.0,
                 track_temp_c: 18.0,
                 atm_pressure_bar: 1.013,
@@ -764,6 +780,7 @@ mod tests {
             stage: MeasurementStage::HotPitIn,
             tyre_set_code: set_code.to_string(),
             tyre_compound: compound.to_string(),
+            preset_id: None,
             ambient_temp_c: 22.0,
             track_temp_c: 30.0,
             atm_pressure_bar: 1.013,
@@ -814,5 +831,237 @@ mod tests {
         .expect("fallback report");
         assert_eq!(fallback_report.summary.overall_hit_rate_pct, 0.0);
         assert_eq!(fallback_report.summary.wheels[0].window_hit_rate_pct, 0.0);
+    }
+
+    #[test]
+    fn test_english_compound_name_matches_window_via_preset_id() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        let w = WheelMeasurement {
+            cold_bar: 1.44,
+            hot_target_bar: 1.85,
+            hot_actual_bar: Some(1.81), // inside DHF 1.80-1.88, outside fallback ±0.03
+            temp_i: Some(90.0),
+            temp_m: Some(86.0),
+            temp_o: Some(82.0),
+        };
+        save_measurement_log_db(
+            &conn,
+            NewMeasurementLog {
+                log_date: "2026-09-01".to_string(),
+                log_time: "10:00".to_string(),
+                track_name: "Spa".to_string(),
+                session_name: "FP1".to_string(),
+                stage: MeasurementStage::HotPitIn,
+                tyre_set_code: "Set #EN".to_string(),
+                tyre_compound: "DHF Slick (English Label)".to_string(),
+                preset_id: Some("pirelli_gt3_dhf".to_string()),
+                ambient_temp_c: 22.0,
+                track_temp_c: 30.0,
+                atm_pressure_bar: 1.013,
+                fl: w.clone(),
+                fr: w.clone(),
+                rl: w.clone(),
+                rr: w,
+                notes: String::new(),
+            },
+        )
+        .unwrap();
+
+        let trend = get_tyre_set_trend_report_db(&conn, "Set #EN", None).unwrap();
+        assert!((trend.window_hit_rate_pct - 100.0).abs() < 1e-9);
+
+        let report = generate_event_report_db(
+            &conn,
+            &ReportFilter {
+                event_title: "EN Compound".to_string(),
+                start_date: None,
+                end_date: None,
+                track_name: None,
+                tyre_set_code: "Set #EN".to_string(),
+                ref_ambient_temp_c: 22.0,
+                engineer_summary: String::new(),
+                locale: Some("en-US".to_string()),
+            },
+        )
+        .unwrap();
+        assert!((report.summary.overall_hit_rate_pct - 100.0).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_positive_negative_cancellation_reports_instability_not_stable() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        let make_run = |time: &str, session: &str, hot: f64| {
+            let w = WheelMeasurement {
+                cold_bar: 1.44,
+                hot_target_bar: 1.85,
+                hot_actual_bar: Some(hot),
+                temp_i: Some(90.0),
+                temp_m: Some(86.0),
+                temp_o: Some(82.0),
+            };
+            NewMeasurementLog {
+                log_date: "2026-09-02".to_string(),
+                log_time: time.to_string(),
+                track_name: "Spa".to_string(),
+                session_name: session.to_string(),
+                stage: MeasurementStage::HotPitIn,
+                tyre_set_code: "Set #Cancel".to_string(),
+                tyre_compound: "DHF English".to_string(),
+                preset_id: Some("pirelli_gt3_dhf".to_string()),
+                ambient_temp_c: 22.0,
+                track_temp_c: 30.0,
+                atm_pressure_bar: 1.013,
+                fl: w.clone(),
+                fr: w.clone(),
+                rl: w.clone(),
+                rr: w,
+                notes: String::new(),
+            }
+        };
+
+        save_measurement_log_db(&conn, make_run("09:00", "FP1", 1.70)).unwrap();
+        save_measurement_log_db(&conn, make_run("11:00", "FP2", 2.00)).unwrap();
+
+        let zh = generate_event_report_db(
+            &conn,
+            &ReportFilter {
+                event_title: "Volatility".to_string(),
+                start_date: None,
+                end_date: None,
+                track_name: None,
+                tyre_set_code: "Set #Cancel".to_string(),
+                ref_ambient_temp_c: 22.0,
+                engineer_summary: String::new(),
+                locale: Some("zh-CN".to_string()),
+            },
+        )
+        .unwrap();
+
+        let fl = &zh.summary.wheels[0];
+        assert!(fl.avg_target_error_bar.abs() < 1e-9);
+        assert!((fl.window_hit_rate_pct - 0.0).abs() < 1e-9);
+        assert!((fl.mae_bar - 0.15).abs() < 1e-9);
+        assert!((fl.session_spread_bar - 0.30).abs() < 1e-9);
+        assert!(zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("达标率不足") && d.contains("波动偏大")));
+        assert!(!zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("均处于理想窗口")));
+        assert!(zh.html.contains("MAE / 波动 (Max−Min)"));
+        assert!(zh.html.contains("0.150 / 0.300"));
+    }
+
+    #[test]
+    fn test_report_missing_and_cold_temps_defer_advice_never_ideal() {
+        let conn = Connection::open_in_memory().expect("open mem db");
+        init_db(&conn).expect("init db");
+
+        let save_case = |set_code: &str, temps: (Option<f64>, Option<f64>, Option<f64>)| {
+            let w = WheelMeasurement {
+                cold_bar: 1.44,
+                hot_target_bar: 1.85,
+                hot_actual_bar: Some(1.85),
+                temp_i: temps.0,
+                temp_m: temps.1,
+                temp_o: temps.2,
+            };
+            save_measurement_log_db(
+                &conn,
+                NewMeasurementLog {
+                    log_date: "2026-09-03".to_string(),
+                    log_time: "09:00".to_string(),
+                    track_name: "Spa".to_string(),
+                    session_name: "FP1".to_string(),
+                    stage: MeasurementStage::HotPitIn,
+                    tyre_set_code: set_code.to_string(),
+                    tyre_compound: "DHF".to_string(),
+                    preset_id: Some("pirelli_gt3_dhf".to_string()),
+                    ambient_temp_c: 22.0,
+                    track_temp_c: 30.0,
+                    atm_pressure_bar: 1.013,
+                    fl: w.clone(),
+                    fr: w.clone(),
+                    rl: w.clone(),
+                    rr: w,
+                    notes: String::new(),
+                },
+            )
+            .unwrap();
+        };
+
+        save_case("Set #MissingT", (None, None, None));
+        save_case("Set #ColdT", (Some(40.0), Some(45.0), Some(42.0)));
+        save_case("Set #IdealT", (Some(88.0), Some(84.0), Some(80.0)));
+
+        let run = |set_code: &str, locale: &str| {
+            generate_event_report_db(
+                &conn,
+                &ReportFilter {
+                    event_title: "Temp Gate".to_string(),
+                    start_date: None,
+                    end_date: None,
+                    track_name: None,
+                    tyre_set_code: set_code.to_string(),
+                    ref_ambient_temp_c: 22.0,
+                    engineer_summary: String::new(),
+                    locale: Some(locale.to_string()),
+                },
+            )
+            .unwrap()
+        };
+
+        let missing_zh = run("Set #MissingT", "zh-CN");
+        assert!(missing_zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("暂缓调校建议") && d.contains("复测")));
+        assert!(!missing_zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("均处于理想窗口")));
+
+        let cold_zh = run("Set #ColdT", "zh-CN");
+        assert!(cold_zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("暂缓调校建议") && d.contains("40.0 / 45.0 / 42.0")));
+        assert!(!cold_zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("建议热态微降") || d.contains("增大负外倾")));
+        assert!(!cold_zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("均处于理想窗口")));
+
+        for (loc, needle) in [
+            ("en-US", "deferring setup advice"),
+            ("ja-JP", "調整提案を保留"),
+            ("de-DE", "Setup-Empfehlung zurückgestellt"),
+        ] {
+            let r = run("Set #ColdT", loc);
+            assert!(r.summary.diagnostics.iter().any(|d| d.contains(needle)));
+        }
+
+        let ideal_zh = run("Set #IdealT", "zh-CN");
+        assert!(ideal_zh
+            .summary
+            .diagnostics
+            .iter()
+            .any(|d| d.contains("均处于理想窗口")));
     }
 }

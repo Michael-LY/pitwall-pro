@@ -122,7 +122,7 @@ impl AppLocale {
         }
     }
 
-    pub fn csv_headers(self) -> Vec<String> {
+    pub fn csv_headers_v1(self) -> Vec<String> {
         let mut h: Vec<String> = match self {
             Self::ZhCn => vec![
                 "ID",
@@ -224,6 +224,20 @@ impl AppLocale {
                 Self::EnUs => "Notes",
                 Self::JaJp => "備考",
                 Self::DeDe => "Notizen",
+            }
+            .to_string(),
+        );
+        h
+    }
+
+    pub fn csv_headers(self) -> Vec<String> {
+        let mut h = self.csv_headers_v1();
+        h.push(
+            match self {
+                Self::ZhCn => "预设编号",
+                Self::EnUs => "Preset ID",
+                Self::JaJp => "プリセットID",
+                Self::DeDe => "Preset-ID",
             }
             .to_string(),
         );

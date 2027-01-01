@@ -60,6 +60,16 @@ pub fn render_report_html(
         } else {
             w.avg_target_error_bar
         };
+        let mae_val = if w.mae_bar.abs() < 0.0005 {
+            0.0
+        } else {
+            w.mae_bar
+        };
+        let spread_val = if w.session_spread_bar.abs() < 0.0005 {
+            0.0
+        } else {
+            w.session_spread_bar
+        };
         let avg_dp_val = if w.avg_delta_p_bar.abs() < 0.0005 {
             0.0
         } else {
@@ -97,6 +107,7 @@ pub fn render_report_html(
   <td class="mono">{:.2}</td>
   <td class="mono">{:.2} / <strong>{:.2}</strong> / {:.2}</td>
   <td class="mono">{err_val:+.3}</td>
+  <td class="mono">{mae_val:.3} / {spread_val:.3}</td>
   <td class="mono">{avg_dp_val:+.3} (max {max_dp_val:+.3})</td>
   <td class="mono">{omi_str}</td>
   <td class="mono">{dtm_str} / {dtio_str}</td>
@@ -195,32 +206,42 @@ pub fn render_report_html(
         ),
     };
 
-    let (kpi_hc_label, kpi_hc_unit, kpi_hit_label, kpi_dp_label, kpi_temp_label) = match locale {
+    let kpi_hit_label = match locale {
+        ReportLocale::ZhCn => {
+            format!("热压窗口命中率 ({hot_min_bar:.2}–{hot_max_bar:.2} bar)")
+        }
+        ReportLocale::EnUs => {
+            format!("Hot Window Hit Rate ({hot_min_bar:.2}–{hot_max_bar:.2} bar)")
+        }
+        ReportLocale::JaJp => {
+            format!("温間内圧ウィンドウ達成率 ({hot_min_bar:.2}–{hot_max_bar:.2} bar)")
+        }
+        ReportLocale::DeDe => {
+            format!("Heißdruck-Trefferquote ({hot_min_bar:.2}–{hot_max_bar:.2} bar)")
+        }
+    };
+    let (kpi_hc_label, kpi_hc_unit, kpi_dp_label, kpi_temp_label) = match locale {
         ReportLocale::ZhCn => (
             "热循环 / 节次数",
             "节",
-            "目标热压命中率 (±0.03 bar)",
             "平均冷热压升 (ΔP)",
             "平均环境 / 赛道温度",
         ),
         ReportLocale::EnUs => (
             "Heat Cycles / Sessions",
             "Sessions",
-            "Hot Target Hit Rate (±0.03 bar)",
             "Avg Cold-to-Hot Gain (ΔP)",
             "Avg Ambient / Track Temp",
         ),
         ReportLocale::JaJp => (
             "ヒートサイクル / セッション",
             "セッション",
-            "目標温間内圧達成率 (±0.03 bar)",
             "平均冷間→温間昇圧 (ΔP)",
             "平均外気温 / 路面温度",
         ),
         ReportLocale::DeDe => (
             "Heat Cycles / Sessions",
             "Sessions",
-            "Ziel-Heißdruck-Trefferquote (±0.03 bar)",
             "Ø Druckaufbau Kalt→Heiß (ΔP)",
             "Ø Umgebungs- / Streckentemp.",
         ),
@@ -245,52 +266,57 @@ pub fn render_report_html(
         ),
     };
 
-    let (th_wheel, th_cold, th_hot, th_err, th_dp, th_omi, th_dt, th_hit, th_rec) = match locale {
-        ReportLocale::ZhCn => (
-            "轮位",
-            "平均冷压 (bar)",
-            "热压 最小 / 均值 / 最大",
-            "目标偏差",
-            "平均压升 ΔP",
-            "O-M-I 均值 (°C)",
-            "ΔTm / ΔTio",
-            "命中率",
-            "下节推荐冷压",
-        ),
-        ReportLocale::EnUs => (
-            "Wheel",
-            "Avg Cold (bar)",
-            "Hot Min / Avg / Max (bar)",
-            "Target Delta",
-            "Avg ΔP",
-            "O-M-I Avg (°C)",
-            "ΔTm / ΔTio",
-            "Hit Rate",
-            "Rec. Next Cold",
-        ),
-        ReportLocale::JaJp => (
-            "輪位",
-            "平均冷間 (bar)",
-            "温間 最小 / 平均 / 最大",
-            "目標偏差",
-            "平均昇圧 ΔP",
-            "O-M-I 平均 (°C)",
-            "ΔTm / ΔTio",
-            "達成率",
-            "次推奨冷間圧",
-        ),
-        ReportLocale::DeDe => (
-            "Rad",
-            "Ø Kalt (bar)",
-            "Heiß Min / Ø / Max (bar)",
-            "Zielabweichung",
-            "Ø ΔP",
-            "O-M-I Ø (°C)",
-            "ΔTm / ΔTio",
-            "Trefferquote",
-            "Empf. Kaltdruck",
-        ),
-    };
+    let (th_wheel, th_cold, th_hot, th_err, th_stability, th_dp, th_omi, th_dt, th_hit, th_rec) =
+        match locale {
+            ReportLocale::ZhCn => (
+                "轮位",
+                "平均冷压 (bar)",
+                "热压 最小 / 均值 / 最大",
+                "目标均值偏差",
+                "MAE / 波动 (Max−Min)",
+                "平均压升 ΔP",
+                "O-M-I 均值 (°C)",
+                "ΔTm / ΔTio",
+                "命中率",
+                "下节推荐冷压",
+            ),
+            ReportLocale::EnUs => (
+                "Wheel",
+                "Avg Cold (bar)",
+                "Hot Min / Avg / Max (bar)",
+                "Mean Delta",
+                "MAE / Spread (Max−Min)",
+                "Avg ΔP",
+                "O-M-I Avg (°C)",
+                "ΔTm / ΔTio",
+                "Hit Rate",
+                "Rec. Next Cold",
+            ),
+            ReportLocale::JaJp => (
+                "輪位",
+                "平均冷間 (bar)",
+                "温間 最小 / 平均 / 最大",
+                "目標平均偏差",
+                "MAE / 変動 (Max−Min)",
+                "平均昇圧 ΔP",
+                "O-M-I 平均 (°C)",
+                "ΔTm / ΔTio",
+                "達成率",
+                "次推奨冷間圧",
+            ),
+            ReportLocale::DeDe => (
+                "Rad",
+                "Ø Kalt (bar)",
+                "Heiß Min / Ø / Max (bar)",
+                "Mittlere Abw.",
+                "MAE / Streuung (Max−Min)",
+                "Ø ΔP",
+                "O-M-I Ø (°C)",
+                "ΔTm / ΔTio",
+                "Trefferquote",
+                "Empf. Kaltdruck",
+            ),
+        };
 
     let sec_pressure = match locale {
         ReportLocale::ZhCn => {
@@ -628,6 +654,7 @@ pub fn render_report_html(
           <th>{th_cold}</th>
           <th>{th_hot}</th>
           <th>{th_err}</th>
+          <th>{th_stability}</th>
           <th>{th_dp}</th>
           <th>{th_omi}</th>
           <th>{th_dt}</th>
@@ -767,6 +794,7 @@ mod tests {
                 stage: MeasurementStage::HotPitIn,
                 tyre_set_code: format!("Set {xss}"),
                 tyre_compound: format!("Comp {xss}"),
+                preset_id: None,
                 ambient_temp_c: 22.0,
                 track_temp_c: 32.0,
                 atm_pressure_bar: 1.013,

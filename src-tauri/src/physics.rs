@@ -113,9 +113,9 @@ pub struct TempCompOutput {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OmiInput {
-    pub temp_i: f64,
-    pub temp_m: f64,
-    pub temp_o: f64,
+    pub temp_i: Option<f64>,
+    pub temp_m: Option<f64>,
+    pub temp_o: Option<f64>,
     pub window_min_c: f64,
     pub window_max_c: f64,
 }
@@ -125,6 +125,15 @@ pub enum OmiZoneStatus {
     Cold,
     Optimal,
     Overheat,
+    Missing,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+pub enum OmiGateStatus {
+    #[default]
+    Ready,
+    IncompleteData,
+    BelowWindow,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -132,6 +141,7 @@ pub enum OmiPressureDiagnosis {
     UnderInflated,
     Optimal,
     OverInflated,
+    Deferred,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -139,17 +149,20 @@ pub enum OmiCamberDiagnosis {
     InsufficientNegative,
     Optimal,
     ExcessiveNegative,
+    Deferred,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct OmiOutput {
-    pub ideal_mid_c: f64,
-    pub delta_tm_c: f64,
-    pub delta_tio_c: f64,
+    pub ideal_mid_c: Option<f64>,
+    pub delta_tm_c: Option<f64>,
+    pub delta_tio_c: Option<f64>,
     pub zone_status_i: OmiZoneStatus,
     pub zone_status_m: OmiZoneStatus,
     pub zone_status_o: OmiZoneStatus,
+    #[serde(default)]
+    pub advice_gate: OmiGateStatus,
     pub pressure_diagnosis: OmiPressureDiagnosis,
     pub pressure_advice: String,
     pub camber_diagnosis: OmiCamberDiagnosis,
@@ -320,32 +333,73 @@ pub fn compute_temp_compensation(input: &TempCompInput) -> Result<TempCompOutput
     })
 }
 
-fn classify_zone(temp_c: f64, window_min_c: f64, window_max_c: f64) -> OmiZoneStatus {
-    if temp_c < window_min_c {
-        OmiZoneStatus::Cold
-    } else if temp_c > window_max_c {
-        OmiZoneStatus::Overheat
-    } else {
-        OmiZoneStatus::Optimal
+fn classify_zone_opt(temp_c: Option<f64>, window_min_c: f64, window_max_c: f64) -> OmiZoneStatus {
+    match temp_c {
+        Some(t) if t.is_finite() => {
+            if t < window_min_c {
+                OmiZoneStatus::Cold
+            } else if t > window_max_c {
+                OmiZoneStatus::Overheat
+            } else {
+                OmiZoneStatus::Optimal
+            }
+        }
+        _ => OmiZoneStatus::Missing,
     }
 }
 
 pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
-    if !input.temp_i.is_finite()
-        || !input.temp_m.is_finite()
-        || !input.temp_o.is_finite()
-        || !input.window_min_c.is_finite()
-        || !input.window_max_c.is_finite()
-    {
+    if !input.window_min_c.is_finite() || !input.window_max_c.is_finite() {
         return Err("输入数值包含无效浮点数".to_string());
     }
     if input.window_min_c > input.window_max_c {
         return Err("工作温窗下限不能高于上限".to_string());
     }
 
-    let ideal_mid_c = input.temp_i * 0.5 + input.temp_o * 0.5;
-    let delta_tm_c = input.temp_m - ideal_mid_c;
-    let delta_tio_c = input.temp_i - input.temp_o;
+    let zone_status_i = classify_zone_opt(input.temp_i, input.window_min_c, input.window_max_c);
+    let zone_status_m = classify_zone_opt(input.temp_m, input.window_min_c, input.window_max_c);
+    let zone_status_o = classify_zone_opt(input.temp_o, input.window_min_c, input.window_max_c);
+
+    let (Some(temp_i), Some(temp_m), Some(temp_o)) = (input.temp_i, input.temp_m, input.temp_o)
+    else {
+        return Ok(OmiOutput {
+            ideal_mid_c: None,
+            delta_tm_c: None,
+            delta_tio_c: None,
+            zone_status_i,
+            zone_status_m,
+            zone_status_o,
+            advice_gate: OmiGateStatus::IncompleteData,
+            pressure_diagnosis: OmiPressureDiagnosis::Deferred,
+            pressure_advice: "三点胎温数据不完整，已保留已有读数并暂缓胎压调校建议，请复测"
+                .to_string(),
+            camber_diagnosis: OmiCamberDiagnosis::Deferred,
+            camber_advice: "三点胎温数据不完整，已保留已有读数并暂缓外倾角调校建议，请复测"
+                .to_string(),
+        });
+    };
+
+    if !temp_i.is_finite() || !temp_m.is_finite() || !temp_o.is_finite() {
+        return Ok(OmiOutput {
+            ideal_mid_c: None,
+            delta_tm_c: None,
+            delta_tio_c: None,
+            zone_status_i,
+            zone_status_m,
+            zone_status_o,
+            advice_gate: OmiGateStatus::IncompleteData,
+            pressure_diagnosis: OmiPressureDiagnosis::Deferred,
+            pressure_advice: "三点胎温包含无效值，已保留已有读数并暂缓胎压调校建议，请复测"
+                .to_string(),
+            camber_diagnosis: OmiCamberDiagnosis::Deferred,
+            camber_advice: "三点胎温包含无效值，已保留已有读数并暂缓外倾角调校建议，请复测"
+                .to_string(),
+        });
+    }
+
+    let ideal_mid_c = temp_i * 0.5 + temp_o * 0.5;
+    let delta_tm_c = temp_m - ideal_mid_c;
+    let delta_tio_c = temp_i - temp_o;
     if !ideal_mid_c.is_finite() || !delta_tm_c.is_finite() || !delta_tio_c.is_finite() {
         return Err("计算结果超出有效浮点数范围".to_string());
     }
@@ -353,9 +407,31 @@ pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
     let delta_tm_c = normalize_zero(delta_tm_c);
     let delta_tio_c = normalize_zero(delta_tio_c);
 
-    let zone_status_i = classify_zone(input.temp_i, input.window_min_c, input.window_max_c);
-    let zone_status_m = classify_zone(input.temp_m, input.window_min_c, input.window_max_c);
-    let zone_status_o = classify_zone(input.temp_o, input.window_min_c, input.window_max_c);
+    // Gate advice when mean tread temperature is below the working window minimum
+    // (avoids suppressing real excessive-camber/under-inflation diagnostics on hot tyres
+    // where a single shoulder or center dips slightly below window_min_c).
+    let avg_temp_c = temp_i / 3.0 + temp_m / 3.0 + temp_o / 3.0;
+    if avg_temp_c < input.window_min_c - FLOAT_EPS {
+        return Ok(OmiOutput {
+            ideal_mid_c: Some(ideal_mid_c),
+            delta_tm_c: Some(delta_tm_c),
+            delta_tio_c: Some(delta_tio_c),
+            zone_status_i,
+            zone_status_m,
+            zone_status_o,
+            advice_gate: OmiGateStatus::BelowWindow,
+            pressure_diagnosis: OmiPressureDiagnosis::Deferred,
+            pressure_advice: format!(
+                "平均胎温低于工作窗口下限 ({:.0} °C)，已保留已有读数与温区状态，暂缓胎压调校建议，请升温后复测",
+                input.window_min_c
+            ),
+            camber_diagnosis: OmiCamberDiagnosis::Deferred,
+            camber_advice: format!(
+                "平均胎温低于工作窗口下限 ({:.0} °C)，已保留已有读数与温区状态，暂缓外倾角调校建议，请升温后复测",
+                input.window_min_c
+            ),
+        });
+    }
 
     let (pressure_diagnosis, pressure_advice) = if delta_tm_c > 2.0 + FLOAT_EPS {
         (
@@ -392,12 +468,13 @@ pub fn compute_omi_diagnosis(input: &OmiInput) -> Result<OmiOutput, String> {
     };
 
     Ok(OmiOutput {
-        ideal_mid_c,
-        delta_tm_c,
-        delta_tio_c,
+        ideal_mid_c: Some(ideal_mid_c),
+        delta_tm_c: Some(delta_tm_c),
+        delta_tio_c: Some(delta_tio_c),
         zone_status_i,
         zone_status_m,
         zone_status_o,
+        advice_gate: OmiGateStatus::Ready,
         pressure_diagnosis,
         pressure_advice,
         camber_diagnosis,
@@ -583,28 +660,30 @@ mod tests {
     #[test]
     fn test_omi_diagnosis_all_branches() {
         let optimal = compute_omi_diagnosis(&OmiInput {
-            temp_i: 92.0,
-            temp_m: 88.0,
-            temp_o: 84.0,
+            temp_i: Some(92.0),
+            temp_m: Some(88.0),
+            temp_o: Some(84.0),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
         .unwrap();
-        assert!(approx_eq(optimal.ideal_mid_c, 88.0, 1e-6));
-        assert!(approx_eq(optimal.delta_tm_c, 0.0, 1e-6));
-        assert!(approx_eq(optimal.delta_tio_c, 8.0, 1e-6));
+        assert!(approx_eq(optimal.ideal_mid_c.unwrap(), 88.0, 1e-6));
+        assert!(approx_eq(optimal.delta_tm_c.unwrap(), 0.0, 1e-6));
+        assert!(approx_eq(optimal.delta_tio_c.unwrap(), 8.0, 1e-6));
+        assert_eq!(optimal.advice_gate, OmiGateStatus::Ready);
         assert_eq!(optimal.zone_status_i, OmiZoneStatus::Optimal);
         assert_eq!(optimal.pressure_diagnosis, OmiPressureDiagnosis::Optimal);
         assert_eq!(optimal.camber_diagnosis, OmiCamberDiagnosis::Optimal);
 
         let over_press_excess_camber = compute_omi_diagnosis(&OmiInput {
-            temp_i: 105.0,
-            temp_m: 98.0,
-            temp_o: 78.0,
+            temp_i: Some(105.0),
+            temp_m: Some(98.0),
+            temp_o: Some(78.0),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
         .unwrap();
+        assert_eq!(over_press_excess_camber.advice_gate, OmiGateStatus::Ready);
         assert_eq!(
             over_press_excess_camber.zone_status_i,
             OmiZoneStatus::Overheat
@@ -620,13 +699,14 @@ mod tests {
         );
 
         let under_press_low_camber = compute_omi_diagnosis(&OmiInput {
-            temp_i: 84.0,
-            temp_m: 78.0,
-            temp_o: 82.0,
+            temp_i: Some(84.0),
+            temp_m: Some(78.0),
+            temp_o: Some(82.0),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
         .unwrap();
+        assert_eq!(under_press_low_camber.advice_gate, OmiGateStatus::Ready);
         assert_eq!(
             under_press_low_camber.pressure_diagnosis,
             OmiPressureDiagnosis::UnderInflated
@@ -1019,9 +1099,9 @@ mod tests {
     fn test_omi_diagnosis_boundaries_and_invalid_inputs() {
         // Exact thresholds stay Optimal (including decimal float edge 92.1 / 90.1 / 84.1)
         let exact_upper_tm = compute_omi_diagnosis(&OmiInput {
-            temp_i: 92.1,
-            temp_m: 90.1,
-            temp_o: 84.1,
+            temp_i: Some(92.1),
+            temp_m: Some(90.1),
+            temp_o: Some(84.1),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
@@ -1032,9 +1112,9 @@ mod tests {
         );
 
         let exact_lower_tm = compute_omi_diagnosis(&OmiInput {
-            temp_i: 90.0,
-            temp_m: 85.5,
-            temp_o: 85.0,
+            temp_i: Some(90.0),
+            temp_m: Some(85.5),
+            temp_o: Some(85.0),
             window_min_c: 85.0,
             window_max_c: 90.0,
         })
@@ -1048,9 +1128,9 @@ mod tests {
         assert_eq!(exact_lower_tm.camber_diagnosis, OmiCamberDiagnosis::Optimal);
 
         let exact_upper_tio = compute_omi_diagnosis(&OmiInput {
-            temp_i: 95.0,
-            temp_m: 90.0,
-            temp_o: 85.0,
+            temp_i: Some(95.0),
+            temp_m: Some(90.0),
+            temp_o: Some(85.0),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
@@ -1062,9 +1142,9 @@ mod tests {
 
         // Just past thresholds trigger diagnosis
         let just_over_tm = compute_omi_diagnosis(&OmiInput {
-            temp_i: 92.0,
-            temp_m: 90.01,
-            temp_o: 84.0,
+            temp_i: Some(92.0),
+            temp_m: Some(90.01),
+            temp_o: Some(84.0),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
@@ -1075,9 +1155,9 @@ mod tests {
         );
 
         let just_under_tio = compute_omi_diagnosis(&OmiInput {
-            temp_i: 89.99,
-            temp_m: 87.5,
-            temp_o: 85.0,
+            temp_i: Some(89.99),
+            temp_m: Some(87.5),
+            temp_o: Some(85.0),
             window_min_c: 80.0,
             window_max_c: 100.0,
         })
@@ -1089,34 +1169,88 @@ mod tests {
 
         // Inverted window rejected
         assert!(compute_omi_diagnosis(&OmiInput {
-            temp_i: 90.0,
-            temp_m: 88.0,
-            temp_o: 84.0,
+            temp_i: Some(90.0),
+            temp_m: Some(88.0),
+            temp_o: Some(84.0),
             window_min_c: 100.0,
             window_max_c: 80.0,
         })
         .is_err());
 
-        // Non-finite rejected
-        assert!(compute_omi_diagnosis(&OmiInput {
-            temp_i: f64::INFINITY,
-            temp_m: 88.0,
-            temp_o: 84.0,
-            window_min_c: 80.0,
-            window_max_c: 100.0,
-        })
-        .is_err());
+        // Non-finite or missing probe readings defer advice rather than diagnosing
+        for bad in [None, Some(f64::NAN), Some(f64::INFINITY)] {
+            let gated = compute_omi_diagnosis(&OmiInput {
+                temp_i: bad,
+                temp_m: Some(88.0),
+                temp_o: Some(84.0),
+                window_min_c: 80.0,
+                window_max_c: 100.0,
+            })
+            .unwrap();
+            assert_eq!(gated.advice_gate, OmiGateStatus::IncompleteData);
+            assert_eq!(gated.pressure_diagnosis, OmiPressureDiagnosis::Deferred);
+            assert_eq!(gated.camber_diagnosis, OmiCamberDiagnosis::Deferred);
+            assert_eq!(gated.zone_status_i, OmiZoneStatus::Missing);
+            assert_eq!(gated.zone_status_m, OmiZoneStatus::Optimal);
+            assert_eq!(gated.zone_status_o, OmiZoneStatus::Optimal);
+            assert!(gated.ideal_mid_c.is_none());
+            assert!(gated.delta_tm_c.is_none());
+            assert!(gated.delta_tio_c.is_none());
+        }
 
         // Large finite values do not overflow midpoint average
         let large = compute_omi_diagnosis(&OmiInput {
-            temp_i: 1e308,
-            temp_m: 1e308,
-            temp_o: 1e308,
+            temp_i: Some(1e308),
+            temp_m: Some(1e308),
+            temp_o: Some(1e308),
             window_min_c: 0.0,
             window_max_c: 1e308,
         })
         .unwrap();
-        assert!(large.ideal_mid_c.is_finite());
-        assert_eq!(large.delta_tm_c.to_bits(), 0.0_f64.to_bits());
+        assert!(large.ideal_mid_c.unwrap().is_finite());
+        assert_eq!(large.delta_tm_c.unwrap().to_bits(), 0.0_f64.to_bits());
+    }
+
+    #[test]
+    fn test_omi_diagnosis_cold_40_45_42_and_all_missing_defer_advice() {
+        let cold = compute_omi_diagnosis(&OmiInput {
+            temp_i: Some(40.0),
+            temp_m: Some(45.0),
+            temp_o: Some(42.0),
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .unwrap();
+        assert_eq!(cold.advice_gate, OmiGateStatus::BelowWindow);
+        assert_eq!(cold.zone_status_i, OmiZoneStatus::Cold);
+        assert_eq!(cold.zone_status_m, OmiZoneStatus::Cold);
+        assert_eq!(cold.zone_status_o, OmiZoneStatus::Cold);
+        assert!(approx_eq(cold.ideal_mid_c.unwrap(), 41.0, 1e-6));
+        assert!(approx_eq(cold.delta_tm_c.unwrap(), 4.0, 1e-6));
+        assert!(approx_eq(cold.delta_tio_c.unwrap(), -2.0, 1e-6));
+        assert_eq!(cold.pressure_diagnosis, OmiPressureDiagnosis::Deferred);
+        assert_eq!(cold.camber_diagnosis, OmiCamberDiagnosis::Deferred);
+        assert!(cold.pressure_advice.contains("暂缓"));
+        assert!(!cold.pressure_advice.contains("建议降低"));
+        assert!(cold.camber_advice.contains("暂缓"));
+        assert!(!cold.camber_advice.contains("增大负外倾"));
+
+        let missing_all = compute_omi_diagnosis(&OmiInput {
+            temp_i: None,
+            temp_m: None,
+            temp_o: None,
+            window_min_c: 80.0,
+            window_max_c: 100.0,
+        })
+        .unwrap();
+        assert_eq!(missing_all.advice_gate, OmiGateStatus::IncompleteData);
+        assert_eq!(missing_all.zone_status_i, OmiZoneStatus::Missing);
+        assert_eq!(missing_all.zone_status_m, OmiZoneStatus::Missing);
+        assert_eq!(missing_all.zone_status_o, OmiZoneStatus::Missing);
+        assert_eq!(
+            missing_all.pressure_diagnosis,
+            OmiPressureDiagnosis::Deferred
+        );
+        assert_eq!(missing_all.camber_diagnosis, OmiCamberDiagnosis::Deferred);
     }
 }

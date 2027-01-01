@@ -59,30 +59,38 @@ export interface TempCompOutput {
   coldAdjustedBar: number;
 }
 
-export interface OmiInput {
-  tempI: number;
-  tempM: number;
-  tempO: number;
-  windowMinC: number;
-  windowMaxC: number;
-}
+export type OmiZoneStatus = "Cold" | "Optimal" | "Overheat" | "Missing";
 
-export type OmiZoneStatus = "Cold" | "Optimal" | "Overheat";
+export type OmiGateStatus = "Ready" | "IncompleteData" | "BelowWindow";
 
-export type OmiPressureDiagnosis = "UnderInflated" | "Optimal" | "OverInflated";
+export type OmiPressureDiagnosis =
+  | "UnderInflated"
+  | "Optimal"
+  | "OverInflated"
+  | "Deferred";
 
 export type OmiCamberDiagnosis =
   | "InsufficientNegative"
   | "Optimal"
-  | "ExcessiveNegative";
+  | "ExcessiveNegative"
+  | "Deferred";
+
+export interface OmiInput {
+  tempI: number | null;
+  tempM: number | null;
+  tempO: number | null;
+  windowMinC: number;
+  windowMaxC: number;
+}
 
 export interface OmiOutput {
-  idealMidC: number;
-  deltaTmC: number;
-  deltaTioC: number;
+  idealMidC: number | null;
+  deltaTmC: number | null;
+  deltaTioC: number | null;
   zoneStatusI: OmiZoneStatus;
   zoneStatusM: OmiZoneStatus;
   zoneStatusO: OmiZoneStatus;
+  adviceGate: OmiGateStatus;
   pressureDiagnosis: OmiPressureDiagnosis;
   pressureAdvice: string;
   camberDiagnosis: OmiCamberDiagnosis;
@@ -106,6 +114,7 @@ export interface TyrePreset {
 
 export interface WheelWorkbenchState {
   coldBar: number;
+  plannedColdBar?: number | null;
   hotTargetBar: number;
   hotPredictedBar: number;
   hotActualBar: number;
@@ -124,6 +133,7 @@ export interface WorkbenchState {
   tyreSetCode: string;
   calcDirection: CalcDirection;
   ambientTempC: number;
+  plannedAmbientTempC?: number | null;
   trackTempC: number;
   baseAmbientTempC: number;
   targetAmbientTempC: number;
@@ -153,6 +163,7 @@ export interface NewMeasurementLog {
   stage: MeasurementStage;
   tyreSetCode: string;
   tyreCompound: string;
+  presetId?: string | null;
   ambientTempC: number;
   trackTempC: number;
   atmPressureBar: number;
@@ -249,6 +260,8 @@ export interface WheelReportStats {
   hotAvgBar: number;
   hotMaxBar: number;
   avgTargetErrorBar: number;
+  maeBar: number;
+  sessionSpreadBar: number;
   avgDeltaPBar: number;
   maxDeltaPBar: number;
   avgTempI: number | null;

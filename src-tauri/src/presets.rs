@@ -253,6 +253,21 @@ pub fn match_preset<'a>(presets: &'a [TyrePreset], compound: &str) -> Option<&'a
         })
 }
 
+/// Match a preset by immutable `preset_id` first, falling back to compound name
+/// matching for legacy records that lack a `preset_id`.
+pub fn match_preset_by_id_or_name<'a>(
+    presets: &'a [TyrePreset],
+    preset_id: Option<&str>,
+    compound: &str,
+) -> Option<&'a TyrePreset> {
+    if let Some(pid) = preset_id.map(str::trim).filter(|s| !s.is_empty()) {
+        if let Some(found) = presets.iter().find(|p| p.id == pid) {
+            return Some(found);
+        }
+    }
+    match_preset(presets, compound)
+}
+
 fn validate_json_path(file_path: &Path, label: &str) -> Result<(), String> {
     let raw = file_path.to_string_lossy();
     if raw.trim().is_empty() {
@@ -692,5 +707,24 @@ mod tests {
         assert!(import_custom_presets_json_from_path(&fresh, &dir.join("in.txt")).is_err());
 
         let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn test_match_preset_by_id_or_name_prefers_id_and_falls_back_to_name() {
+        let builtins = parse_builtin_presets().expect("parse builtin presets");
+        let by_id = match_preset_by_id_or_name(
+            &builtins,
+            Some("pirelli_gt3_dhf"),
+            "Completely Different English Label",
+        )
+        .expect("should match by preset_id even with localized/english name");
+        assert_eq!(by_id.id, "pirelli_gt3_dhf");
+
+        let by_name_fallback =
+            match_preset_by_id_or_name(&builtins, None, "Pirelli P Zero DHF (GT3 光头胎)")
+                .expect("legacy record without preset_id falls back to name");
+        assert_eq!(by_name_fallback.id, "pirelli_gt3_dhf");
+
+        assert!(match_preset_by_id_or_name(&builtins, None, "Unknown English Tire").is_none());
     }
 }

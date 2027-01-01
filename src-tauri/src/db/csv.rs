@@ -125,7 +125,7 @@ pub(super) fn render_logs_csv(logs: &[MeasurementLog], locale: Option<&str>) -> 
     out.push_str(&headers.join(","));
     out.push_str("\r\n");
 
-    let mut cells: Vec<String> = Vec::with_capacity(36);
+    let mut cells: Vec<String> = Vec::with_capacity(37);
     for log in logs {
         cells.clear();
         cells.push(log.id.to_string());
@@ -144,6 +144,7 @@ pub(super) fn render_logs_csv(logs: &[MeasurementLog], locale: Option<&str>) -> 
         push_wheel_csv_cells(&mut cells, &log.rl);
         push_wheel_csv_cells(&mut cells, &log.rr);
         cells.push(csv_escape_text(&log.notes));
+        cells.push(csv_escape_text(log.preset_id.as_deref().unwrap_or("")));
         out.push_str(&cells.join(","));
         out.push_str("\r\n");
     }
@@ -220,16 +221,22 @@ fn restore_csv_text(field: &str) -> String {
     field.to_string()
 }
 
-fn detect_csv_header_locale(header: &[String]) -> Option<AppLocale> {
+fn detect_csv_header_locale(header: &[String]) -> Option<(AppLocale, usize)> {
     let normalized: Vec<String> = header.iter().map(|h| h.trim().to_string()).collect();
-    [
+    for locale in [
         AppLocale::ZhCn,
         AppLocale::EnUs,
         AppLocale::JaJp,
         AppLocale::DeDe,
-    ]
-    .into_iter()
-    .find(|locale| locale.csv_headers() == normalized)
+    ] {
+        if locale.csv_headers() == normalized {
+            return Some((locale, 37));
+        }
+        if locale.csv_headers_v1() == normalized {
+            return Some((locale, 36));
+        }
+    }
+    None
 }
 
 fn parse_required_f64(label: &str, cell: &str) -> Result<f64, String> {
@@ -268,12 +275,18 @@ fn parse_wheel_from_cells(
     })
 }
 
-fn parse_log_csv_row(cells: &[String]) -> Result<NewMeasurementLog, String> {
-    if cells.len() != 36 {
-        return Err(format!("列数应为 36，实际为 {}", cells.len()));
+fn parse_log_csv_row(cells: &[String], expected_cols: usize) -> Result<NewMeasurementLog, String> {
+    if cells.len() != expected_cols {
+        return Err(format!("列数应为 {expected_cols}，实际为 {}", cells.len()));
     }
     let stage_str = restore_csv_text(&cells[5]);
     let stage = MeasurementStage::from_db_str(stage_str.trim())?;
+    let preset_id = if expected_cols == 37 {
+        let raw = restore_csv_text(&cells[36]).trim().to_string();
+        (!raw.is_empty()).then_some(raw)
+    } else {
+        None
+    };
     Ok(NewMeasurementLog {
         log_date: restore_csv_text(&cells[1]).trim().to_string(),
         log_time: restore_csv_text(&cells[2]).trim().to_string(),
@@ -282,6 +295,7 @@ fn parse_log_csv_row(cells: &[String]) -> Result<NewMeasurementLog, String> {
         stage,
         tyre_set_code: restore_csv_text(&cells[6]).trim().to_string(),
         tyre_compound: restore_csv_text(&cells[7]).trim().to_string(),
+        preset_id,
         ambient_temp_c: parse_required_f64("环境温度", &cells[8])?,
         track_temp_c: parse_required_f64("赛道温度", &cells[9])?,
         atm_pressure_bar: parse_required_f64("大气压", &cells[10])?,
@@ -402,16 +416,16 @@ pub fn import_logs_csv_from_path_localized(
             )
             .to_string());
     };
-    if detect_csv_header_locale(header).is_none() {
+    let Some((_, expected_cols)) = detect_csv_header_locale(header) else {
         return Err(locale
             .pick(
-                "CSV 表头无法识别，请导入 PitWall Pro 导出的 36 列日志 CSV",
-                "Unrecognized CSV header; please import a 36-column log CSV exported by PitWall Pro",
-                "CSV ヘッダーを認識できません。PitWall Pro がエクスポートした 36 列のログ CSV をインポートしてください",
-                "CSV-Kopfzeile nicht erkannt; bitte eine von PitWall Pro exportierte 36-spaltige Protokoll-CSV importieren",
+                "CSV 表头无法识别，请导入 PitWall Pro 导出的 36/37 列日志 CSV",
+                "Unrecognized CSV header; please import a 36/37-column log CSV exported by PitWall Pro",
+                "CSV ヘッダーを認識できません。PitWall Pro がエクスポートした 36/37 列のログ CSV をインポートしてください",
+                "CSV-Kopfzeile nicht erkannt; bitte eine von PitWall Pro exportierte 36/37-spaltige Protokoll-CSV importieren",
             )
             .to_string());
-    }
+    };
 
     let row_prefix = |line_no: usize| match locale {
         AppLocale::ZhCn => format!("第 {line_no} 行: "),
@@ -441,27 +455,29 @@ pub fn import_logs_csv_from_path_localized(
             if cells.len() == 1 && cells[0].trim().is_empty() {
                 continue;
             }
-            if cells.len() != 36 {
+            if cells.len() != expected_cols {
                 result.failed += 1;
                 let message = match locale {
-                    AppLocale::ZhCn => format!("列数应为 36，实际为 {}", cells.len()),
+                    AppLocale::ZhCn => {
+                        format!("列数应为 {expected_cols}，实际为 {}", cells.len())
+                    }
                     AppLocale::EnUs => {
-                        format!("expected 36 columns, got {}", cells.len())
+                        format!("expected {expected_cols} columns, got {}", cells.len())
                     }
                     AppLocale::JaJp => {
                         format!(
-                            "列数は 36 である必要がありますが、実際は {} です",
+                            "列数は {expected_cols} である必要がありますが、実際は {} です",
                             cells.len()
                         )
                     }
                     AppLocale::DeDe => {
-                        format!("36 Spalten erwartet, erhalten {}", cells.len())
+                        format!("{expected_cols} Spalten erwartet, erhalten {}", cells.len())
                     }
                 };
                 push_import_error(&mut result, row_err(line_no, &message));
                 continue;
             }
-            let log = match parse_log_csv_row(cells) {
+            let log = match parse_log_csv_row(cells, expected_cols) {
                 Ok(log) => log,
                 Err(err) => {
                     result.failed += 1;
@@ -562,7 +578,8 @@ mod tests {
         assert!(header_line.contains("Ambient Temp (°C)"));
         assert!(header_line.contains("FL Cold (bar)"));
         assert!(header_line.contains("Notes"));
-        assert_eq!(header_line.split(',').count(), 36);
+        assert!(header_line.contains("Preset ID"));
+        assert_eq!(header_line.split(',').count(), 37);
 
         let lower = content.to_ascii_lowercase();
         assert!(!lower.contains("psi"));
@@ -583,7 +600,7 @@ mod tests {
             let loc_text = std::str::from_utf8(&loc_bytes[3..]).expect("utf8");
             let loc_header = loc_text.lines().next().expect("header");
             assert!(loc_header.contains(expected_col));
-            assert_eq!(loc_header.split(',').count(), 36);
+            assert_eq!(loc_header.split(',').count(), 37);
             assert!(!loc_text.to_ascii_lowercase().contains("psi"));
             assert!(!loc_text.contains("°F"));
         }
@@ -646,11 +663,12 @@ mod tests {
 
             let rows = parse_rfc4180(text);
             assert_eq!(rows.len(), notes_cases.len() + 1);
-            assert_eq!(rows[0].len(), 36);
+            assert_eq!(rows[0].len(), 37);
             for (row_idx, row) in rows[1..].iter().enumerate() {
-                assert_eq!(row.len(), 36, "locale {locale} row {row_idx} col mismatch");
+                assert_eq!(row.len(), 37, "locale {locale} row {row_idx} col mismatch");
                 assert_eq!(row[8], "-5.5", "numeric negative temp must not be prefixed");
                 assert_eq!(row[3], "Nürburgring 🏁 鈴鹿");
+                assert_eq!(row[36], "pirelli_gt3_dhf");
             }
 
             // Query returns DESC by time so reverse to align with notes_cases order
@@ -775,7 +793,7 @@ mod tests {
         let conn = Connection::open_in_memory().unwrap();
         init_db(&conn).unwrap();
 
-        let mut lines = vec![AppLocale::EnUs.csv_headers().join(",")];
+        let mut lines = vec![AppLocale::EnUs.csv_headers_v1().join(",")];
         lines.push(test_csv_row(
             "2026-05-01",
             "09:00",
@@ -854,6 +872,7 @@ mod tests {
         assert_eq!(logs.len(), 1);
         assert_eq!(logs[0].notes, "=1+1");
         assert_eq!(logs[0].tyre_set_code, "SET-1");
+        assert_eq!(logs[0].preset_id, None);
 
         // Unknown headers are rejected at file level
         let bad_header_path = dir.0.join("bad_header.csv");
@@ -899,7 +918,36 @@ mod tests {
         assert_eq!(result.failed, 1);
         assert_eq!(
             result.errors,
-            vec!["Line 2: expected 36 columns, got 3".to_string()]
+            vec!["Line 2: expected 37 columns, got 3".to_string()]
         );
+    }
+
+    #[test]
+    fn test_import_logs_csv_preserves_preset_id_and_legacy_36_col() {
+        let dir = TempDirGuard::new("pitwall_csv_preset_id");
+        let conn = Connection::open_in_memory().unwrap();
+        init_db(&conn).unwrap();
+
+        let mut log = sample_log(
+            "2026-09-01",
+            "10:00",
+            "FP1",
+            MeasurementStage::HotPitIn,
+            "SET-PID",
+            "with preset id",
+        );
+        log.tyre_compound = "English DHF Slick".to_string();
+        log.preset_id = Some("pirelli_gt3_dhf".to_string());
+        save_measurement_log_db(&conn, log).unwrap();
+
+        let csv_path = dir.0.join("v3_export.csv");
+        export_logs_csv_to_path(&conn, &LogQueryFilter::default(), &csv_path).unwrap();
+
+        let fresh = Connection::open_in_memory().unwrap();
+        init_db(&fresh).unwrap();
+        let imported = import_logs_csv_from_path(&fresh, &csv_path).unwrap();
+        assert_eq!(imported.imported, 1);
+        let rows = query_measurement_logs_db(&fresh, &LogQueryFilter::default()).unwrap();
+        assert_eq!(rows[0].preset_id.as_deref(), Some("pirelli_gt3_dhf"));
     }
 }

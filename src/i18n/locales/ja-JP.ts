@@ -181,6 +181,11 @@ export const jaJP: TranslationSchema = {
     formulaPrefix: "絶対圧比例式",
     formulaSuffix: "により標高・高低温度域の非線形誤差を解消",
     applyAllProportional: "比例算出冷間圧をワークベンチへ適用",
+    plannedNextColdBadge: "次セッション予定冷間: {bar} bar",
+    plannedAmbientBadge: "次セッション予定外気温: {temp} °C",
+    startNextSession: "次セッション開始",
+    startNextSessionTitle:
+      "保存済みの予定冷間圧・外気温を新セッション基準へ移行し、実測温間圧をリセットします",
     recordHotPitIn: "今回のピットイン温間計測を記録",
     colWheel: "輪位",
     colColdOld: "前回冷間 Cold Old (bar)",
@@ -229,6 +234,8 @@ export const jaJP: TranslationSchema = {
     tipSuffix: "必要があります。気温低下時は逆に冷間圧を高めます。",
     baseColdCardLabel: "基準冷間圧",
     adjustedColdCardLabel: "補正後冷間圧",
+    plannedColdLabel: "次セッション予定冷間",
+    plannedAmbientLabel: "次セッション予定外気温",
   },
   omi: {
     title: "O-M-I 3点トレッド温度診断 (Pyrometer Diagnostics)",
@@ -245,12 +252,14 @@ export const jaJP: TranslationSchema = {
     zoneCold: "低温",
     zoneOptimal: "適正",
     zoneOverheat: "過熱",
+    zoneMissing: "欠測",
     pressureDiagHeading: "空気圧・接地診断",
     camberDiagHeading: "キャンバー角診断",
     pressureDiag: {
       OverInflated: "過圧傾向 (Over-Inflated)",
       UnderInflated: "低圧傾向 (Under-Inflated)",
       Optimal: "接地分布適正 (Optimal)",
+      Deferred: "調整保留 (Deferred)",
     },
     pressureAdvice: {
       OverInflated:
@@ -258,11 +267,18 @@ export const jaJP: TranslationSchema = {
       UnderInflated:
         "空気圧が低く両ショルダーに荷重過多です。0.03 ~ 0.05 bar 加圧を推奨",
       Optimal: "トレッド中央の接地バランスが良好です (|ΔTm| ≤ 2.0 °C)",
+      Deferred:
+        "温度データ不足または作動レンジ未満のため、計測値を保持し空気圧調整提案を保留します",
     },
+    pressureAdviceIncomplete:
+      "3点温度が欠測または無効です。計測値を保持し空気圧調整提案を保留します。再計測してください",
+    pressureAdviceCold:
+      "平均タイヤ温度が作動レンジ下限 ({min} °C) 未満です。計測値と温度状態を保持し空気圧調整提案を保留します。昇温後に再計測してください",
     camberDiag: {
       ExcessiveNegative: "ネガティブ過多 (Excessive Neg)",
       InsufficientNegative: "ネガティブ不足 (Insufficient Neg)",
       Optimal: "キャンバー温度差適正 (Optimal)",
+      Deferred: "調整保留 (Deferred)",
     },
     camberAdvice: {
       ExcessiveNegative:
@@ -270,7 +286,13 @@ export const jaJP: TranslationSchema = {
       InsufficientNegative:
         "内外温度差が不足 (ΔTio < 5.0 °C)。ネガティブキャンバーを増やす余地あり",
       Optimal: "キャンバー温度勾配は理想範囲 5.0 ~ 10.0 °C 内です",
+      Deferred:
+        "温度データ不足または作動レンジ未満のため、計測値を保持しキャンバー調整提案を保留します",
     },
+    camberAdviceIncomplete:
+      "3点温度が欠測または無効です。計測値を保持しキャンバー調整提案を保留します。再計測してください",
+    camberAdviceCold:
+      "平均タイヤ温度が作動レンジ下限 ({min} °C) 未満です。計測値と温度状態を保持しキャンバー調整提案を保留します。昇温後に再計測してください",
   },
   history: {
     ledgerTitle: "タイヤセット履歴台帳 / TYRE SET LEDGER",
@@ -644,9 +666,11 @@ export const jaJP: TranslationSchema = {
     clipboardFailed: "クリップボード書き込み失敗。システム権限を確認してください",
     importedToTrial: "現在の冷間・目標温間を試走反復補正へインポートしました",
     appliedProportionalCold:
-      "比例算出の新冷間空気圧をメイン作業台へ適用しました",
+      "比例算出の新冷間圧を次セッション予定値として保存しました（実測値は保持）",
     appliedTempComp:
-      "{temp} °C 補正後の冷間空気圧をメイン作業台へ反映しました",
+      "{temp} °C 補正後の冷間圧を次セッション予定値として保存しました（実測値は保持）",
+    startedNextSession:
+      "予定冷間圧を新セッション基準へ移行しました。走行後に温間圧・温度を更新してください",
     backfilledLog:
       "{session} ({date} {time}) の計測記録を作業台へ読み込みました",
     syncedAllWheels: "{code} ({wheel}) の圧力設定を4輪すべてに同期しました",

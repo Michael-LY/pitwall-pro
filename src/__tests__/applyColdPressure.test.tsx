@@ -118,14 +118,24 @@ function computeTempComp(input: TempCompInput): TempCompOutput {
 }
 
 function computeOmi(input: OmiInput): OmiOutput {
-  const idealMidC = (input.tempI + input.tempO) / 2;
+  const idealMidC =
+    input.tempI !== null && input.tempO !== null
+      ? input.tempI * 0.5 + input.tempO * 0.5
+      : null;
+  const deltaTmC =
+    input.tempM !== null && idealMidC !== null ? input.tempM - idealMidC : null;
+  const deltaTioC =
+    input.tempI !== null && input.tempO !== null
+      ? input.tempI - input.tempO
+      : null;
   return {
     idealMidC,
-    deltaTmC: input.tempM - idealMidC,
-    deltaTioC: input.tempI - input.tempO,
+    deltaTmC,
+    deltaTioC,
     zoneStatusI: "Optimal",
     zoneStatusM: "Optimal",
     zoneStatusO: "Optimal",
+    adviceGate: "Ready",
     pressureDiagnosis: "Optimal",
     pressureAdvice: "",
     camberDiagnosis: "Optimal",
@@ -306,7 +316,7 @@ describe("Cold pressure write-back & asymmetric preservation", () => {
     expect(getCornerCardColdText("Rear Right")).toContain("1.24");
   });
 
-  it("2) Trial correction proportional cold apply updates both TrialCorrectionTab and IdealGasTab immediately without revert", async () => {
+  it("2) Repeated trial correction apply stores planned cold without mutating measured actuals, RecordLogModal prefills 1.44/1.98, and Start Next Session promotes plan", async () => {
     setupInvokeMock({
       workbench: makeDefaultWorkbench({ coldTempC: 25, hotTempC: 75 }),
     });
@@ -322,27 +332,60 @@ describe("Cold pressure write-back & asymmetric preservation", () => {
     expect(flInputs[0].value).toBe("1.44");
     expect(flInputs[1].value).toBe("1.85");
 
-    // Step/change hotActualBar to 1.95 and immediately click apply (tests stale-read elimination too)
-    fireEvent.change(flInputs[2], { target: { value: "1.95" } });
-    fireEvent.click(
-      screen.getByRole("button", { name: /Apply Proportional Cold Bars to Workbench/i })
-    );
+    // Set measured hotActualBar to 1.98 -> proportional cold = 1.33 bar
+    fireEvent.change(flInputs[2], { target: { value: "1.98" } });
+    const applyBtn = screen.getByRole("button", {
+      name: /Apply Proportional Cold Bars to Workbench/i,
+    });
+    // Click Apply multiple times — must stay at 1.33 bar (never drop to 1.23 bar)
+    fireEvent.click(applyBtn);
+    fireEvent.click(applyBtn);
+    fireEvent.click(applyBtn);
 
     await waitFor(() => {
-      const updatedInputs = within(screen.getByText("FL").closest("tr")!).getAllByRole(
-        "spinbutton"
-      ) as HTMLInputElement[];
-      expect(updatedInputs[0].value).toBe("1.36");
+      expect(screen.getByTestId("planned-cold-fl")).toHaveTextContent("1.33 bar");
     });
+    const afterApplyInputs = within(screen.getByText("FL").closest("tr")!).getAllByRole(
+      "spinbutton"
+    ) as HTMLInputElement[];
+    expect(afterApplyInputs[0].value).toBe("1.44");
+    expect(afterApplyInputs[2].value).toBe("1.98");
 
-    // Switch to IdealGasTab and wait for calcFourWheelIdealGas to settle
+    // Opening Log Hot Pit-In modal must prefill measured 1.44 / 1.98 (NOT planned 1.33)
+    fireEvent.click(screen.getByRole("button", { name: /Log Hot Pit-In Check/i }));
+    const dialog = await screen.findByRole("dialog");
+    const coldInputs = within(dialog).getAllByLabelText("Cold (bar)") as HTMLInputElement[];
+    const hotActualInputs = within(dialog).getAllByLabelText(
+      "Hot Actual (bar)"
+    ) as HTMLInputElement[];
+    expect(coldInputs[0].value).toBe("1.44");
+    expect(hotActualInputs[0].value).toBe("1.98");
+    fireEvent.click(within(dialog).getByRole("button", { name: /Cancel/i }));
+
+    // IdealGasTab measured cold pressure stays 1.44 until explicit next session start
     fireEvent.click(screen.getByRole("button", { name: /4-Corner Telemetry/i }));
     await flushAsync();
-    expect(getCornerCardColdText("Front Left")).toContain("1.36");
+    expect(getCornerCardColdText("Front Left")).toContain("1.44");
     expect(getCornerCardColdText("Front Right")).toContain("1.44");
+
+    // Explicit Start Next Session promotes planned 1.33 into measured cold pressure
+    fireEvent.click(screen.getByRole("button", { name: /Trial Run Correction/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Start Next Session/i }));
+
+    await waitFor(() => {
+      const nextInputs = within(screen.getByText("FL").closest("tr")!).getAllByRole(
+        "spinbutton"
+      ) as HTMLInputElement[];
+      expect(nextInputs[0].value).toBe("1.33");
+      expect(screen.queryByTestId("planned-cold-fl")).not.toBeInTheDocument();
+    });
+
+    fireEvent.click(screen.getByRole("button", { name: /4-Corner Telemetry/i }));
+    await flushAsync();
+    expect(getCornerCardColdText("Front Left")).toContain("1.33");
   });
 
-  it("3) Temperature compensation write-back updates IdealGasTab cold pressures to 1.36 and sidebar ambient temp to 32°", async () => {
+  it("3) Temperature compensation saves planned cold & ambient separately and promotes on Start Next Session", async () => {
     setupInvokeMock({
       workbench: makeDefaultWorkbench({
         coldTempC: 25,
@@ -373,12 +416,26 @@ describe("Cold pressure write-back & asymmetric preservation", () => {
     fireEvent.click(screen.getByRole("button", { name: /Apply to Workbench/i }));
 
     await waitFor(() => {
-      expect(screen.getByText(/32° \/ 36°C/)).toBeInTheDocument();
+      expect(screen.getByTestId("temp-planned-cold-fl")).toHaveTextContent("1.36 bar");
+      expect(screen.getByText(/Planned Ambient: 32\.0 °C/)).toBeInTheDocument();
     });
+    // Current session sidebar ambient & IdealGasTab measured cold remain unchanged
+    expect(screen.getByText(/20° \/ 36°C/)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: /4-Corner Telemetry/i }));
     await flushAsync();
+    expect(getCornerCardColdText("Front Left")).toContain("1.44");
+    expect(getCornerCardColdText("Front Right")).toContain("1.44");
 
+    // Promote via explicit Start Next Session
+    fireEvent.click(screen.getByRole("button", { name: /Trial Run Correction/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Start Next Session/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText(/32° \/ 36°C/)).toBeInTheDocument();
+    });
+    fireEvent.click(screen.getByRole("button", { name: /4-Corner Telemetry/i }));
+    await flushAsync();
     expect(getCornerCardColdText("Front Left")).toContain("1.36");
     expect(getCornerCardColdText("Front Right")).toContain("1.36");
     expect(getCornerCardColdText("Rear Left")).toContain("1.36");
@@ -559,6 +616,20 @@ describe("Cold pressure write-back & asymmetric preservation", () => {
     });
 
     fireEvent.click(screen.getByRole("button", { name: /Apply to Workbench/i }));
+    await waitFor(() => {
+      expect(screen.getByTestId("temp-planned-cold-fl")).toHaveTextContent("1.36 bar");
+      expect(screen.getByTestId("temp-planned-cold-fr")).toHaveTextContent("1.38 bar");
+      expect(screen.getByTestId("temp-planned-cold-rl")).toHaveTextContent("1.34 bar");
+      expect(screen.getByTestId("temp-planned-cold-rr")).toHaveTextContent("1.39 bar");
+    });
+
+    // Current session actuals stay 1.44 until explicit promotion
+    fireEvent.click(screen.getByRole("button", { name: /4-Corner Telemetry/i }));
+    await flushAsync();
+    expect(getCornerCardColdText("Front Left")).toContain("1.44");
+
+    fireEvent.click(screen.getByRole("button", { name: /Trial Run Correction/i }));
+    fireEvent.click(screen.getByRole("button", { name: /Start Next Session/i }));
     fireEvent.click(screen.getByRole("button", { name: /4-Corner Telemetry/i }));
     await flushAsync();
 

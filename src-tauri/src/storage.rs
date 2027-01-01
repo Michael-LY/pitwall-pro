@@ -175,6 +175,8 @@ fn default_wheel_k_factor() -> f64 {
 #[serde(rename_all = "camelCase", default)]
 pub struct WheelWorkbenchState {
     pub cold_bar: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned_cold_bar: Option<f64>,
     pub hot_target_bar: f64,
     pub hot_predicted_bar: f64,
     pub hot_actual_bar: f64,
@@ -191,6 +193,7 @@ impl Default for WheelWorkbenchState {
     fn default() -> Self {
         Self {
             cold_bar: 1.44,
+            planned_cold_bar: None,
             hot_target_bar: 1.85,
             hot_predicted_bar: 1.85,
             hot_actual_bar: 1.85,
@@ -218,6 +221,8 @@ pub struct WorkbenchState {
     pub tyre_set_code: String,
     pub calc_direction: CalcDirection,
     pub ambient_temp_c: f64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub planned_ambient_temp_c: Option<f64>,
     pub track_temp_c: f64,
     pub base_ambient_temp_c: f64,
     pub target_ambient_temp_c: f64,
@@ -238,6 +243,7 @@ impl Default for WorkbenchState {
             tyre_set_code: "Set #01".to_string(),
             calc_direction: CalcDirection::HotToCold,
             ambient_temp_c: 24.0,
+            planned_ambient_temp_c: None,
             track_temp_c: 34.0,
             base_ambient_temp_c: 20.0,
             target_ambient_temp_c: 28.0,
@@ -290,6 +296,13 @@ fn validate_wheel_state(label: &str, w: &WheelWorkbenchState) -> Result<(), Stri
             ));
         }
     }
+    if let Some(planned) = w.planned_cold_bar {
+        if !planned.is_finite() || !(0.0..=MAX_TYRE_PRESSURE_BAR).contains(&planned) {
+            return Err(format!(
+                "{label} 计划冷胎压超出合理范围 (0 ~ {MAX_TYRE_PRESSURE_BAR} bar)"
+            ));
+        }
+    }
     validate_temp(&format!("{label} 内温"), w.temp_i)?;
     validate_temp(&format!("{label} 中温"), w.temp_m)?;
     validate_temp(&format!("{label} 外温"), w.temp_o)?;
@@ -311,6 +324,9 @@ pub fn validate_workbench_state(state: &WorkbenchState) -> Result<(), String> {
         ));
     }
     validate_temp("环境温度", state.ambient_temp_c)?;
+    if let Some(planned_amb) = state.planned_ambient_temp_c {
+        validate_temp("计划环境温度", planned_amb)?;
+    }
     validate_temp("赛道温度", state.track_temp_c)?;
     validate_temp("基准环境温度", state.base_ambient_temp_c)?;
     validate_temp("目标环境温度", state.target_ambient_temp_c)?;
@@ -332,6 +348,11 @@ fn sanitize_wheel_state(w: &mut WheelWorkbenchState, fallback_hot_temp: f64, fal
     let def = WheelWorkbenchState::default();
     if !w.cold_bar.is_finite() || w.cold_bar <= 0.0 || w.cold_bar > MAX_TYRE_PRESSURE_BAR {
         w.cold_bar = def.cold_bar;
+    }
+    if let Some(planned) = w.planned_cold_bar {
+        if !planned.is_finite() || planned <= 0.0 || planned > MAX_TYRE_PRESSURE_BAR {
+            w.planned_cold_bar = None;
+        }
     }
     if !w.hot_target_bar.is_finite()
         || w.hot_target_bar <= 0.0
@@ -377,6 +398,11 @@ fn sanitize_loaded_state(state: &mut WorkbenchState) {
         || !(MIN_ATM_BAR..=MAX_ATM_BAR).contains(&state.atm_pressure_bar)
     {
         state.atm_pressure_bar = def.atm_pressure_bar;
+    }
+    if let Some(planned_amb) = state.planned_ambient_temp_c {
+        if !planned_amb.is_finite() || !(MIN_TEMP_C..=MAX_TEMP_C).contains(&planned_amb) {
+            state.planned_ambient_temp_c = None;
+        }
     }
     for (temp, default_val) in [
         (&mut state.ambient_temp_c, def.ambient_temp_c),
@@ -1029,5 +1055,31 @@ mod tests {
         assert!((sanitized.wheels.fl.cold_bar - 1.44).abs() < 1e-9);
         assert!((sanitized.wheels.fl.hot_temp_c - 85.0).abs() < 1e-9);
         assert!((sanitized.wheels.fl.k_factor - 0.0065).abs() < 1e-9);
+    }
+
+    #[test]
+    fn test_planned_fields_roundtrip_and_sanitize() {
+        let dir = TempDirGuard::new("pitwall_planned_fields");
+        let state_file = dir.0.join("workbench_state.json");
+
+        let state = WorkbenchState {
+            planned_ambient_temp_c: Some(30.5),
+            wheels: FourWheelValues {
+                fl: WheelWorkbenchState {
+                    cold_bar: 1.44,
+                    planned_cold_bar: Some(1.33),
+                    hot_actual_bar: 1.98,
+                    ..WheelWorkbenchState::default()
+                },
+                ..WorkbenchState::default().wheels
+            },
+            ..WorkbenchState::default()
+        };
+        save_state_to_path(&state_file, &state).expect("save with planned fields");
+        let loaded = load_state_from_path(&state_file);
+        assert_eq!(loaded.planned_ambient_temp_c, Some(30.5));
+        assert_eq!(loaded.wheels.fl.planned_cold_bar, Some(1.33));
+        assert!((loaded.wheels.fl.cold_bar - 1.44).abs() < 1e-9);
+        assert_eq!(loaded.wheels.fr.planned_cold_bar, None);
     }
 }

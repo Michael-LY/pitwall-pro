@@ -7,7 +7,7 @@ use crate::db::{
     csv_escape, csv_escape_text, fmt_num, row_to_measurement_log, MeasurementLog, MeasurementStage,
     WheelMeasurement, LOG_SELECT_COLUMNS,
 };
-use crate::presets::{list_presets_db, match_preset, TyrePreset};
+use crate::presets::{list_presets_db, match_preset_by_id_or_name, TyrePreset};
 
 use super::{TrendNode, TrendWheelPoint, TyreSetTrendReport};
 
@@ -274,11 +274,11 @@ pub fn build_trend_report_from_logs_with_preset(
     }
 }
 
-pub fn get_tyre_set_trend_report_db(
+fn get_trend_report_and_window_db(
     conn: &Connection,
     tyre_set_code: &str,
     track_name: Option<&str>,
-) -> Result<TyreSetTrendReport, String> {
+) -> Result<(TyreSetTrendReport, Option<(f64, f64)>), String> {
     let code = tyre_set_code.trim();
     if code.is_empty() {
         return Err("轮胎编号 (tyreSetCode) 不能为空".to_string());
@@ -331,21 +331,31 @@ pub fn get_tyre_set_trend_report_db(
             tyre_compound = compound;
         }
     }
+    let preset_id = logs.iter().find_map(|log| {
+        log.preset_id
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    });
 
     let presets = list_presets_db(conn)?;
-    let matched_preset = match_preset(&presets, &tyre_compound);
+    let matched_preset = match_preset_by_id_or_name(&presets, preset_id, &tyre_compound);
+    let preset_window = matched_preset.map(|p| (p.hot_min_bar, p.hot_max_bar));
     let mut report = build_trend_report_from_logs_with_preset(code, &logs, matched_preset);
     if report.tyre_compound.is_empty() {
         report.tyre_compound = tyre_compound;
     }
 
-    Ok(report)
+    Ok((report, preset_window))
 }
 
-fn matched_preset_window(conn: &Connection, tyre_compound: &str) -> Option<(f64, f64)> {
-    let presets = list_presets_db(conn).ok()?;
-    let preset = match_preset(&presets, tyre_compound)?;
-    Some((preset.hot_min_bar, preset.hot_max_bar))
+pub fn get_tyre_set_trend_report_db(
+    conn: &Connection,
+    tyre_set_code: &str,
+    track_name: Option<&str>,
+) -> Result<TyreSetTrendReport, String> {
+    let (report, _) = get_trend_report_and_window_db(conn, tyre_set_code, track_name)?;
+    Ok(report)
 }
 
 /// Queries the trend report and the matched preset window under the DB lock so
@@ -355,9 +365,7 @@ pub(super) fn query_trend_csv_source(
     tyre_set_code: &str,
     track_name: Option<&str>,
 ) -> Result<(TyreSetTrendReport, Option<(f64, f64)>), String> {
-    let report = get_tyre_set_trend_report_db(conn, tyre_set_code, track_name)?;
-    let window = matched_preset_window(conn, &report.tyre_compound);
-    Ok((report, window))
+    get_trend_report_and_window_db(conn, tyre_set_code, track_name)
 }
 
 /// Renders the trend report as a UTF-8 BOM CSV, one row per heat-cycle node.
@@ -436,6 +444,7 @@ mod tests {
                 stage: MeasurementStage::ColdSet,
                 tyre_set_code: "Set #T1".to_string(),
                 tyre_compound: "Pirelli P Zero DHF".to_string(),
+                preset_id: None,
                 ambient_temp_c: 20.0,
                 track_temp_c: 26.0,
                 atm_pressure_bar: 1.013,
@@ -458,6 +467,7 @@ mod tests {
                 stage: MeasurementStage::HotPitIn,
                 tyre_set_code: "Set #T1".to_string(),
                 tyre_compound: "Pirelli P Zero DHF".to_string(),
+                preset_id: None,
                 ambient_temp_c: 20.0,
                 track_temp_c: 26.0,
                 atm_pressure_bar: 1.013,
@@ -481,6 +491,7 @@ mod tests {
                 stage: MeasurementStage::HotPitIn,
                 tyre_set_code: "Set #T1".to_string(),
                 tyre_compound: "Pirelli P Zero DHF".to_string(),
+                preset_id: None,
                 ambient_temp_c: 30.0,
                 track_temp_c: 40.0,
                 atm_pressure_bar: 1.013,
@@ -537,6 +548,7 @@ mod tests {
             stage: MeasurementStage::HotPitIn,
             tyre_set_code: "Set #Edge".to_string(),
             tyre_compound: "Test".to_string(),
+            preset_id: None,
             ambient_temp_c: amb,
             track_temp_c: amb + 10.0,
             atm_pressure_bar: 1.013,
@@ -990,6 +1002,7 @@ mod tests {
                     stage: MeasurementStage::HotPitIn,
                     tyre_set_code: set_code.to_string(),
                     tyre_compound: compound.to_string(),
+                    preset_id: None,
                     ambient_temp_c: 20.0,
                     track_temp_c: 30.0,
                     atm_pressure_bar: 1.013,

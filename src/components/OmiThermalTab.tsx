@@ -5,6 +5,7 @@ import { useI18n } from "../i18n";
 import type {
   FourWheelValues,
   OmiCamberDiagnosis,
+  OmiGateStatus,
   OmiInput,
   OmiOutput,
   OmiPressureDiagnosis,
@@ -104,20 +105,17 @@ const WHEEL_SIDE: Record<WheelId, { isLeft: boolean; columns: WheelColumnSpec[] 
 };
 
 function classifyZone(
-  temp: number,
+  temp: number | null,
   minC: number,
   maxC: number
 ): OmiZoneStatus {
+  if (temp === null || !Number.isFinite(temp)) return "Missing";
   if (temp < minC) return "Cold";
   if (temp > maxC) return "Overheat";
   return "Optimal";
 }
 
 function localFallbackOmi(input: OmiInput): OmiOutput {
-  const idealMidC = (input.tempI + input.tempO) / 2.0;
-  const deltaTmC = input.tempM - idealMidC;
-  const deltaTioC = input.tempI - input.tempO;
-
   const zoneStatusI = classifyZone(
     input.tempI,
     input.windowMinC,
@@ -133,6 +131,50 @@ function localFallbackOmi(input: OmiInput): OmiOutput {
     input.windowMinC,
     input.windowMaxC
   );
+
+  if (
+    input.tempI === null ||
+    input.tempM === null ||
+    input.tempO === null ||
+    !Number.isFinite(input.tempI) ||
+    !Number.isFinite(input.tempM) ||
+    !Number.isFinite(input.tempO)
+  ) {
+    return {
+      idealMidC: null,
+      deltaTmC: null,
+      deltaTioC: null,
+      zoneStatusI,
+      zoneStatusM,
+      zoneStatusO,
+      adviceGate: "IncompleteData",
+      pressureDiagnosis: "Deferred",
+      pressureAdvice: "",
+      camberDiagnosis: "Deferred",
+      camberAdvice: "",
+    };
+  }
+
+  const idealMidC = input.tempI * 0.5 + input.tempO * 0.5;
+  const deltaTmC = input.tempM - idealMidC;
+  const deltaTioC = input.tempI - input.tempO;
+
+  const avgTempC = input.tempI / 3 + input.tempM / 3 + input.tempO / 3;
+  if (avgTempC < input.windowMinC - 1e-9) {
+    return {
+      idealMidC,
+      deltaTmC,
+      deltaTioC,
+      zoneStatusI,
+      zoneStatusM,
+      zoneStatusO,
+      adviceGate: "BelowWindow",
+      pressureDiagnosis: "Deferred",
+      pressureAdvice: "",
+      camberDiagnosis: "Deferred",
+      camberAdvice: "",
+    };
+  }
 
   let pressureDiagnosis: OmiPressureDiagnosis = "Optimal";
   if (deltaTmC > 2.0) {
@@ -155,6 +197,7 @@ function localFallbackOmi(input: OmiInput): OmiOutput {
     zoneStatusI,
     zoneStatusM,
     zoneStatusO,
+    adviceGate: "Ready",
     pressureDiagnosis,
     pressureAdvice: "",
     camberDiagnosis,
@@ -163,10 +206,11 @@ function localFallbackOmi(input: OmiInput): OmiOutput {
 }
 
 function tempToGradientColor(
-  tempC: number,
+  tempC: number | null,
   minC: number,
   maxC: number
 ): string {
+  if (tempC === null || !Number.isFinite(tempC)) return "#334155";
   if (tempC < minC - 12) return "#2563EB";
   if (tempC < minC) return "#06B6D4";
   if (tempC <= maxC) return "#10B981";
@@ -176,6 +220,8 @@ function tempToGradientColor(
 
 function zoneBadgeClass(status: OmiZoneStatus): string {
   switch (status) {
+    case "Missing":
+      return "bg-slate-700/40 text-slate-300 border-slate-500/40";
     case "Cold":
       return "bg-cyan-500/15 text-cyan-300 border-cyan-500/30";
     case "Overheat":
@@ -188,6 +234,8 @@ function zoneBadgeClass(status: OmiZoneStatus): string {
 
 function pressureBadgeClass(diag: OmiPressureDiagnosis): string {
   switch (diag) {
+    case "Deferred":
+      return "bg-slate-700/40 text-slate-200 border-slate-500/50";
     case "OverInflated":
       return "bg-red-500/15 text-red-300 border-red-500/40";
     case "UnderInflated":
@@ -200,6 +248,8 @@ function pressureBadgeClass(diag: OmiPressureDiagnosis): string {
 
 function camberBadgeClass(diag: OmiCamberDiagnosis): string {
   switch (diag) {
+    case "Deferred":
+      return "bg-slate-700/40 text-slate-200 border-slate-500/50";
     case "ExcessiveNegative":
       return "bg-amber-500/15 text-amber-300 border-amber-500/40";
     case "InsufficientNegative":
@@ -242,7 +292,9 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
         activePreset.tempMaxC.toFixed(1),
         ...WHEEL_IDS.map((w) =>
           [inputs[w].tempI, inputs[w].tempM, inputs[w].tempO]
-            .map((v) => v.toFixed(1))
+            .map((v) =>
+              v === null || !Number.isFinite(v) ? "na" : v.toFixed(1)
+            )
             .join(",")
         ),
       ].join("|"),
@@ -416,16 +468,38 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
             Cold: dict.omi.zoneCold,
             Optimal: dict.omi.zoneOptimal,
             Overheat: dict.omi.zoneOverheat,
+            Missing: dict.omi.zoneMissing,
           };
 
+          const adviceGate: OmiGateStatus = out.adviceGate ?? "Ready";
           const pBadgeCls = pressureBadgeClass(out.pressureDiagnosis);
           const cBadgeCls = camberBadgeClass(out.camberDiagnosis);
           const pLabel = dict.omi.pressureDiag[out.pressureDiagnosis];
-          const pAdvice = dict.omi.pressureAdvice[out.pressureDiagnosis];
+          const pAdvice =
+            adviceGate === "IncompleteData"
+              ? dict.omi.pressureAdviceIncomplete
+              : adviceGate === "BelowWindow"
+                ? fmt(dict.omi.pressureAdviceCold, {
+                    min: activePreset.tempMinC.toFixed(0),
+                  })
+                : dict.omi.pressureAdvice[out.pressureDiagnosis];
           const cLabel = dict.omi.camberDiag[out.camberDiagnosis];
-          const cAdvice = dict.omi.camberAdvice[out.camberDiagnosis];
-          const displayDeltaTm = normalizeDisplayZero(out.deltaTmC);
-          const displayDeltaTio = normalizeDisplayZero(out.deltaTioC);
+          const cAdvice =
+            adviceGate === "IncompleteData"
+              ? dict.omi.camberAdviceIncomplete
+              : adviceGate === "BelowWindow"
+                ? fmt(dict.omi.camberAdviceCold, {
+                    min: activePreset.tempMinC.toFixed(0),
+                  })
+                : dict.omi.camberAdvice[out.camberDiagnosis];
+          const displayDeltaTm =
+            out.deltaTmC !== null && Number.isFinite(out.deltaTmC)
+              ? normalizeDisplayZero(out.deltaTmC)
+              : null;
+          const displayDeltaTio =
+            out.deltaTioC !== null && Number.isFinite(out.deltaTioC)
+              ? normalizeDisplayZero(out.deltaTioC)
+              : null;
 
           return (
             <div key={w} className="telemetry-card rounded-lg p-4 space-y-3.5">
@@ -450,15 +524,18 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                     ΔTm:{" "}
                     <strong
                       className={
-                        Math.abs(displayDeltaTm) <= 2.0
-                          ? "text-emerald-400"
-                          : displayDeltaTm > 2.0
-                            ? "text-red-400"
-                            : "text-cyan-400"
+                        displayDeltaTm === null || adviceGate !== "Ready"
+                          ? "text-slate-300"
+                          : Math.abs(displayDeltaTm) <= 2.0
+                            ? "text-emerald-400"
+                            : displayDeltaTm > 2.0
+                              ? "text-red-400"
+                              : "text-cyan-400"
                       }
                     >
-                      {displayDeltaTm >= 0 ? "+" : ""}
-                      {displayDeltaTm.toFixed(1)} {dict.common.units.celsius}
+                      {displayDeltaTm === null
+                        ? "—"
+                        : `${displayDeltaTm >= 0 ? "+" : ""}${displayDeltaTm.toFixed(1)} ${dict.common.units.celsius}`}
                     </strong>
                   </span>
                   <span className="text-slate-600">|</span>
@@ -466,13 +543,16 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                     ΔTio:{" "}
                     <strong
                       className={
-                        displayDeltaTio >= 5.0 && displayDeltaTio <= 10.0
-                          ? "text-emerald-400"
-                          : "text-amber-400"
+                        displayDeltaTio === null || adviceGate !== "Ready"
+                          ? "text-slate-300"
+                          : displayDeltaTio >= 5.0 && displayDeltaTio <= 10.0
+                            ? "text-emerald-400"
+                            : "text-amber-400"
                       }
                     >
-                      {displayDeltaTio >= 0 ? "+" : ""}
-                      {displayDeltaTio.toFixed(1)} {dict.common.units.celsius}
+                      {displayDeltaTio === null
+                        ? "—"
+                        : `${displayDeltaTio >= 0 ? "+" : ""}${displayDeltaTio.toFixed(1)} ${dict.common.units.celsius}`}
                     </strong>
                   </span>
                 </div>
@@ -493,7 +573,10 @@ export const OmiThermalTab: React.FC<OmiThermalTabProps> = ({
                         key={c.key}
                         className="flex items-center justify-center border-r last:border-r-0 border-black/20"
                       >
-                        {c.short}: {wheelState[c.key].toFixed(0)}°C
+                        {c.short}:{" "}
+                        {Number.isFinite(wheelState[c.key])
+                          ? `${wheelState[c.key].toFixed(0)}°C`
+                          : "—"}
                       </div>
                     ))}
                   </div>

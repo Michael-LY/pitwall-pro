@@ -317,8 +317,14 @@ function normalizeWorkbenchWheels(
       5.0,
       Math.max(0.1, finiteOr(cur.coldBar, fallbackPreset.coldRefBar))
     );
+    const plannedColdBar =
+      typeof cur.plannedColdBar === "number" &&
+      Number.isFinite(cur.plannedColdBar)
+        ? Math.min(5.0, Math.max(0.1, cur.plannedColdBar))
+        : null;
     return {
       coldBar,
+      plannedColdBar,
       hotTargetBar,
       hotPredictedBar: Math.min(
         5.0,
@@ -357,6 +363,11 @@ function normalizeWorkbenchWheels(
     calcDirection:
       raw.calcDirection === "ColdToHot" ? "ColdToHot" : "HotToCold",
     ambientTempC: finiteOr(raw.ambientTempC, 25),
+    plannedAmbientTempC:
+      typeof raw.plannedAmbientTempC === "number" &&
+      Number.isFinite(raw.plannedAmbientTempC)
+        ? raw.plannedAmbientTempC
+        : null,
     trackTempC: finiteOr(raw.trackTempC, 36),
     baseAmbientTempC: finiteOr(raw.baseAmbientTempC, 22),
     targetAmbientTempC: finiteOr(raw.targetAmbientTempC, 28),
@@ -913,36 +924,34 @@ function PitWallShell({
   }, [setWorkbench, notify, dict]);
 
   const handleApplyProportionalCold = useCallback(
-    async (newColdBars: FourWheelValues<number>) => {
-      await commitWithIdealRecalc((prev) => ({
+    (newColdBars: FourWheelValues<number>) => {
+      setWorkbench((prev) => ({
         ...prev,
-        calcDirection: "ColdToHot",
         wheels: {
-          fl: { ...prev.wheels.fl, coldBar: round2(newColdBars.fl) },
-          fr: { ...prev.wheels.fr, coldBar: round2(newColdBars.fr) },
-          rl: { ...prev.wheels.rl, coldBar: round2(newColdBars.rl) },
-          rr: { ...prev.wheels.rr, coldBar: round2(newColdBars.rr) },
+          fl: { ...prev.wheels.fl, plannedColdBar: round2(newColdBars.fl) },
+          fr: { ...prev.wheels.fr, plannedColdBar: round2(newColdBars.fr) },
+          rl: { ...prev.wheels.rl, plannedColdBar: round2(newColdBars.rl) },
+          rr: { ...prev.wheels.rr, plannedColdBar: round2(newColdBars.rr) },
         },
       }));
       notify("success", dict.toasts.appliedProportionalCold);
     },
-    [commitWithIdealRecalc, notify, dict]
+    [setWorkbench, notify, dict]
   );
 
   const handleApplyTempCompToWorkbench = useCallback(
-    async (
+    (
       adjustedColdBars: FourWheelValues<number>,
       targetAmbientTempC: number
     ) => {
-      await commitWithIdealRecalc((prev) => ({
+      setWorkbench((prev) => ({
         ...prev,
-        calcDirection: "ColdToHot",
-        ambientTempC: targetAmbientTempC,
+        plannedAmbientTempC: targetAmbientTempC,
         wheels: {
-          fl: { ...prev.wheels.fl, coldBar: round2(adjustedColdBars.fl) },
-          fr: { ...prev.wheels.fr, coldBar: round2(adjustedColdBars.fr) },
-          rl: { ...prev.wheels.rl, coldBar: round2(adjustedColdBars.rl) },
-          rr: { ...prev.wheels.rr, coldBar: round2(adjustedColdBars.rr) },
+          fl: { ...prev.wheels.fl, plannedColdBar: round2(adjustedColdBars.fl) },
+          fr: { ...prev.wheels.fr, plannedColdBar: round2(adjustedColdBars.fr) },
+          rl: { ...prev.wheels.rl, plannedColdBar: round2(adjustedColdBars.rl) },
+          rr: { ...prev.wheels.rr, plannedColdBar: round2(adjustedColdBars.rr) },
         },
       }));
       notify(
@@ -952,17 +961,55 @@ function PitWallShell({
         })
       );
     },
-    [commitWithIdealRecalc, notify, fmt, dict]
+    [setWorkbench, notify, fmt, dict]
   );
+
+  const handleStartNextSession = useCallback(async () => {
+    await commitWithIdealRecalc((prev) => {
+      const nextWheels = { ...prev.wheels };
+      for (const w of WHEEL_IDS) {
+        const cur = prev.wheels[w];
+        const nextCold =
+          typeof cur.plannedColdBar === "number" &&
+          Number.isFinite(cur.plannedColdBar)
+            ? round2(cur.plannedColdBar)
+            : cur.coldBar;
+        nextWheels[w] = {
+          ...cur,
+          coldBar: nextCold,
+          plannedColdBar: null,
+          hotActualBar: round2(cur.hotTargetBar),
+        };
+      }
+      return {
+        ...prev,
+        calcDirection: "ColdToHot",
+        ambientTempC:
+          typeof prev.plannedAmbientTempC === "number" &&
+          Number.isFinite(prev.plannedAmbientTempC)
+            ? prev.plannedAmbientTempC
+            : prev.ambientTempC,
+        plannedAmbientTempC: null,
+        wheels: nextWheels,
+      };
+    });
+    notify("success", dict.toasts.startedNextSession);
+  }, [commitWithIdealRecalc, notify, dict]);
 
   const handleBackfillLog = useCallback(
     async (log: MeasurementLog) => {
-      const normalizedCompound = log.tyreCompound?.trim().toLowerCase() ?? "";
-      const matchedPreset = normalizedCompound
-        ? presets.find(
-            (p) => p.name.trim().toLowerCase() === normalizedCompound
-          )
+      const trimmedPresetId = log.presetId?.trim() ?? "";
+      const matchedById = trimmedPresetId
+        ? presets.find((p) => p.id === trimmedPresetId)
         : undefined;
+      const normalizedCompound = log.tyreCompound?.trim().toLowerCase() ?? "";
+      const matchedPreset =
+        matchedById ??
+        (normalizedCompound
+          ? presets.find(
+              (p) => p.name.trim().toLowerCase() === normalizedCompound
+            )
+          : undefined);
       await commitWithIdealRecalc((prev) => ({
         ...prev,
         presetId: matchedPreset ? matchedPreset.id : prev.presetId,
@@ -1353,6 +1400,7 @@ function PitWallShell({
                   workbench={workbench}
                   onUpdateWorkbench={setWorkbench}
                   onApplyProportionalCold={handleApplyProportionalCold}
+                  onStartNextSession={handleStartNextSession}
                   onOpenRecordHotModal={handleOpenHotRecordModal}
                   onNotify={notify}
                 />
