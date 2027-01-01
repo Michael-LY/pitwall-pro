@@ -35,6 +35,26 @@ export interface WheelLabels {
   full: string;
 }
 
+export type ManualSectionId =
+  | "overview"
+  | "ideal"
+  | "trial"
+  | "temp"
+  | "omi"
+  | "history"
+  | "trend"
+  | "snapshots"
+  | "presets"
+  | "report"
+  | "data"
+  | "shortcuts"
+  | "appInfo";
+
+export interface ManualSectionSchema {
+  title: string;
+  items: string[];
+}
+
 export interface TranslationSchema {
   common: {
     wheels: {
@@ -92,6 +112,7 @@ export interface TranslationSchema {
       omi: { label: string; shortDesc: string };
       history: { label: string; shortDesc: string };
       trend: { label: string; shortDesc: string };
+      manual: { label: string; shortDesc: string };
     };
     sessionCard: {
       sessionLabel: string;
@@ -686,6 +707,12 @@ export interface TranslationSchema {
     nameRequired: string;
     nameTooLong: string;
     unavailable: string;
+  };
+  manual: {
+    title: string;
+    subtitle: string;
+    tocLabel: string;
+    sections: Record<ManualSectionId, ManualSectionSchema>;
   };
   appInfo: {
     buttonLabel: string;
